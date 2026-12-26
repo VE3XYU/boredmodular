@@ -16,19 +16,21 @@ Built with Create React App, React 18, no extra runtime deps. The published name
 npm install
 npm start        # dev server at localhost:3000
 npm run build    # production build to build/
+CI=true npm test # layout geometry tests (single run)
 ```
 
-There are no tests, no lint script, and no typecheck — just the two CRA scripts. Node ≥ 16.
+Tests cover layout geometry only (`src/moduleLayout.test.js`, which builds every module against a stubbed AudioContext). Audio behaviour is still verified in the browser. No lint script and no typecheck. Node ≥ 16.
 
 ## Architecture
 
-The app is split across three source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
+The app is split across four source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
 
 ```
 src/
 ├── index.js                  # CRA entry, renders <BoredModularEmulator />
 ├── AudioEngine.js            # AudioEngine class — all _create*() methods, connect/disconnect, setParam
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + CATEGORIES (sidebar order)
+├── moduleLayout.js           # Pure geometry — knob/jack positions, module height
 └── BoredModularEmulator.jsx   # React components (Scope, SvgSlider, Port, ModuleNode, CableSVG) + main app
 ```
 
@@ -78,6 +80,7 @@ For module fidelity work — auditing existing modules against the spec corpus, 
 
 ### Port semantics
 
+- **Placement**: an input with its own knob renders directly left of that knob; every other input, and all outputs, sit in the bottom strip. `<port>Atten` params pair up by name. For any other knob, add `portControls: { port: "paramKey" }` to the `MODULE_DEFS` entry.
 - **Red circles** = outputs. **Blue** = audio inputs. **Yellow** = modulation inputs (target an `AudioParam`).
 - Cable drag is **bidirectional** — start from any port, the system normalises to output→input on drop. Same-type drops are rejected.
 - Cables render *on top* of modules (SVG order: modules → cables → transparent port hit overlay last for reliable interaction over cables).

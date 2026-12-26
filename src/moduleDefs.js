@@ -1,4 +1,9 @@
 // ─── Module Definitions (UI metadata) ───────────────────────────────────────
+//
+// portControls: { portName: paramKey } pairs an input jack with the knob that
+// scales it; the jack then renders beside that knob instead of in the bottom
+// strip. Only needed when the knob isn't an auto-generated "<port>Atten" param
+// (see AudioEngine._autoAddAttenuators) — those pair up by name.
 
 const MODULE_DEFS = {
   // ── Oscillators ──
@@ -9,6 +14,7 @@ const MODULE_DEFS = {
     inputs: ["Sync"],
     outputs: ["Out", "Slv"],
     modInputs: ["Pitch1", "Pitch2", "FmMod", "PWMod"],
+    portControls: { FmMod: "fmDepth", PWMod: "pwModDepth" },
     description: "Master oscillator - Full-featured with FM, PW, sync",
     paramRows: [
       { label: "PITCH", knobs: ["frequency", "coarse", "fine"] },
@@ -23,6 +29,7 @@ const MODULE_DEFS = {
     inputs: [],
     outputs: ["Out", "Slv"],
     modInputs: ["Pitch1", "Pitch2", "FmMod"],
+    portControls: { FmMod: "fmDepth" },
     description: "Oscillator B - Classic analog waveforms with FM",
     paramRows: [
       { label: "PITCH", knobs: ["frequency", "coarse", "fine"] },
@@ -36,6 +43,7 @@ const MODULE_DEFS = {
     inputs: [],
     outputs: ["Out", "Slv"],
     modInputs: ["PitchMod", "FMA", "AM"],
+    portControls: { FMA: "fmDepth" },
     description: "Oscillator C - Sine with AM and FMA",
     paramRows: [
       { label: "PITCH", knobs: ["frequency", "coarse", "fine"] },
@@ -92,6 +100,7 @@ const MODULE_DEFS = {
     inputs: ["Mst", "Sync"],
     outputs: ["Out"],
     modInputs: ["FMA", "AM"],
+    portControls: { FMA: "fmDepth" },
     description: "Slave osc A - 4 waveforms, sync, FM & AM",
   },
   OscSlvB: {
@@ -110,6 +119,7 @@ const MODULE_DEFS = {
     inputs: ["Mst"],
     outputs: ["Out"],
     modInputs: ["FMA"],
+    portControls: { FMA: "fmDepth" },
     description: "Slave osc C - Sawtooth",
   },
   OscSlvD: {
@@ -119,6 +129,7 @@ const MODULE_DEFS = {
     inputs: ["Mst"],
     outputs: ["Out"],
     modInputs: ["FMA"],
+    portControls: { FMA: "fmDepth" },
     description: "Slave osc D - Triangle",
   },
   OscSlvE: {
@@ -128,6 +139,7 @@ const MODULE_DEFS = {
     inputs: ["Mst"],
     outputs: ["Out"],
     modInputs: ["FMA", "AM"],
+    portControls: { FMA: "fmDepth" },
     description: "Slave osc E - Sine, FM & AM",
   },
   OscSlvFM: {
@@ -137,6 +149,7 @@ const MODULE_DEFS = {
     inputs: ["Mst", "Sync"],
     outputs: ["Out"],
     modInputs: ["FMB"],
+    portControls: { FMB: "fmDepth" },
     description: "Slave FM osc - Sine, FM-optimized, sync",
   },
   OscSineBank: {
@@ -146,6 +159,7 @@ const MODULE_DEFS = {
     inputs: ["Mst", "Sync", "MixIn"],
     outputs: ["Out"],
     modInputs: ["AM1", "AM2", "AM3", "AM4", "AM5", "AM6"],
+    portControls: { AM1: "level1", AM2: "level2", AM3: "level3", AM4: "level4", AM5: "level5", AM6: "level6" },
     description: "6-oscillator sine bank with sync and mix-in",
     paramRows: [
       { knobs: ["tune1", "fine1", "level1"] },
@@ -163,6 +177,7 @@ const MODULE_DEFS = {
     inputs: [],
     outputs: ["Out", "Slv"],
     modInputs: ["Pitch1", "Pitch2", "FMA", "ShapeMod"],
+    portControls: { FMA: "fmDepth" },
     description: "Spectral oscillator - Additive partial stack",
   },
   PercOsc: {
@@ -337,6 +352,7 @@ const MODULE_DEFS = {
     inputs: ["In1", "In2", "In3"],
     outputs: ["Out"],
     modInputs: [],
+    portControls: { In1: "level1", In2: "level2", In3: "level3" },
     description: "3-channel mixer",
   },
   Mixer8: {
@@ -346,6 +362,10 @@ const MODULE_DEFS = {
     inputs: ["In1", "In2", "In3", "In4", "In5", "In6", "In7", "In8"],
     outputs: ["Out"],
     modInputs: [],
+    portControls: {
+      In1: "level1", In2: "level2", In3: "level3", In4: "level4",
+      In5: "level5", In6: "level6", In7: "level7", In8: "level8",
+    },
     description: "8-channel mixer",
     paramRows: [
       { knobs: ["level1", "level2", "level3", "level4"] },

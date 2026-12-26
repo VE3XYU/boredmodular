@@ -1,106 +1,24 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import AudioEngine from "./AudioEngine";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
+import {
+  HEADER_H,
+  MODULE_WIDTH,
+  PARAM_ROW_H,
+  PARAM_STRIP_LABELED_H,
+  PARAM_STRIP_LABEL_BAND_H,
+  PARAMS_PAD_BOTTOM,
+  PORT_HIT_SIZE,
+  PORT_SIZE,
+  buildParamLayout,
+  getModuleHeight,
+  getPortPosition,
+} from "./moduleLayout";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 let _idCounter = 0;
 const genId = () => `mod_${++_idCounter}`;
-
-const PORT_SIZE = 4;
-const PORT_HIT_SIZE = 8;
-const MODULE_WIDTH = 220;
-const HEADER_H = 22;
-const PARAM_ROW_H = 24;
-const PARAMS_PAD_BOTTOM = 6;
-const PORTS_H_WITH = 44;
-const PORTS_H_NONE = 6;
-const PORT_OUTPUT_OFFSET = 10;
-const PORT_INPUT_OFFSET = 30;
-const PARAM_STRIP_H = 56;
-const PARAM_STRIP_LABEL_BAND_H = 12;
-const PARAM_STRIP_LABELED_H = PARAM_STRIP_H + PARAM_STRIP_LABEL_BAND_H;
-
-// Layout geometry depends only on the def's paramRows and the param KEY SET,
-// both fixed for a given params snapshot (a snapshot belongs to exactly one
-// module, whose type never changes; edits replace the snapshot object).
-// Cache by snapshot identity: this function runs per port per module per
-// render (ports, hit overlay, module height, cables), so items deliberately
-// hold param KEYS, not param objects — values are read live by the renderer.
-const _paramLayoutCache = new WeakMap();
-
-function buildParamLayout(def, params) {
-  const cached = _paramLayoutCache.get(params);
-  if (cached) return cached;
-
-  const items = [];
-  const paramRowMap = new Map();
-  (def.paramRows || []).forEach((r) => r.knobs.forEach((k) => paramRowMap.set(k, r)));
-
-  const seen = new Set();
-  let y = 4;
-  Object.keys(params || {}).forEach((key) => {
-    if (seen.has(key)) return;
-    if (paramRowMap.has(key)) {
-      const row = paramRowMap.get(key);
-      const labeled = !!row.label;
-      items.push({ kind: "row", row, y, labeled });
-      row.knobs.forEach((k) => seen.add(k));
-      y += labeled ? PARAM_STRIP_LABELED_H : PARAM_STRIP_H;
-    } else {
-      items.push({ kind: "single", key, y });
-      seen.add(key);
-      y += PARAM_ROW_H;
-    }
-  });
-  const totalH = y - 4 + PARAMS_PAD_BOTTOM;
-  const layout = { items, totalH };
-  if (params) _paramLayoutCache.set(params, layout);
-  return layout;
-}
-
-function getPortPosition(moduleState, portName, isOutput) {
-  const def = MODULE_DEFS[moduleState.type];
-  const allInputs = [...(def.inputs || []), ...(def.modInputs || [])];
-  const allOutputs = def.outputs || [];
-  const list = isOutput ? allOutputs : allInputs;
-  const idx = list.indexOf(portName);
-
-  const paramsH = buildParamLayout(def, moduleState.params).totalH;
-  const customH = def.customUIHeight || 0;
-  const baseY = HEADER_H + paramsH + customH;
-
-  // Port not in MODULE_DEFS — engine may have accepted it via a legacy input
-  // alias that doesn't exist in modInputs, leaving the cable rendered to
-  // canvas (0,0) and pinned to the top-left. Anchor to the module's port
-  // row centre so the cable at least visibly attaches to the right module,
-  // and warn so a stale connection is debuggable.
-  if (idx === -1) {
-    if (typeof console !== "undefined" && console.warn) {
-      console.warn(`getPortPosition: ${moduleState.type}.${portName} (${isOutput ? "output" : "input"}) not in MODULE_DEFS; cable will anchor to module centre.`);
-    }
-    const fallbackY = baseY + (isOutput ? PORT_OUTPUT_OFFSET : PORT_INPUT_OFFSET);
-    return { x: moduleState.x + MODULE_WIDTH / 2, y: moduleState.y + fallbackY };
-  }
-
-  if (isOutput) {
-    const spacing = MODULE_WIDTH / (allOutputs.length + 1);
-    return { x: moduleState.x + spacing * (idx + 1), y: moduleState.y + baseY + PORT_OUTPUT_OFFSET };
-  } else {
-    const spacing = MODULE_WIDTH / (allInputs.length + 1);
-    return { x: moduleState.x + spacing * (idx + 1), y: moduleState.y + baseY + PORT_INPUT_OFFSET };
-  }
-}
-
-function getModuleHeight(type, params) {
-  const def = MODULE_DEFS[type];
-  const paramsH = buildParamLayout(def, params).totalH;
-  const allInputs = [...(def.inputs || []), ...(def.modInputs || [])];
-  const hasPorts = allInputs.length > 0 || (def.outputs || []).length > 0;
-  const portsH = hasPorts ? PORTS_H_WITH : PORTS_H_NONE;
-  const customH = def.customUIHeight || 0;
-  return HEADER_H + paramsH + customH + portsH;
-}
 
 // Magnetic distance for drop-snap. If a dropped module's bbox (inflated by
 // this margin on all sides) overlaps another module's bbox, the dropped
@@ -486,7 +404,16 @@ function LcdDisplay({ x, y, width, height, text, onDoubleClick }) {
   );
 }
 
-function Port({ x, y, name, isOutput, signalType, onMouseDown, onMouseUp, isConnected }) {
+// Where a jack's name goes: above it in the bottom strip, to its right on a
+// single-knob row (it doubles as the row label), below it beside a strip knob.
+const PORT_LABEL = {
+  strip: { dx: 0, dy: -7, anchor: "middle", fontSize: 11 },
+  single: { dx: 9, dy: 4, anchor: "start", fontSize: 14 },
+  row: { dx: -PORT_SIZE, dy: 14, anchor: "start", fontSize: 9 },
+};
+
+function Port({ x, y, name, isOutput, signalType, placement = "strip", onMouseDown, onMouseUp, isConnected }) {
+  const label = PORT_LABEL[placement];
   const color = SIGNAL_TYPE_COLORS[signalType] || SIGNAL_TYPE_COLORS.audio;
   const shapeProps = {
     fill: isConnected ? color : "#111",
@@ -517,11 +444,11 @@ function Port({ x, y, name, isOutput, signalType, onMouseDown, onMouseUp, isConn
         <circle cx={x} cy={y} r={PORT_SIZE} {...shapeProps} />
       )}
       <text
-        x={x}
-        y={y - 7}
-        textAnchor="middle"
+        x={x + label.dx}
+        y={y + label.dy}
+        textAnchor={label.anchor}
         fill="#222"
-        fontSize={11}
+        fontSize={label.fontSize}
         fontFamily="'Pixel Operator', 'DM Mono', monospace"
         pointerEvents="none"
       >
@@ -689,6 +616,7 @@ const ModuleNode = memo(function ModuleNode({
   const allInputs = [...(def.inputs || []), ...(def.modInputs || [])];
   const allOutputs = def.outputs || [];
   const height = getModuleHeight(moduleState.type, params);
+  const layout = buildParamLayout(def, params);
 
   const headerH = HEADER_H;
   const paramsStartY = headerH;
@@ -775,12 +703,13 @@ const ModuleNode = memo(function ModuleNode({
       </text>
 
       {/* Params */}
-      {buildParamLayout(def, params).items.map((item, idx) => {
+      {layout.items.map((item, idx) => {
         const py = paramsStartY + item.y;
         if (item.kind === "row") {
           const knobs = item.row.knobs;
           const labeled = item.labeled;
           const yOff = labeled ? PARAM_STRIP_LABEL_BAND_H : 0;
+          const hasInlineJacks = knobs.some((k) => layout.rowJackKnobs.has(k));
           const lcdText = knobs
             .map((k) => {
               const v = params[k]?.value ?? 0;
@@ -824,9 +753,11 @@ const ModuleNode = memo(function ModuleNode({
                   <g key={k}>
                     {editingParam === k ? (
                       <ParamNumericInput
-                        x={cx - 25}
+                        // Clear this knob's jack and the next knob's: jack hit
+                        // areas sit above everything and would take the click.
+                        x={cx - (hasInlineJacks ? 12 : 25)}
                         y={py + 19 + yOff}
-                        width={50}
+                        width={hasInlineJacks ? 36 : 50}
                         height={18}
                         p={p}
                         color={def.color}
@@ -901,9 +832,11 @@ const ModuleNode = memo(function ModuleNode({
         }
         return (
           <g key={key}>
-            <text x={6} y={py + 12} fill="#111" fontSize={14} fontFamily="'Pixel Operator', 'DM Mono', monospace">
-              {p.label || key}
-            </text>
+            {!item.hasJack && (
+              <text x={6} y={py + 12} fill="#111" fontSize={14} fontFamily="'Pixel Operator', 'DM Mono', monospace">
+                {p.label || key}
+              </text>
+            )}
             <SvgKnob
               x={64}
               y={py + 3}
@@ -1188,6 +1121,7 @@ const ModuleNode = memo(function ModuleNode({
             name={port}
             isOutput={false}
             signalType={signalType}
+            placement={layout.jacks.get(port)?.placement}
             isConnected={connectedPorts.has(`in:${port}`)}
             onMouseDown={(e) => onPortDragStart(e, moduleState.id, port, false)}
             onMouseUp={(e) => onPortDragEnd(e, moduleState.id, port, false)}
