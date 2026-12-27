@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import AudioEngine from "./AudioEngine";
 import BoredModularEmulator from "./BoredModularEmulator";
+import { PITCH_VERSION } from "./patchMigration";
 import demo from "./demos/polyphonic-drift.json";
 
 // Stand in for Web Audio with nodes that accept any call. AudioParams must lack
@@ -81,6 +82,12 @@ test("a double-click loads the featured demo once", async () => {
   });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   expect(connect).toHaveBeenCalledTimes(demo.connections.length);
+});
+
+test("a saved patch is marked as having notes that add to the tuning", () => {
+  const save = [...container.querySelectorAll("div")].find((d) => !d.children.length && d.textContent === "Save");
+  act(() => { save.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  expect(JSON.parse(localStorage.getItem("bored-patch-1")).pitchVersion).toBe(PITCH_VERSION);
 });
 
 test("every setting saved in the featured demo is one the module has", async () => {

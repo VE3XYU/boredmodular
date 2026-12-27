@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import AudioEngine from "./AudioEngine";
+import { PITCH_VERSION, migratePitch } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, shownValue, stepRatio, storedValue } from "./modulePanels";
@@ -1052,7 +1053,8 @@ export default function BoredModularEmulator() {
   }, [confirmClear]);
 
   const loadPatchData = useCallback(
-    async (patch) => {
+    async (savedPatch) => {
+      let patch = savedPatch;
       // Malformed-patch guard: validate shape BEFORE any engine teardown so a
       // bad import (e.g. a {}-shaped JSON) can't destroy the live graph and
       // white-screen the canvas. Surface a brief on-screen note and bail.
@@ -1062,6 +1064,8 @@ export default function BoredModularEmulator() {
         setTimeout(() => setPatchMsg(null), 2500);
         return;
       }
+
+      patch = migratePitch(patch);
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));
@@ -1193,6 +1197,7 @@ export default function BoredModularEmulator() {
     const engine = engineRef.current;
     return {
       layoutVersion: LAYOUT_VERSION,
+      pitchVersion: PITCH_VERSION,
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;

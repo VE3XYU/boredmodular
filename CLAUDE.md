@@ -23,7 +23,7 @@ Tests cover panel layout (`src/moduleLayout.test.js`, which builds every module 
 
 ## Architecture
 
-The app is split across six source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
+The app is split across seven source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
 
 ```
 src/
@@ -32,6 +32,7 @@ src/
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + CATEGORIES (sidebar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
+├── patchMigration.js         # Keeps patches saved before notes added to the tuning in tune
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
 └── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app
 ```
@@ -113,8 +114,9 @@ Slave oscillators (`OscSlvA`–`E`, `OscSlvFM`, `OscSineBank`) take pitch from a
 
 These modules track their pitch and gate targets directly rather than through the standard audio graph:
 
-- `Note` output is a `ConstantSourceNode` whose offset = frequency in Hz. When `Note → Pitch1` (or any pitch input) is patched, the target `AudioParam` is pushed onto the source's `_pitchTargets[]` and `connect()` does **not** call `outputNode.connect(inputNode)`.
-- On `playNote(midi)`, the source iterates `_pitchTargets` and `setValueAtTime(freq, now)` directly. This is the trick that makes oscillators play in tune — adding the Note's offset to the oscillator's `frequency` would *sum* not *replace*.
+- `Note` output is a `ConstantSourceNode` whose offset = frequency in Hz. When `Note → Pitch1` (or any pitch input) is patched, the target is pushed onto the source's `_pitchTargets[]` and `connect()` does **not** call `outputNode.connect(inputNode)`.
+- A note **adds to** the oscillator's own tuning, as in the manual (v3.0, pages 34 and 36): E4 is 0, each key is one semitone, the input's knob scales it, and several notes sum to at most ±64. `_sendNote` passes the note on and `_retune` works out the pitch from frequency, coarse, fine and `_noteRatio`. New oscillators start at E4, so they play in tune.
+- Patches saved before this have no `pitchVersion`; `migratePitch` (`patchMigration.js`) moves their note-driven oscillators to E4 on load.
 - `Gate` output is a real audio-rate `ConstantSourceNode` (0/1), but additionally tracks `_gateTargetEnvelopes[]`: any envelope module connected to it gets `trigger()`/`releaseEnv()` calls on note on/off.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
 
@@ -150,8 +152,7 @@ These modules track their pitch and gate targets directly rather than through th
 - `PortamentoA`: time → lowpass cutoff
 - `LFOA`: range multiplier on rate
 - `FormantOsc`: vowel → formant filter freqs, timbre → interpolation
-- `OscA`/`MasterOsc`: coarse/fine recompute frequency, then `_propagateToSlaves`
-- `OscB`/`OscC`: frequency change → `_propagateToSlaves`
+- Master oscillators (those with `_pitchParams`): frequency, coarse, fine or a pitch input's knob → `_retune`, which also updates slaves
 - Slaves: any of partials/detune/fine/octShift → `_recalcFreq()`
 - `OscSineBank`: per-partial tune/fine → `_recalcFreq()`
 - Waveform/filterType params: assign directly to `node.type`
