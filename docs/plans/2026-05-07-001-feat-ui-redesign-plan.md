@@ -1,7 +1,7 @@
 ---
 title: "UI redesign — match Nord Modular density and layout"
 type: feat
-status: active
+status: completed
 date: 2026-05-07
 ---
 
@@ -159,6 +159,7 @@ Before Phase 3 (the big layout shift) we need calls on these. Phase 1 (knob) and
 - **2026-05-22 — Phase 3b Tier 2 DrumSynth shipped.** Final Tier 2 module. Four `paramRows` matching the spec's natural groupings: `[masterPitch, masterDecay, masterLevel]`, `[slaveRatio, slaveDecay, slaveLevel]`, `[filterFreq, filterRes, filterSweep, filterDecay]` (densest case yet — 4 knobs in a 220 px strip), `[bendAmt, bendDecay]`. `filterMode` dropdown falls through as a single between the slave and filter rows; `click`, `noiseLevel`, `level` fall through after the bend row. No engine or param changes; the existing `buildParamLayout` + row renderer (proven in PRs #47/#49/#51) handles 4 rows as one more iteration. PR #53. **Tier 2 complete.** Pending Phase 3b: only Tier 3 (Mixer8 — needs strip-variant or 2×4-knob auto-stack decision; OscSineBank — likely needs `customUIHeight` widget).
 - **2026-05-23 — Phase 3b Tier 3 Mixer8 shipped.** Two `paramRows` of four knobs each: `[level1, level2, level3, level4]` and `[level5, level6, level7, level8]`. The 4-knob-per-row shape proven in PR #53 (DrumSynth filter row) absorbed Mixer8 without needing a wider strip variant. No engine or param changes. PR #56.
 - **2026-05-23 — Phase 3b Tier 3 OscSineBank shipped.** Six `paramRows` of three knobs each, one row per partial: `[tuneN, fineN, levelN]` for N=1..6. `masterLevel` falls through as a single below the strip. Per-partial grouping (each row = one partial) preferred over per-control grouping (all tunes / all fines / all levels) because 6 knobs at 220 px would overflow. The plan flagged a `customUIHeight` widget as a possibility — not needed; the existing renderer handles 6 rows as one more iteration. Module is ~422 px tall, comparable to DrumSynth's post-paramRows height. PR #57. **Phase 3b is complete.** All modules that benefit from `paramRows` have shipped.
+- **2026-12-26 — Phase 5 (inline ports) shipped, together with measured panels.** Every module is laid out like its panel picture in the reference manual, with positions measured from the pictures; coordinates live in `src/modulePanels.js`. This replaces `paramRows`, `customUIHeight` and the bottom port strip, and changes the uniform module width from 220 to 255. Waveform and mode dropdowns became button rows. Ports and params the manual's panel lacks sit in a strip under it; controls the engine lacks are left blank. Patches without `layoutVersion` are rescaled on load. PR #84. **All phases complete.**
 
 ## Reference observations (2026-05-08)
 
@@ -182,11 +183,11 @@ User shared three Nord Modular Editor reference screenshots in chat — used as 
 
 ## Status / Next Action
 
-Plan `active`. **Shipped:** Phase 1 (knob), Phase 2 (font), grey re-skin, Phase 3a (density), Phase 4 (LCD), Phase 3b Tier 1 fan-out (PR #47), Phase 3b Tier 2 MasterOsc / OscA/B/C / DrumSynth (PRs #49 / #51 / #53), Phase 3b Tier 3 Mixer8 / OscSineBank (PRs #56 / #57), **Phase 7 (port colours by signal type / S1)** in PRs #61–#64, **S2 (attenuator-type metadata + per-port knobs)** in PRs #65–#68, **Phase 6 (per-module mute button)** in PR #69, and **Phase 8 (sub-section frames + Osc-family labels)** in PRs #71 / #73.
+Plan `completed`. **Shipped:** Phase 1 (knob), Phase 2 (font), grey re-skin, Phase 3a (density), Phase 4 (LCD), Phase 3b Tier 1 fan-out (PR #47), Phase 3b Tier 2 MasterOsc / OscA/B/C / DrumSynth (PRs #49 / #51 / #53), Phase 3b Tier 3 Mixer8 / OscSineBank (PRs #56 / #57), **Phase 7 (port colours by signal type / S1)** in PRs #61–#64, **S2 (attenuator-type metadata + per-port knobs)** in PRs #65–#68, **Phase 6 (per-module mute button)** in PR #69, and **Phase 8 (sub-section frames + Osc-family labels)** in PRs #71 / #73.
 
 PR #69 also picked up several side-fixes while testing the mute work: spec-correct signal types for `LFO`, `LFOA`, `RandomGen`, `CtrlSeq`, `EventSeq.Out1/2`, and `PortamentoA`; a rename of `PitchMod1`/`PitchMod2` → `Pitch1`/`Pitch2` (with load-time migration) to match the Nord labels; a `getPortPosition` fallback so cables to stale port names anchor to the module instead of the canvas origin; a cable-colour backfill in `loadPatchData` for hand-authored patches with no `color` field; and shipped `.woff2` versions of the Pixel Operator fonts so the console no longer logs OTS parse errors during dev. A reusable mute-coverage test patch is checked in at `examples/mute-test.json`.
 
-**Next concrete step for the next agent:** Phase 5 (inline ports next to their controls). It is now the only remaining phase from the original implementation slate — it restructures port layout system-wide and is the highest-risk piece on cables.
+**Phase 5 (inline ports)** shipped in PR #84 along with panels measured from the reference manual, which supersede the `paramRows` layouts below. Every phase in this plan is now shipped. Open leftovers: the sidebar drop-zone position (Q4) and per-type instance numbers in module titles.
 
 ### paramRows fan-out — candidate batches
 
@@ -212,12 +213,9 @@ PR #69 also picked up several side-fixes while testing the mute work: spec-corre
 - Strip knobs at 8+ count get cramped at the current `MODULE_WIDTH = 220`. Either widen, or auto-stack into a second row.
 - No param `unit` field (`Hz`, `ms`, `%`); LCDs show bare numbers. Trivial to add but a separate concern.
 
-### Phases still pending
-
-- **Phase 5** — inline ports next to controls. Restructures port layout system-wide; bigger risk on cables.
-
 ### Phases shipped post-Phase-3b
 
+- ~~**Phase 5** — inline ports next to controls.~~ Shipped in PR #84 (2026-12-26) as part of the measured panels.
 - ~~**Phase 6** — per-module mute (M) button.~~ Shipped in PR #69 (2026-05-25). Per-port lazy mute `GainNode` in `connect`/`disconnect`, dedicated `_outputMuteGain` on the `Output` module, JS-dispatch guards on `Keyboard.playNote` and the `NoteSeqA/B` / `EventSeq` / `ClkGen` subscriber callbacks so virtual signal paths also stop when the source is muted, and `mute` state round-trips through `buildPatch`/`loadPatchData`.
 - ~~**Phase 7** — port colours by signal type (S1).~~ Shipped in PRs #61–#64. Default inference in `getPortSignalType`, per-module overrides in `PORT_SIGNAL_TYPE_OVERRIDES`, and per-port renderer recolouring. Cable colour follows source-port signal type in `handlePortDragEnd`. Output ports render as squares, inputs as circles.
 - ~~**Phase 8** — sub-section frames + Osc-family labels.~~ Unit 1 shipped in PR #71 (2026-05-26): optional `paramRows[i].label` field; renderer wraps labelled rows in a recessed-well rectangle with an uppercase header; DrumSynth's 4 rows carry MASTER / SLAVE / FILTER / BEND per `MODULE_LAYOUTS.md` §2.16. Unit 2 shipped in PR #73 (2026-05-28): MasterOsc (`PITCH`), OscA (`PITCH` / `PW` / `FM`), OscB / OscC (`PITCH` / `FM`). Unlabelled rows render byte-identical. Sub-plan `docs/plans/2026-05-26-001-feat-ui-module-subsections-plan.md` closed 2026-05-28.
@@ -228,11 +226,11 @@ From the original Open Design Questions list, settled and outstanding:
 
 | Q | Status |
 |---|---|
-| Q1 — module width policy | **Settled:** uniform fixed-width, 4 modules across canvas |
+| Q1 — module width policy | **Settled:** uniform fixed-width; 255 since PR #84, matching the manual's panels |
 | Q2 — variable-port-count modules under horizontal layout | **Settled by PRs #56 / #57** — Mixer8 ships 2×4, OscSineBank ships 6×3 per-partial; both stay within `MODULE_WIDTH = 220` with no strip variant needed |
 | Q3 — sub-section frame styling | **Settled by PR #71** — framed wells per `MODULE_LAYOUTS.md` §General UI Patterns; opt-in via `paramRows[i].label` |
 | Q4 — sidebar drop-zone position | **Open** — current impl is random-near-origin |
-| Q5 — cable attachment under new layout | **Settled by Phase 3a** — bottom port strip works |
+| Q5 — cable attachment under new layout | **Settled by PR #84** — jacks sit where the manual's panels have them |
 | Q6 — bitmap font choice | **Settled:** Pixel Operator |
 | Q7 — mute button position | **Settled by PR #69** — small square button in the module header, just left of the × close, fill `#5a5a5a` unmuted / `#e04848` muted |
 | Light-grey vs dark module body | **Settled:** grey body with category colour as accent stroke |
