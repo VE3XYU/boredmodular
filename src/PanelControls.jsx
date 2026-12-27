@@ -1,0 +1,391 @@
+// ─── Panel controls ─────────────────────────────────────────────────────────
+// The SVG parts a module panel is drawn from: knob, display, button, arrows,
+// graph, jack, and the printed face behind them. Positions come from
+// moduleLayout.js; nothing here knows about module types.
+
+import { memo } from "react";
+import { SIGNAL_TYPE_COLORS } from "./moduleDefs";
+import { GLYPHS } from "./modulePanels";
+import { LABEL_FONT, MODULE_WIDTH, PORT_SIZE, STRIP_FONT, TITLE_FONT } from "./moduleLayout";
+
+const FONT = "'Pixel Operator', 'DM Mono', monospace";
+const INK = "#111";
+const GROOVE = "#5c5c5c";
+
+const stop = (e) => e.stopPropagation();
+
+// Vertical drag shared by knobs and displays; shift is fine mode.
+function startValueDrag(e, { min, max, value, onChange, onEnd }) {
+  e.stopPropagation();
+  e.preventDefault();
+  const range = max - min;
+  const roundVal = (val) => {
+    if (range > 100) return Math.round(val);
+    if (range > 10) return Math.round(val * 10) / 10;
+    return Math.round(val * 1000) / 1000;
+  };
+  const startClientY = e.clientY;
+  const DRAG_RANGE_PX = 140;
+  const move = (me) => {
+    const fine = me.shiftKey ? 0.2 : 1;
+    const deltaRatio = ((startClientY - me.clientY) / DRAG_RANGE_PX) * fine;
+    onChange(roundVal(Math.max(min, Math.min(max, value + deltaRatio * range))));
+  };
+  const up = () => {
+    window.removeEventListener("mousemove", move);
+    window.removeEventListener("mouseup", up);
+    if (onEnd) onEnd();
+  };
+  window.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", up);
+}
+
+// 0° points up; sweep -135° (7 o'clock) clockwise through 0° to +135° (5 o'clock).
+const MIN_ANGLE = -135;
+const MAX_ANGLE = 135;
+
+function SvgKnob({ x, y, r, param, color, onChange, onEdit, onHover }) {
+  const { min, max, value } = param;
+  const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const angle = MIN_ANGLE + pct * (MAX_ANGLE - MIN_ANGLE);
+  const at = (deg, radius) => {
+    const rad = (deg * Math.PI) / 180;
+    return [x + Math.sin(rad) * radius, y - Math.cos(rad) * radius];
+  };
+  const arcR = r - 0.5;
+  const [tx0, ty0] = at(MIN_ANGLE, arcR);
+  const [tx1, ty1] = at(MAX_ANGLE, arcR);
+  const [fx, fy] = at(angle, arcR);
+  const [ix, iy] = at(angle, 2);
+  const [ox, oy] = at(angle, r - 3.5);
+
+  return (
+    <g
+      onMouseDown={(e) => {
+        onHover(true, true);
+        startValueDrag(e, { min, max, value, onChange, onEnd: () => onHover(false, true) });
+      }}
+      onMouseEnter={(e) => !e.buttons && onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onEdit();
+      }}
+      style={{ cursor: "ns-resize" }}
+    >
+      <circle cx={x} cy={y} r={r + 2} fill="transparent" />
+      <circle cx={x} cy={y} r={r - 2} fill="#2a2a2e" stroke="#161618" strokeWidth={1} />
+      <path d={`M${tx0} ${ty0}A${arcR} ${arcR} 0 1 1 ${tx1} ${ty1}`} stroke="#333" strokeWidth={1.5} fill="none" />
+      <path
+        d={`M${tx0} ${ty0}A${arcR} ${arcR} 0 ${angle - MIN_ANGLE > 180 ? 1 : 0} 1 ${fx} ${fy}`}
+        stroke={color}
+        strokeWidth={1.5}
+        fill="none"
+      />
+      <line x1={ix} y1={iy} x2={ox} y2={oy} stroke="#eee" strokeWidth={1.75} strokeLinecap="round" />
+    </g>
+  );
+}
+
+// Green triangle above a knob: lit at the preset value, click to go back to it.
+function ResetMark({ x, y, atPreset, onReset }) {
+  return (
+    <g onMouseDown={stop} onClick={onReset} style={{ cursor: "pointer" }}>
+      <title>Reset to preset value</title>
+      <rect x={x - 5} y={y - 3} width={10} height={6} fill="transparent" />
+      <path d={`M${x - 3.5} ${y - 2}H${x + 3.5}L${x} ${y + 2}Z`} fill={atPreset ? "#3f2" : "#1d6b14"} pointerEvents="none" />
+    </g>
+  );
+}
+
+function LcdDisplay({ x, y, w, h, text, onMouseDown, onDoubleClick }) {
+  return (
+    <g style={{ cursor: onMouseDown ? "ns-resize" : "default" }} onMouseDown={onMouseDown} onDoubleClick={onDoubleClick}>
+      <rect x={x} y={y} width={w} height={h} fill="#1a3a6a" stroke="#0a1f3a" strokeWidth={0.5} />
+      <text x={x + w / 2} y={y + h - 3} textAnchor="middle" fill="#a8e0f5" fontSize={12} fontFamily={FONT} pointerEvents="none">
+        {text}
+      </text>
+    </g>
+  );
+}
+
+// Value readout shown beside a knob while it is hovered or turned.
+function ValueBubble({ knob, text }) {
+  const w = text.length * 5.5 + 6;
+  const right = knob.x + knob.r + 4;
+  const x = right + w <= MODULE_WIDTH ? right : knob.x - knob.r - 4 - w;
+  return (
+    <g pointerEvents="none">
+      <LcdDisplay x={x} y={knob.y - 6.5} w={w} h={13} text={text} />
+    </g>
+  );
+}
+
+function PanelButton({ x, y, w, h, on, text, glyph, title, onColor = "#d3ecf6", onClick }) {
+  return (
+    <g onMouseDown={stop} onClick={onClick} style={{ cursor: "pointer" }}>
+      {title && <title>{title}</title>}
+      <rect x={x + 0.5} y={y + 0.5} width={w - 1} height={h - 1} fill={on ? onColor : "#7f8583"} stroke="#2a2a2a" strokeWidth={1} />
+      <path
+        d={`M${x + 1.5} ${y + h - 1.5}V${y + 1.5}H${x + w - 1.5}`}
+        stroke={on ? "#000" : "#fff"}
+        strokeOpacity={0.35}
+        fill="none"
+        pointerEvents="none"
+      />
+      {glyph ? (
+        <path d={GLYPHS[glyph]} transform={`translate(${x + w / 2} ${y + h / 2})`} stroke={INK} strokeWidth={1.2} fill="none" pointerEvents="none" />
+      ) : (
+        <text x={x + w / 2} y={y + h / 2 + 3.5} textAnchor="middle" fill={INK} fontSize={LABEL_FONT} fontFamily={FONT} pointerEvents="none">
+          {text}
+        </text>
+      )}
+    </g>
+  );
+}
+
+// A pair of arrow buttons. Up and right step forward.
+function ArrowPair({ x, y, w, h, dir, onStep }) {
+  const across = dir === "h";
+  const cw = across ? w / 2 : w;
+  const ch = across ? h : h / 2;
+  const cells = across
+    ? [{ step: -1, x, y, d: "M2 0L-2 -3V3Z", flip: true }, { step: 1, x: x + cw, y, d: "M2 0L-2 -3V3Z" }]
+    : [{ step: 1, x, y, d: "M0 -2L-3 2H3Z" }, { step: -1, x, y: y + ch, d: "M0 2L-3 -2H3Z" }];
+  return (
+    <g onMouseDown={stop} style={{ cursor: "pointer" }}>
+      {cells.map((c) => (
+        <g key={c.step} onClick={() => onStep(c.step)}>
+          <rect x={c.x + 0.25} y={c.y + 0.25} width={cw - 0.5} height={ch - 0.5} fill="#c4c4c4" stroke="#444" strokeWidth={0.5} />
+          <path d={c.d} transform={`translate(${c.x + cw / 2} ${c.y + ch / 2})${c.flip ? " scale(-1 1)" : ""}`} fill={INK} pointerEvents="none" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function PanelSelect({ x, y, w, h, param, onChange }) {
+  return (
+    <foreignObject x={x} y={y} width={w} height={h}>
+      <select
+        style={{
+          display: "block",
+          width: "100%",
+          height: "100%",
+          background: INK,
+          color: "#ddd",
+          border: "none",
+          borderRadius: 0,
+          fontSize: LABEL_FONT,
+          fontFamily: FONT,
+          padding: 0,
+          outline: "none",
+        }}
+        value={param.value}
+        onChange={(e) => onChange(e.target.value)}
+        onMouseDown={stop}
+      >
+        {param.options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </foreignObject>
+  );
+}
+
+function ParamNumericInput({ x, y, w, h, value, color, onCommit, onCancel }) {
+  const fmt = (v) => (Math.abs(v) < 0.1 && v !== 0 ? String(Number(v.toPrecision(3))) : Math.abs(v) < 10 ? v.toFixed(2) : Math.abs(v) < 100 ? v.toFixed(1) : Math.round(v));
+  const tryCommit = (raw) => {
+    const v = parseFloat(raw);
+    if (!isNaN(v)) onCommit(v);
+    else onCancel();
+  };
+  return (
+    <foreignObject x={x} y={y} width={w} height={h}>
+      <input
+        type="text"
+        defaultValue={fmt(value)}
+        autoFocus
+        style={{
+          display: "block",
+          width: "100%",
+          height: "100%",
+          background: INK,
+          color: "#fff",
+          border: `1px solid ${color}`,
+          fontSize: 12,
+          fontFamily: FONT,
+          padding: "0 2px",
+          outline: "none",
+          boxSizing: "border-box",
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") tryCommit(e.target.value);
+          else if (e.key === "Escape") onCancel();
+        }}
+        onBlur={(e) => tryCommit(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onMouseDown={stop}
+      />
+    </foreignObject>
+  );
+}
+
+// ─── Graphs ─────────────────────────────────────────────────────────────────
+// Each returns [x, y] points in a unit box, y up.
+
+const GRAPH_STEPS = 48;
+const sample = (fn) => Array.from({ length: GRAPH_STEPS + 1 }, (_, i) => [i / GRAPH_STEPS, fn(i / GRAPH_STEPS)]);
+
+function envelopeCurve({ attack, decay, sustain, release }) {
+  // Square roots keep a short stage visible beside a long one.
+  const [a, d, r] = [attack, decay, release].map((p) => Math.sqrt(p.value));
+  const k = 0.75 / (a + d + r);
+  const s = sustain.value;
+  return [[0, 0], [a * k, 1], [(a + d) * k, s], [(a + d) * k + 0.25, s], [1, 0]];
+}
+
+function filterCurve({ frequency, resonance, filterType, slope }) {
+  const poles = slope && slope.value === "24dB" ? 2 : 1;
+  const q = Math.max(0.5, Math.pow(10, resonance.value / 20)); // BiquadFilter Q is in dB for LP / HP
+  return sample((t) => {
+    const w = (20 * Math.pow(1000, t)) / frequency.value;
+    const w2 = w * w;
+    const denom = Math.sqrt((1 - w2) ** 2 + (w / q) ** 2) || 1e-6;
+    const top = { lowpass: 1, highpass: w2, bandpass: w / q, notch: Math.abs(1 - w2) }[filterType.value];
+    const db = 20 * poles * Math.log10(Math.max(1e-6, top / denom));
+    return Math.max(0, Math.min(1, (db + 36) / 72));
+  });
+}
+
+const RANDOM_STEPS = [0.6, 0.2, 0.85, 0.45, 0.1, 0.7, 0.95, 0.3];
+const WAVES = {
+  sine: (t) => 0.5 + 0.5 * Math.sin(2 * Math.PI * t),
+  triangle: (t) => 1 - Math.abs(((t + 0.75) % 1) * 2 - 1),
+  sawtooth: (t) => t,
+  square: (t) => (t < 0.5 ? 1 : 0),
+  random: (t) => RANDOM_STEPS[Math.floor(t * RANDOM_STEPS.length)],
+};
+const lfoCurve = ({ waveform, phase }) =>
+  sample((t) => 0.1 + 0.8 * WAVES[waveform.value]((t + (phase ? phase.value / 360 : 0)) % 1));
+
+const CURVES = { envelope: envelopeCurve, filter: filterCurve, lfo: lfoCurve };
+
+function PanelGraph({ kind, x, y, w, h, params }) {
+  const pts = CURVES[kind](params).map(([px, py]) => `${(x + 1 + px * (w - 2)).toFixed(1)} ${(y + h - 1 - py * (h - 2)).toFixed(1)}`);
+  return (
+    <g pointerEvents="none">
+      <rect x={x} y={y} width={w} height={h} fill="#0b5a3c" stroke="#063" strokeWidth={0.5} />
+      {kind === "filter" && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
+      <path d={`M${pts.join("L")}`} stroke="#8df59a" strokeWidth={1} fill="none" />
+    </g>
+  );
+}
+
+// ─── Jacks ──────────────────────────────────────────────────────────────────
+
+function Port({ x, y, isOutput, signalType, isConnected }) {
+  const color = SIGNAL_TYPE_COLORS[signalType] || SIGNAL_TYPE_COLORS.audio;
+  const body = {
+    fill: color,
+    stroke: "#222",
+    strokeWidth: 1,
+    style: { filter: isConnected ? `drop-shadow(0 0 3px ${color})` : "none" },
+  };
+  // Interaction lives on the hit shapes above the cables (see PortHitModule).
+  return (
+    <g pointerEvents="none">
+      {isOutput ? (
+        <rect x={x - PORT_SIZE} y={y - PORT_SIZE} width={PORT_SIZE * 2} height={PORT_SIZE * 2} {...body} />
+      ) : (
+        <circle cx={x} cy={y} r={PORT_SIZE} {...body} />
+      )}
+      <circle cx={x} cy={y} r={2.75} fill="#111" />
+    </g>
+  );
+}
+
+// ─── Printed face ───────────────────────────────────────────────────────────
+// Everything on a panel that never changes: body, title, frames, connecting
+// lines, icons and text. Memoized: a module keeps one layout object for life.
+
+const PanelFace = memo(function PanelFace({ layout, color }) {
+  const { panel, h, stripY, stripH, stripLabels, links } = layout;
+  return (
+    <g pointerEvents="none">
+      <rect x={0} y={0} width={MODULE_WIDTH} height={h} fill="#9a9a9a" pointerEvents="auto" />
+      <path d={`M1.5 ${h - 1}V1.5H${MODULE_WIDTH - 1}`} stroke="#fff" strokeOpacity={0.45} fill="none" />
+      {stripH > 0 && (
+        <>
+          <rect x={1} y={stripY} width={MODULE_WIDTH - 2} height={stripH - 1} fill="#8b8b8b" />
+          <path d={`M1 ${stripY}H${MODULE_WIDTH - 1}`} stroke={GROOVE} strokeWidth={0.75} />
+        </>
+      )}
+      <rect x={0.5} y={0.5} width={MODULE_WIDTH - 1} height={h - 1} fill="none" stroke={color} />
+      {panel.frames.map((f) => (
+        <rect
+          key={`${f.x},${f.y}`}
+          x={f.x + 0.5}
+          y={f.y + 0.5}
+          width={f.w - 1}
+          height={f.h - 1}
+          rx={f.solid ? 0 : 3}
+          fill={f.solid ? "#c8c8c8" : "#a4a4a4"}
+          stroke={GROOVE}
+        />
+      ))}
+      {panel.lines.map((d) => (
+        <path key={d} d={d} stroke={GROOVE} strokeWidth={1} fill="none" />
+      ))}
+      {links.map((l) => (
+        <rect key={`${l.x},${l.y}`} x={l.x} y={l.y - 1.25} width={l.w} height={2.5} fill={GROOVE} />
+      ))}
+      {panel.glyphs.map((g) => (
+        <g key={g.glyph}>
+          {!g.bare && <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={4} fill="#b8b8b8" stroke={GROOVE} strokeWidth={0.75} />}
+          <path d={GLYPHS[g.glyph]} transform={`translate(${g.x + g.w / 2} ${g.y + g.h / 2})`} stroke={INK} strokeWidth={1.1} fill="none" />
+        </g>
+      ))}
+      {/* Small arrow beside inputs that act on a rising edge */}
+      {panel.edges.map(([x, y]) => (
+        <path key={`${x},${y}`} d={`M${x} ${y + 5}V${y - 4}M${x - 1.5} ${y - 2}L${x} ${y - 4}L${x + 1.5} ${y - 2}`} stroke={INK} strokeWidth={1} fill="none" />
+      ))}
+      <text x={4} y={11} fill={INK} fontSize={TITLE_FONT} fontFamily={FONT}>
+        {panel.title}
+      </text>
+      <g fill={INK} fontSize={LABEL_FONT} fontFamily={FONT}>
+        {panel.labels.map(([text, x, y, anchor = "middle"]) => (
+          <text key={`${text},${x},${y}`} x={x} y={y} textAnchor={anchor}>
+            {text}
+          </text>
+        ))}
+      </g>
+      <g fill={INK} fontSize={STRIP_FONT} fontFamily={FONT}>
+        {stripLabels.map((l) => (
+          <text key={`${l.text},${l.x}`} x={l.x} y={l.y}>
+            {l.text}
+          </text>
+        ))}
+      </g>
+    </g>
+  );
+});
+
+export {
+  ArrowPair,
+  FONT,
+  LcdDisplay,
+  PanelButton,
+  PanelFace,
+  PanelGraph,
+  PanelSelect,
+  ParamNumericInput,
+  Port,
+  ResetMark,
+  SvgKnob,
+  ValueBubble,
+  startValueDrag,
+};

@@ -1,4 +1,5 @@
 // ─── Module Definitions (UI metadata) ───────────────────────────────────────
+// Where each control sits on the module is in modulePanels.js.
 
 const MODULE_DEFS = {
   // ── Oscillators ──
@@ -10,11 +11,6 @@ const MODULE_DEFS = {
     outputs: ["Out", "Slv"],
     modInputs: ["Pitch1", "Pitch2", "FmMod", "PWMod"],
     description: "Master oscillator - Full-featured with FM, PW, sync",
-    paramRows: [
-      { label: "PITCH", knobs: ["frequency", "coarse", "fine"] },
-      { label: "PW", knobs: ["pulseWidth", "pwModDepth"] },
-      { label: "FM", knobs: ["fmDepth", "level"] },
-    ],
   },
   OscB: {
     label: "OscB",
@@ -24,10 +20,6 @@ const MODULE_DEFS = {
     outputs: ["Out", "Slv"],
     modInputs: ["Pitch1", "Pitch2", "FmMod"],
     description: "Oscillator B - Classic analog waveforms with FM",
-    paramRows: [
-      { label: "PITCH", knobs: ["frequency", "coarse", "fine"] },
-      { label: "FM", knobs: ["fmDepth", "level"] },
-    ],
   },
   OscC: {
     label: "OscC",
@@ -37,10 +29,6 @@ const MODULE_DEFS = {
     outputs: ["Out", "Slv"],
     modInputs: ["PitchMod", "FMA", "AM"],
     description: "Oscillator C - Sine with AM and FMA",
-    paramRows: [
-      { label: "PITCH", knobs: ["frequency", "coarse", "fine"] },
-      { label: "FM", knobs: ["fmDepth", "level"] },
-    ],
   },
   Noise: {
     label: "Noise",
@@ -59,12 +47,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: ["Trig", "VelMod", "PitchMod"],
     description: "Drum synth - Dual osc, multimode noise filter, bend",
-    paramRows: [
-      { label: "MASTER", knobs: ["masterPitch", "masterDecay", "masterLevel"] },
-      { label: "SLAVE", knobs: ["slaveRatio", "slaveDecay", "slaveLevel"] },
-      { label: "FILTER", knobs: ["filterFreq", "filterRes", "filterSweep", "filterDecay"] },
-      { label: "BEND", knobs: ["bendAmt", "bendDecay"] },
-    ],
   },
   FormantOsc: {
     label: "Formant",
@@ -83,7 +65,6 @@ const MODULE_DEFS = {
     outputs: ["Slv"],
     modInputs: ["Pitch1", "Pitch2"],
     description: "Master oscillator - Pitch controller for slaves",
-    paramRows: [{ label: "PITCH", knobs: ["frequency", "coarse", "fine"] }],
   },
   OscSlvA: {
     label: "SlvA",
@@ -147,14 +128,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: ["AM1", "AM2", "AM3", "AM4", "AM5", "AM6"],
     description: "6-oscillator sine bank with sync and mix-in",
-    paramRows: [
-      { knobs: ["tune1", "fine1", "level1"] },
-      { knobs: ["tune2", "fine2", "level2"] },
-      { knobs: ["tune3", "fine3", "level3"] },
-      { knobs: ["tune4", "fine4", "level4"] },
-      { knobs: ["tune5", "fine5", "level5"] },
-      { knobs: ["tune6", "fine6", "level6"] },
-    ],
   },
   SpectralOsc: {
     label: "Spectral",
@@ -183,7 +156,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: ["FreqMod", "ResMod"],
     description: "Multi-mode filter with resonance",
-    paramRows: [{ knobs: ["frequency", "resonance"] }],
   },
   FilterC: {
     label: "FiltC",
@@ -193,7 +165,6 @@ const MODULE_DEFS = {
     outputs: ["LP", "BP", "HP"],
     modInputs: ["FreqMod", "ResMod"],
     description: "Static 3-output multimode filter",
-    paramRows: [{ knobs: ["frequency", "resonance"] }],
   },
   FilterE: {
     label: "FiltE",
@@ -203,7 +174,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: ["FreqMod1", "FreqMod2", "ResMod"],
     description: "Dynamic filter with slope select",
-    paramRows: [{ knobs: ["frequency", "resonance"] }],
   },
   // ── Modulators ──
   Envelope: {
@@ -214,7 +184,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: [],
     description: "ADSR Envelope generator",
-    paramRows: [{ knobs: ["attack", "decay", "sustain", "release"] }],
   },
   ADSREnv: {
     label: "ADSR",
@@ -224,7 +193,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: ["Gate", "Retrig"],
     description: "Enhanced ADSR with curve control",
-    paramRows: [{ knobs: ["attack", "decay", "sustain", "release"] }],
   },
   LFO: {
     label: "LFO",
@@ -279,7 +247,6 @@ const MODULE_DEFS = {
     outputs: ["Out1", "Out2"],
     modInputs: [],
     description: "16-step event/trigger sequencer",
-    customUIHeight: 70,
   },
   CtrlSeq: {
     label: "CtrlSq",
@@ -289,7 +256,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: [],
     description: "16-step control value sequencer",
-    customUIHeight: 80,
   },
   NoteSeqA: {
     label: "NtSeqA",
@@ -299,7 +265,6 @@ const MODULE_DEFS = {
     outputs: ["Note", "Gate"],
     modInputs: [],
     description: "16-step note sequencer with gate",
-    customUIHeight: 100,
   },
   NoteSeqB: {
     label: "NtSeqB",
@@ -309,7 +274,6 @@ const MODULE_DEFS = {
     outputs: ["Note", "Gate"],
     modInputs: [],
     description: "16-step piano roll sequencer",
-    customUIHeight: 120,
   },
   // ── Level ──
   Amplifier: {
@@ -347,10 +311,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: [],
     description: "8-channel mixer",
-    paramRows: [
-      { knobs: ["level1", "level2", "level3", "level4"] },
-      { knobs: ["level5", "level6", "level7", "level8"] },
-    ],
   },
   XFade: {
     label: "X-Fade",
@@ -379,7 +339,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: [],
     description: "Delay effect with feedback",
-    paramRows: [{ knobs: ["time", "feedback", "mix"] }],
   },
   ShortDelay: {
     label: "ShDly",
@@ -389,7 +348,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: ["TimeMod"],
     description: "Short delay for flanging (0-2.65ms)",
-    paramRows: [{ knobs: ["time", "feedback", "mix"] }],
   },
   Chorus: {
     label: "Chorus",
@@ -399,7 +357,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: [],
     description: "Stereo chorus effect",
-    paramRows: [{ knobs: ["rate", "depth", "mix"] }],
   },
   Shaper: {
     label: "Shaper",
@@ -409,7 +366,6 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: [],
     description: "Waveshaper with drive control",
-    paramRows: [{ knobs: ["drive", "level"] }],
   },
   // ── I/O ──
   Keyboard: {
@@ -420,7 +376,6 @@ const MODULE_DEFS = {
     outputs: ["Note", "Gate", "Vel"],
     modInputs: [],
     description: "Keyboard - Play notes with keys",
-    customUIHeight: 55,
   },
   Output: {
     label: "Out",
@@ -462,6 +417,10 @@ const PORT_SIGNAL_TYPE_OVERRIDES = {
   OscC: { PitchMod: "audio" },
   OscSlvB: { PwMod: "audio" },
   PercOsc: { Trig: "audio" },
+  FilterE: { FreqMod1: "audio", FreqMod2: "audio", ResMod: "audio" },
+  GainControl: { Ctrl: "audio" },
+  XFade: { FadeMod: "audio" },
+  Panner: { PanMod: "audio" },
   // Module outputs that the default-by-name fallback assumes are audio but the
   // spec marks as control or logic. Without these, every cable from these
   // modules renders red instead of blue / yellow.

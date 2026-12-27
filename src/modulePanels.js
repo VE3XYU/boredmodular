@@ -1,0 +1,716 @@
+// ─── Module panels ──────────────────────────────────────────────────────────
+//
+// Where every control sits on each module. Coordinates are measured from the
+// panel pictures in the reference manual (sourcemats/), one unit per picture
+// pixel: every panel is 255 wide and a multiple of 15 tall. (x, y) is the
+// centre for jacks and knobs, and the top left for everything with a size.
+//
+//   title    name drawn at the top left
+//   h        panel height
+//   ports    portName -> [x, y]
+//   knobs    paramKey -> [x, y, radius]
+//   resets   paramKey -> preset value; draws the green triangle above the knob
+//   lcds     paramKey -> [x, y, w, h]
+//   buttons  { key, value } picks one option; { key, toggle: [off, on] } flips
+//   arrows   { key, dir: "h" | "v" } step a param down / up
+//   mute     centre of the M button (default: after the title)
+//   labels   [text, x, baseline, anchor]; anchor is middle unless given
+//   frames, lines, glyphs, graph   decoration
+//
+// Ports and params a panel does not place go in a strip underneath it (see
+// moduleLayout.js). That is where controls this synth adds to the original
+// live, so the panel above the strip can stay true to the manual. Controls the
+// manual shows but the engine lacks are left as blank space, not drawn dead.
+
+const LARGE = 14;
+const SMALL = 10;
+const ATTEN = 9; // attenuators and mixer levels
+
+const M_BESIDE_OUT = 229;
+const OUT_X = 244;
+
+const waveButtons = (x, y, w, step, vertical, values) =>
+  values.map((value, i) => ({
+    key: "waveform",
+    value,
+    glyph: value,
+    x: vertical ? x : x + i * step,
+    y: vertical ? y + i * step : y,
+    w,
+    h: vertical ? 12 : 13,
+  }));
+
+const waveBox = (glyph) => ({ glyph, x: 232, y: 4, w: 18, h: 16 });
+
+// Input, small processing box, output: the row at the right edge of many modules.
+const inBoxOut = (y) => ({
+  lines: [`M213 ${y}H220M231 ${y}H238`],
+  frames: [{ x: 220, y: y - 5, w: 11, h: 11, solid: true }],
+});
+const inAmpOut = (y) => `M213 ${y}H220M220 ${y - 6}V${y + 6}L231 ${y}ZM231 ${y}H238`;
+
+// The slave oscillators B, C, D, E and FM share everything left of x = 150.
+const slaveLeft = {
+  h: 45,
+  ports: { Mst: [11, 34], Out: [OUT_X, 33] },
+  knobs: { detune: [104, 26, LARGE], fine: [135, 28, SMALL] },
+  resets: { fine: 0 },
+  lcds: { partials: [32, 16, 53, 13] },
+  arrows: [{ key: "partials", dir: "h", x: 65, y: 31, w: 19, h: 10 }],
+  mute: [M_BESIDE_OUT, 33],
+  labels: [
+    ["Mst", 4, 24, "start"],
+    ["Partials", 63, 40, "end"],
+    ["Detune", 104, 10],
+    ["Fine", 135, 10],
+  ],
+};
+const slaveOsc = (title, glyph, extra) => ({
+  ...slaveLeft,
+  title,
+  ports: { ...slaveLeft.ports, ...extra.ports },
+  knobs: { ...slaveLeft.knobs, ...extra.knobs },
+  resets: { ...slaveLeft.resets, ...extra.resets },
+  lcds: { ...slaveLeft.lcds, ...extra.lcds },
+  labels: [...slaveLeft.labels, ...extra.labels],
+  frames: extra.frames || [],
+  lines: extra.lines || [],
+  glyphs: [waveBox(glyph)],
+});
+
+const SINE_BANK = [1, 2, 3, 4, 5, 6].map((n) => ({ n, dx: (n - 1) * 41 }));
+const byOsc = (fn) => Object.fromEntries(SINE_BANK.map(fn));
+
+const envelopeRight = {
+  knobs: { attack: [71, 58, SMALL], decay: [108, 58, SMALL], sustain: [145, 58, SMALL], release: [182, 58, SMALL] },
+  lcds: { attack: [55, 33, 33, 13], decay: [92, 33, 33, 13], sustain: [129, 33, 33, 13], release: [166, 33, 33, 13] },
+  labels: [["A", 53, 66], ["D", 90, 66], ["S", 127, 66], ["R", 164, 66]],
+  lines: [inAmpOut(63)],
+  graph: { kind: "envelope", x: 183, y: 3, w: 68, h: 26 },
+};
+
+// Sixteen sequencer columns: `x` is the left edge of the first, 12 apart.
+const SEQ_COLS = 16;
+const SEQ_STEP = 12;
+const seqNumbers = (x, baseline) =>
+  Array.from({ length: SEQ_COLS }, (_, i) => [String(i + 1), x + 5 + i * SEQ_STEP, baseline]);
+
+const PANELS = {
+  // ── Oscillators ──
+  MasterOsc: {
+    title: "MasterOsc",
+    h: 45,
+    ports: { Slv: [11, 34], Pitch1: [164, 28], Pitch2: [206, 28] },
+    knobs: { coarse: [104, 26, LARGE], fine: [135, 28, SMALL], Pitch1Atten: [186, 29, ATTEN], Pitch2Atten: [228, 29, ATTEN] },
+    resets: { fine: 0 },
+    lcds: { frequency: [32, 21, 53, 13] },
+    buttons: [{ key: "kbt", toggle: ["off", "on"], text: "KBT", x: 228, y: 4, w: 23, h: 13 }],
+    labels: [["Slv", 4, 25, "start"], ["Coarse", 104, 10], ["Fine", 135, 10], ["Pitch", 165, 19], ["Pitch", 206, 19]],
+  },
+  OscA: {
+    title: "OscA",
+    h: 90,
+    ports: { Slv: [15, 47], Pitch1: [11, 74], Pitch2: [53, 74], FmMod: [98, 74], Sync: [148, 74], PWMod: [181, 65], Out: [OUT_X, 78] },
+    knobs: {
+      coarse: [82, 40, LARGE], fine: [115, 41, SMALL], pulseWidth: [193, 39, SMALL], pwModDepth: [203, 66, ATTEN],
+      Pitch1Atten: [33, 75, ATTEN], Pitch2Atten: [75, 75, ATTEN], fmDepth: [120, 75, ATTEN],
+    },
+    resets: { fine: 0, pulseWidth: 0.5 },
+    lcds: { frequency: [10, 26, 53, 13] },
+    buttons: waveButtons(229, 9, 21, 14, true, ["square", "sawtooth", "triangle", "sine"]),
+    mute: [M_BESIDE_OUT, 78],
+    labels: [
+      ["Freq", 10, 23, "start"], ["Slv", 24, 51, "start"], ["Coarse", 82, 22], ["Fine", 115, 22], ["PWidth", 193, 19],
+      ["Pitch", 13, 65], ["Pitch", 53, 65], ["FMA", 99, 65], ["Sync", 148, 65],
+    ],
+    frames: [{ x: 170, y: 9, w: 47, h: 71 }],
+    lines: ["M217 15H229"],
+    edges: [[139, 74]],
+  },
+  OscB: {
+    title: "OscB",
+    h: 90,
+    ports: { Slv: [15, 47], Pitch1: [11, 74], Pitch2: [53, 74], FmMod: [98, 74], Out: [OUT_X, 78] },
+    knobs: {
+      coarse: [82, 40, LARGE], fine: [115, 41, SMALL], kbt: [148, 41, SMALL],
+      Pitch1Atten: [33, 75, ATTEN], Pitch2Atten: [75, 75, ATTEN], fmDepth: [120, 75, ATTEN],
+    },
+    resets: { fine: 0, kbt: 1 },
+    lcds: { frequency: [10, 26, 53, 13] },
+    buttons: waveButtons(229, 9, 21, 14, true, ["square", "sawtooth", "triangle", "sine"]),
+    mute: [M_BESIDE_OUT, 78],
+    labels: [
+      ["Freq", 10, 23, "start"], ["Slv", 24, 51, "start"], ["Coarse", 82, 22], ["Fine", 115, 22], ["KBT", 148, 22],
+      ["Pitch", 13, 65], ["Pitch", 53, 65], ["FMA", 99, 65],
+    ],
+  },
+  OscC: {
+    title: "OscC",
+    h: 60,
+    ports: { Slv: [13, 47], PitchMod: [49, 43], AM: [186, 12], FMA: [172, 43], Out: [OUT_X, 48] },
+    knobs: {
+      PitchModAtten: [71, 44, ATTEN], coarse: [104, 39, LARGE], fine: [135, 43, SMALL],
+      fmDepth: [194, 44, ATTEN], kbt: [212, 25, ATTEN],
+    },
+    resets: { fine: 0 },
+    lcds: { frequency: [32, 18, 53, 13] },
+    mute: [M_BESIDE_OUT, 48],
+    labels: [
+      ["Freq", 6, 23, "start"], ["Slv", 22, 51, "start"], ["Coarse", 104, 23], ["Fine", 135, 23],
+      ["AM", 178, 16, "end"], ["FMA", 172, 34], ["KBT", 212, 13],
+    ],
+    frames: [{ x: 3, y: 14, w: 149, h: 42 }],
+    glyphs: [waveBox("sine")],
+  },
+  SpectralOsc: {
+    title: "SpectralOsc",
+    h: 75,
+    ports: { Slv: [12, 33], Pitch1: [12, 58], Pitch2: [57, 58], FMA: [103, 58], ShapeMod: [173, 57], Out: [OUT_X, 63] },
+    knobs: {
+      coarse: [109, 26, LARGE], fine: [145, 28, SMALL], spectralShape: [187, 34, SMALL], ShapeModAtten: [195, 59, ATTEN],
+      Pitch1Atten: [34, 59, ATTEN], Pitch2Atten: [79, 59, ATTEN], fmDepth: [125, 59, ATTEN],
+    },
+    resets: { fine: 0 },
+    lcds: { frequency: [35, 25, 53, 13] },
+    buttons: [
+      { key: "kbt", toggle: ["off", "on"], text: "KBT", x: 139, y: 53, w: 21, h: 13 },
+      { key: "partialsMode", value: "odd", text: "Odd", x: 212, y: 37, w: 19, h: 13 },
+      { key: "partialsMode", value: "all", text: "All", x: 231, y: 37, w: 19, h: 13 },
+    ],
+    mute: [M_BESIDE_OUT, 63],
+    labels: [
+      ["Slv", 12, 24], ["Freq", 62, 21], ["Coarse", 110, 10], ["Fine", 145, 10], ["Spectral", 186, 12], ["shape", 187, 21],
+      ["Partials", 231, 33], ["Pitch", 13, 50], ["Pitch", 57, 50], ["FMA", 103, 50],
+    ],
+    frames: [{ x: 163, y: 3, w: 45, h: 67 }],
+    glyphs: [waveBox("spectral")],
+  },
+  FormantOsc: {
+    title: "FormantOsc",
+    h: 60,
+    ports: { Pitch1: [13, 42], Pitch2: [54, 42], Slv: [162, 48], Out: [OUT_X, 48] },
+    knobs: {
+      Pitch1Atten: [35, 43, ATTEN], Pitch2Atten: [76, 43, ATTEN], coarse: [108, 39, LARGE], fine: [138, 43, SMALL],
+      timbre: [217, 21, SMALL], kbt: [193, 47, ATTEN],
+    },
+    resets: { fine: 0 },
+    lcds: { frequency: [34, 19, 53, 13], timbre: [173, 15, 29, 13] },
+    mute: [M_BESIDE_OUT, 48],
+    labels: [["Freq", 6, 23, "start"], ["Coarse", 108, 23], ["Fine", 138, 23], ["Timbre", 188, 12], ["Slv", 162, 39], ["KBT", 193, 36]],
+    frames: [{ x: 4, y: 14, w: 148, h: 42 }],
+    glyphs: [waveBox("formant")],
+  },
+  OscSlvA: {
+    title: "OscSlvA",
+    h: 60,
+    ports: { Mst: [11, 48], Sync: [22, 32], FMA: [173, 43], AM: [232, 29], Out: [OUT_X, 48] },
+    knobs: { detune: [114, 34, LARGE], fine: [145, 36, SMALL], fmDepth: [195, 44, ATTEN] },
+    resets: { fine: 0 },
+    lcds: { partials: [40, 22, 53, 13] },
+    arrows: [{ key: "partials", dir: "h", x: 74, y: 38, w: 19, h: 10 }],
+    buttons: waveButtons(162, 4, 22, 22, false, ["sine", "triangle", "sawtooth", "square"]),
+    mute: [M_BESIDE_OUT, 48],
+    labels: [
+      ["Mst", 20, 52, "start"], ["Sync", 22, 23], ["Partials", 72, 47, "end"], ["Detune", 114, 16], ["Fine", 146, 16],
+      ["FMA", 174, 33], ["AM", 224, 33, "end"],
+    ],
+    edges: [[12, 32]],
+  },
+  OscSlvB: slaveOsc("OscSlvB", "square", {
+    ports: { PwMod: [161, 26] },
+    knobs: { PwModAtten: [183, 26, ATTEN], pulseWidth: [206, 25, SMALL] },
+    resets: { pulseWidth: 0.5 },
+    labels: [["PW", 161, 14]],
+    frames: [{ x: 152, y: 5, w: 67, h: 34 }],
+  }),
+  OscSlvC: slaveOsc("OscSlvC", "sawtooth", {
+    ports: { FMA: [172, 24] },
+    knobs: { fmDepth: [194, 25, ATTEN] },
+    labels: [["FMA", 172, 15]],
+  }),
+  OscSlvD: slaveOsc("OscSlvD", "triangle", {
+    ports: { FMA: [172, 24] },
+    knobs: { fmDepth: [194, 25, ATTEN] },
+    labels: [["FMA", 172, 15]],
+  }),
+  OscSlvE: slaveOsc("OscSlvE", "sine", {
+    ports: { FMA: [163, 25], AM: [208, 25] },
+    knobs: { fmDepth: [185, 26, ATTEN] },
+    labels: [["FMA", 164, 16], ["AM", 209, 16]],
+  }),
+  OscSlvFM: {
+    ...slaveOsc("OscSlvFM", "sine", {
+      ports: { Sync: [163, 19], FMB: [187, 19] },
+      knobs: { fmDepth: [209, 20, ATTEN] },
+      lcds: { octShift: [157, 28, 36, 13] },
+      labels: [["Sync", 162, 10], ["FMB", 188, 10]],
+      lines: ["M149 3V42"],
+    }),
+    edges: [[154, 19]],
+  },
+  OscSineBank: {
+    title: "OscSineBank",
+    h: 150,
+    ports: {
+      ...byOsc(({ n, dx }) => [`AM${n}`, [13 + dx, 121]]),
+      Mst: [49, 139], Sync: [101, 139], MixIn: [151, 139], Out: [OUT_X, 139],
+    },
+    knobs: {
+      ...byOsc(({ n, dx }) => [`tune${n}`, [32 + dx, 56, SMALL]]),
+      ...byOsc(({ n, dx }) => [`fine${n}`, [32 + dx, 86, SMALL]]),
+      ...byOsc(({ n, dx }) => [`level${n}`, [32 + dx, 118, SMALL]]),
+    },
+    resets: byOsc(({ n }) => [`fine${n}`, 0]),
+    lcds: byOsc(({ n, dx }) => [`tune${n}`, [6 + dx, 23, 38, 12]]),
+    arrows: SINE_BANK.map(({ n, dx }) => ({ key: `tune${n}`, dir: "v", x: 8 + dx, y: 48, w: 10, h: 20 })),
+    labels: [
+      ["Sine slave oscillator bank", 169, 10],
+      ...SINE_BANK.flatMap(({ n, dx }) => [
+        [`Osc${n}`, 25 + dx, 21], ["Tune", 25 + dx, 45], ["level", 33 + dx, 107], ["am", 13 + dx, 113],
+      ]),
+      ["Mst", 59, 143, "start"], ["Sync", 110, 143, "start"], ["Mix in", 161, 143, "start"],
+    ],
+    lines: ["M34 131H194"],
+    edges: [[92, 139]],
+  },
+  Noise: {
+    title: "Noise",
+    h: 30,
+    ports: { Out: [OUT_X, 14] },
+    buttons: [
+      { key: "color", value: "white", text: "White", x: 126, y: 8, w: 30, h: 13 },
+      { key: "color", value: "pink", text: "Pink", x: 156, y: 8, w: 30, h: 13 },
+    ],
+    glyphs: [{ glyph: "noise", x: 213, y: 6, w: 18, h: 16 }],
+  },
+  PercOsc: {
+    title: "PercOsc",
+    h: 60,
+    ports: { Amp: [13, 32], Trig: [13, 48], PitchMod: [112, 40], Out: [OUT_X, 48] },
+    knobs: {
+      click: [56, 37, SMALL], decay: [82, 37, SMALL], PitchModAtten: [134, 41, ATTEN],
+      frequency: [171, 32, LARGE], fine: [201, 33, SMALL],
+    },
+    resets: { fine: 0 },
+    lcds: { frequency: [101, 12, 53, 13] },
+    buttons: [{ key: "punch", toggle: ["off", "on"], text: "Punch", x: 221, y: 23, w: 29, h: 13 }],
+    mute: [M_BESIDE_OUT, 48],
+    labels: [
+      ["Amp", 14, 23], ["Trig", 21, 52, "start"], ["Click", 55, 24], ["Dcy", 82, 24], ["Pitch", 171, 13], ["Fine", 201, 13],
+    ],
+    frames: [{ x: 96, y: 4, w: 119, h: 50 }],
+    glyphs: [waveBox("perc")],
+    edges: [[4, 48]],
+  },
+  DrumSynth: {
+    title: "DrumSynth",
+    h: 135,
+    ports: { Trig: [13, 39], VelMod: [13, 79], PitchMod: [13, 120], Out: [OUT_X, 123] },
+    knobs: {
+      masterPitch: [45, 64, SMALL], masterDecay: [45, 89, SMALL], masterLevel: [45, 116, SMALL],
+      slaveRatio: [100, 64, SMALL], slaveDecay: [100, 89, SMALL], slaveLevel: [100, 116, SMALL],
+      filterFreq: [135, 37, SMALL], filterRes: [160, 37, SMALL], filterSweep: [185, 37, SMALL], filterDecay: [211, 37, SMALL],
+      bendAmt: [145, 77, SMALL], bendDecay: [169, 77, SMALL], click: [206, 77, SMALL], noiseLevel: [237, 77, SMALL],
+    },
+    lcds: { masterPitch: [29, 36, 43, 13], slaveRatio: [75, 36, 41, 13] },
+    buttons: [
+      { key: "filterMode", value: "HP", text: "HP", x: 227, y: 6, w: 22, h: 13 },
+      { key: "filterMode", value: "BP", text: "BP", x: 227, y: 21, w: 22, h: 13 },
+      { key: "filterMode", value: "LP", text: "LP", x: 227, y: 36, w: 22, h: 13 },
+    ],
+    mute: [M_BESIDE_OUT, 123],
+    labels: [
+      ["Trig", 13, 30], ["Vel", 13, 70], ["Pitch", 13, 111],
+      ["OSC", 73, 24], ["Master", 50, 33], ["Slave", 96, 33], ["Tune", 72, 66], ["Dcy", 72, 92], ["Lvl", 72, 119],
+      ["Noise Filter", 172, 12], ["Freq", 135, 24], ["Res", 160, 24], ["Swp", 185, 24], ["Dcy", 211, 24],
+      ["B", 127, 63], ["e", 127, 70], ["n", 127, 77], ["d", 127, 85],
+      ["Amt", 145, 64], ["Dcy", 169, 64], ["Click", 205, 64], ["Noise", 237, 64],
+    ],
+    frames: [{ x: 26, y: 15, w: 93, h: 114 }, { x: 122, y: 3, w: 130, h: 48 }],
+    lines: ["M122.5 57V86", "M185.5 57V86"],
+  },
+
+  // ── Filters ──
+  // No exact counterpart in the manual; the FilterE panel minus what it lacks.
+  Filter: {
+    title: "Filter",
+    h: 90,
+    ports: { FreqMod: [14, 47], ResMod: [154, 73], In: [206, 79], Out: [OUT_X, 79] },
+    knobs: { FreqModAtten: [36, 48, ATTEN], frequency: [69, 49, LARGE], resonance: [167, 45, LARGE], ResModAtten: [176, 74, ATTEN] },
+    lcds: { frequency: [46, 20, 46, 13], resonance: [155, 16, 23, 13] },
+    buttons: [
+      { key: "filterType", value: "notch", text: "BR", x: 115, y: 21, w: 20, h: 13 },
+      { key: "filterType", value: "highpass", text: "HP", x: 115, y: 35, w: 20, h: 13 },
+      { key: "filterType", value: "bandpass", text: "BP", x: 115, y: 49, w: 20, h: 13 },
+      { key: "filterType", value: "lowpass", text: "LP", x: 115, y: 64, w: 20, h: 13 },
+    ],
+    mute: [M_BESIDE_OUT, 79],
+    labels: [["Freq", 24, 29, "start"], ["Res", 166, 13]],
+    frames: [{ x: 4, y: 16, w: 108, h: 69 }, { x: 138, y: 3, w: 54, h: 83 }],
+    lines: ["M213 79H223"],
+    graph: { kind: "filter", x: 196, y: 4, w: 54, h: 34 },
+  },
+  FilterC: {
+    title: "FilterC",
+    h: 60,
+    ports: { In: [206, 34], HP: [OUT_X, 19], BP: [OUT_X, 34], LP: [OUT_X, 49] },
+    knobs: { frequency: [78, 37, LARGE], resonance: [163, 37, LARGE] },
+    lcds: { frequency: [11, 32, 46, 13], resonance: [112, 24, 23, 13] },
+    buttons: [{ key: "gainComp", toggle: ["off", "on"], text: "GC", x: 112, y: 41, w: 23, h: 13 }],
+    labels: [
+      ["12db static multimode filter", 152, 10], ["Freq", 33, 28], ["Resonance", 124, 22],
+      ["HP", 235, 23, "end"], ["BP", 235, 38, "end"], ["LP", 235, 53, "end"],
+    ],
+    frames: [{ x: 5, y: 18, w: 92, h: 38 }],
+    lines: ["M213 34H221M221 19H217V49H221"],
+  },
+  FilterE: {
+    title: "FilterE",
+    h: 90,
+    ports: { FreqMod1: [14, 47], FreqMod2: [14, 71], ResMod: [154, 73], In: [206, 79], Out: [OUT_X, 79] },
+    knobs: {
+      FreqMod1Atten: [36, 48, ATTEN], FreqMod2Atten: [36, 72, ATTEN], frequency: [69, 49, LARGE],
+      resonance: [167, 45, LARGE], ResModAtten: [176, 74, ATTEN],
+    },
+    lcds: { frequency: [46, 20, 46, 13], resonance: [166, 16, 23, 13] },
+    buttons: [
+      { key: "filterType", value: "notch", text: "BR", x: 115, y: 21, w: 20, h: 13 },
+      { key: "filterType", value: "highpass", text: "HP", x: 115, y: 35, w: 20, h: 13 },
+      { key: "filterType", value: "bandpass", text: "BP", x: 115, y: 49, w: 20, h: 13 },
+      { key: "filterType", value: "lowpass", text: "LP", x: 115, y: 64, w: 20, h: 13 },
+      { key: "gainComp", toggle: ["off", "on"], text: "GC", x: 142, y: 16, w: 22, h: 13 },
+      { key: "slope", value: "12dB", text: "12", x: 203, y: 51, w: 20, h: 13 },
+      { key: "slope", value: "24dB", text: "24", x: 223, y: 51, w: 20, h: 13 },
+    ],
+    mute: [M_BESIDE_OUT, 79],
+    labels: [["Freq", 24, 29, "start"], ["Res", 166, 13], ["dB/Oct", 223, 48]],
+    frames: [{ x: 4, y: 16, w: 108, h: 69 }, { x: 138, y: 3, w: 54, h: 83 }],
+    lines: ["M213 79H223"],
+    graph: { kind: "filter", x: 196, y: 4, w: 54, h: 34 },
+  },
+
+  // ── Modulators ──
+  // No exact counterpart in the manual; the ADSR-Env panel minus what it lacks.
+  Envelope: {
+    ...envelopeRight,
+    title: "Envelope",
+    h: 75,
+    ports: { In: [206, 63], Out: [OUT_X, 63] },
+  },
+  ADSREnv: {
+    ...envelopeRight,
+    title: "ADSR-Env",
+    h: 75,
+    ports: { Gate: [13, 30], Retrig: [13, 47], In: [206, 63], Out: [OUT_X, 63] },
+    buttons: ["log", "lin", "exp"].map((value, i) => ({
+      key: "attackCurve", value, glyph: value, x: 55 + i * 22, y: 16, w: 22, h: 13,
+    })),
+    labels: [...envelopeRight.labels, ["Gate", 22, 34, "start"], ["Retrig", 22, 52, "start"]],
+    edges: [[4, 47]],
+  },
+  // No exact counterpart in the manual; the LFOC panel minus what it lacks.
+  LFO: {
+    title: "LFO",
+    h: 60,
+    ports: { Out: [OUT_X, 48] },
+    knobs: { rate: [112, 34, LARGE] },
+    lcds: { rate: [50, 18, 45, 13] },
+    buttons: waveButtons(175, 6, 19, 19, false, ["sine", "triangle", "sawtooth", "square"]),
+    mute: [M_BESIDE_OUT, 48],
+    labels: [["Rate", 112, 16]],
+  },
+  LFOA: {
+    title: "LFOA",
+    h: 75,
+    ports: { Rst: [13, 33], SlvOut: [13, 63], RateMod: [30, 56], Out: [OUT_X, 63] },
+    knobs: { RateModAtten: [52, 57, ATTEN], rate: [80, 51, LARGE], phase: [183, 16, SMALL] },
+    lcds: { rate: [47, 19, 45, 13], phase: [137, 12, 31, 13] },
+    buttons: [
+      { key: "range", value: "hi", text: "Hi", x: 101, y: 24, w: 19, h: 13 },
+      { key: "range", value: "lo", text: "Lo", x: 101, y: 38, w: 19, h: 13 },
+      { key: "range", value: "sub", text: "Sub", x: 101, y: 52, w: 19, h: 13 },
+      ...waveButtons(156, 33, 19, 19, false, ["sine", "triangle", "sawtooth", "random", "square"]),
+    ],
+    mute: [M_BESIDE_OUT, 63],
+    labels: [["Rst", 13, 24], ["Rate", 25, 29, "start"], ["Rate", 31, 48], ["Slv", 13, 54], ["Phase", 152, 10]],
+    graph: { kind: "lfo", x: 201, y: 6, w: 47, h: 18 },
+    edges: [[4, 33]],
+  },
+  ClkGen: {
+    title: "ClkGen",
+    h: 45,
+    ports: { Clk24: [OUT_X, 9], Clk4: [OUT_X, 22], Sync: [OUT_X, 35] },
+    knobs: { bpm: [138, 26, ATTEN] },
+    lcds: { bpm: [71, 20, 53, 13] },
+    buttons: [{ key: "active", toggle: ["off", "on"], text: "On", x: 154, y: 20, w: 24, h: 13 }],
+    labels: [["Rate", 97, 17], ["24 pulses/b", 234, 13, "end"], ["4 pulses/b", 234, 26, "end"], ["Sync", 234, 39, "end"]],
+  },
+  RandomGen: {
+    title: "RandomGen",
+    h: 30,
+    ports: { Out: [OUT_X, 18] },
+    knobs: { rate: [191, 14, ATTEN] },
+    lcds: { rate: [124, 8, 53, 13] },
+    glyphs: [{ glyph: "random", x: 217, y: 8, w: 16, h: 14, bare: true }],
+  },
+  PortamentoA: {
+    title: "PortamentoA",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { time: [131, 14, ATTEN] },
+    labels: [["Time", 119, 18, "end"]],
+    ...inBoxOut(14),
+  },
+  EventSeq: {
+    title: "EventSeq",
+    h: 75,
+    ports: { Clk: [13, 21], Rst: [13, 43], Out1: [OUT_X, 50], Out2: [OUT_X, 64] },
+    lcds: { steps: [175, 5, 23, 13] },
+    arrows: [{ key: "steps", dir: "v", x: 202, y: 2, w: 10, h: 20 }],
+    labels: [
+      ["Clk", 22, 25, "start"], ["Rst", 13, 35], ["Step", 170, 15, "end"], ["Out", 243, 41],
+      ...seqNumbers(28, 33),
+    ],
+    lines: ["M218 50H238M218 64H238"],
+    edges: [[4, 21], [4, 43]],
+    seq: { x: 28, w: 10, ledY: 38, y: 44, rowH: 13, rowStep: 14 },
+  },
+  CtrlSeq: {
+    title: "CtrlSeq",
+    h: 105,
+    ports: { Clk: [13, 33], Rst: [13, 62], Out: [OUT_X, 93] },
+    lcds: { steps: [162, 5, 30, 13] },
+    arrows: [{ key: "steps", dir: "h", x: 195, y: 6, w: 20, h: 10 }],
+    labels: [["Clk", 13, 24], ["Rst", 13, 53], ["Step", 157, 15, "end"], ["Out", 243, 84], ...seqNumbers(26, 30)],
+    edges: [[4, 33], [4, 62]],
+    seq: { x: 26, w: 10, ledY: 35, y: 41, h: 45 },
+  },
+  NoteSeqA: {
+    title: "NoteSeqA",
+    h: 105,
+    ports: { Clk: [13, 33], Rst: [13, 62], Gate: [OUT_X, 78], Note: [OUT_X, 93] },
+    lcds: { steps: [169, 4, 30, 13] },
+    arrows: [{ key: "steps", dir: "h", x: 202, y: 5, w: 20, h: 10 }],
+    labels: [
+      ["Clk", 13, 24], ["Rst", 13, 53], ["Step", 164, 15, "end"], ["Gate", 235, 82, "end"], ["Note", 235, 97, "end"],
+      ...seqNumbers(24, 30),
+    ],
+    edges: [[4, 33], [4, 62]],
+    // The gate row is ours; it uses the blank band under the sliders.
+    seq: { x: 24, w: 10, ledY: 35, y: 41, h: 45, gateY: 89, gateH: 10 },
+  },
+  NoteSeqB: {
+    title: "NoteSeqB",
+    h: 135,
+    ports: { Clk: [13, 32], Rst: [13, 59], Gate: [243, 96], Note: [243, 123] },
+    lcds: { steps: [157, 4, 30, 13] },
+    arrows: [{ key: "steps", dir: "h", x: 190, y: 5, w: 20, h: 10 }],
+    // Drawn as the scroll bar beside the grid.
+    scrolls: { baseOctave: [221, 39, 10, 71] },
+    labels: [["Clk", 13, 24], ["Rst", 13, 51], ["Step", 153, 14, "end"], ["Gate", 243, 87], ["Note", 243, 114], ...seqNumbers(28, 28)],
+    edges: [[4, 32], [4, 59]],
+    seq: { x: 28, w: 11, ledY: 33, y: 39, h: 72, stepY: 112, stepH: 20 },
+  },
+
+  // ── Level ──
+  Amplifier: {
+    title: "Amplifier",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { level: [122, 14, ATTEN] },
+    lcds: { level: [138, 8, 38, 13] },
+    lines: [inAmpOut(14), "M157 7V4H225V10"],
+  },
+  GainControl: {
+    title: "GainControl",
+    h: 30,
+    ports: { Ctrl: [140, 14], In: [206, 14], Out: [OUT_X, 14] },
+    buttons: [{ key: "unipolar", toggle: ["off", "on"], glyph: "unipolar", x: 160, y: 8, w: 23, h: 13 }],
+    labels: [["Control", 130, 18, "end"]],
+    lines: [inAmpOut(14), "M147 14H160M183 14H192V3H225V10"],
+  },
+  Mixer3: {
+    title: "Mixer3",
+    h: 30,
+    ports: { In1: [97, 14], In2: [148, 14], In3: [199, 14], Out: [OUT_X, 14] },
+    knobs: { level1: [119, 14, ATTEN], level2: [170, 14, ATTEN], level3: [221, 14, ATTEN] },
+    labels: [["1", 87, 18], ["2", 138, 18], ["3", 189, 18]],
+  },
+  Mixer8: {
+    title: "Mixer8",
+    h: 60,
+    ports: {
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`In${n}`, [17 + (n - 1) * 27, 22]])),
+      Out: [OUT_X, 48],
+    },
+    knobs: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`level${n}`, [17 + (n - 1) * 27, 42, ATTEN]])),
+    labels: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [String(n), 7 + (n - 1) * 27, 26]),
+  },
+  XFade: {
+    title: "X-Fade",
+    h: 45,
+    ports: { FadeMod: [97, 26], InA: [206, 13], InB: [206, 31], Out: [OUT_X, 22] },
+    knobs: { fade: [158, 24, SMALL] },
+    resets: { fade: 0.5 },
+    labels: [["X-fade", 89, 13, "start"], ["1", 143, 37], ["2", 172, 37], ["1", 195, 17], ["2", 195, 35]],
+    frames: [{ x: 86, y: 3, w: 94, h: 38 }],
+    lines: ["M213 13H226V31H213M226 22H238"],
+  },
+  Panner: {
+    title: "Pan",
+    h: 45,
+    // One stereo output here, where the manual has separate L and R jacks.
+    ports: { PanMod: [97, 26], In: [206, 23], Out: [OUT_X, 23] },
+    knobs: { PanModAtten: [119, 26, ATTEN], pan: [158, 22, SMALL] },
+    resets: { pan: 0 },
+    labels: [["Pan", 89, 12, "start"], ["L", 143, 37], ["R", 173, 37]],
+    frames: [{ x: 86, y: 3, w: 94, h: 38 }],
+    lines: ["M213 23H238"],
+  },
+
+  // ── Effects ──
+  // No exact counterpart in the manual; the short Delay panel minus its mod input.
+  Delay: {
+    title: "Delay",
+    h: 45,
+    ports: { In: [206, 33], Out: [OUT_X, 33] },
+    knobs: { time: [173, 24, SMALL] },
+    lcds: { time: [114, 17, 45, 13] },
+    labels: [["Time", 137, 13]],
+    ...inBoxOut(33),
+  },
+  ShortDelay: {
+    title: "ShortDelay",
+    h: 45,
+    ports: { TimeMod: [74, 28], In: [206, 33], Out: [OUT_X, 33] },
+    knobs: { TimeModAtten: [96, 29, ATTEN], time: [173, 24, SMALL] },
+    lcds: { time: [114, 17, 45, 13] },
+    labels: [["Time", 137, 13]],
+    ...inBoxOut(33),
+  },
+  Chorus: {
+    title: "StereoChorus",
+    h: 45,
+    // One stereo output here, where the manual has separate L and R jacks.
+    ports: { In: [206, 21], Out: [OUT_X, 21] },
+    knobs: { depth: [112, 26, SMALL], mix: [153, 26, SMALL] },
+    mute: [M_BESIDE_OUT, 21],
+    labels: [["Depth", 112, 13], ["Mix", 153, 13]],
+    lines: ["M213 21H223"],
+  },
+  Shaper: {
+    title: "Shaper",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    buttons: ["log2", "log1", "linear", "exp1", "exp2"].map((value, i) => ({
+      key: "shape", value, glyph: value, x: 86 + i * 22, y: 8, w: 22, h: 13,
+    })),
+    ...inBoxOut(14),
+  },
+
+  // ── I/O ──
+  Keyboard: {
+    title: "Keyboard",
+    // The top 30 match the manual; the playable keys underneath are ours.
+    h: 75,
+    ports: { Note: [130, 14], Gate: [168, 14], Vel: [206, 14] },
+    lcds: { octave: [4, 42, 24, 13] },
+    arrows: [{ key: "octave", dir: "h", x: 6, y: 58, w: 20, h: 10 }],
+    labels: [["Note", 121, 18, "end"], ["Gate", 160, 18, "end"], ["Vel", 197, 18, "end"], ["Oct", 16, 39]],
+    piano: { x: 33, y: 30, w: 218, h: 40 },
+  },
+  Output: {
+    title: "Output",
+    h: 45,
+    ports: { InL: [179, 28], InR: [206, 28] },
+    knobs: { level: [234, 26, LARGE] },
+    mute: [147, 28],
+    labels: [["Mix Bus", 193, 17], ["L", 167, 32], ["R", 194, 32], ["Level", 233, 10]],
+  },
+};
+
+// ─── Values ─────────────────────────────────────────────────────────────────
+
+const valueOf = (params, key) => (params[key] ? params[key].value : 0);
+
+// Coarse is in semitones, fine in cents.
+const pitchRatio = (params) => Math.pow(2, (valueOf(params, "coarse") + valueOf(params, "fine") / 100) / 12);
+
+// The pitch an oscillator sounds at with nothing patched in.
+const resolvePitch = (params) => valueOf(params, "frequency") * pitchRatio(params);
+
+const MAX_RATIO = 32;
+
+// Next whole-number ratio up or down: ... 1:3, 1:2, 1:1, 2:1, 3:1 ...
+function stepRatio(value, dir) {
+  const EPS = 1e-6;
+  // Map the ladder onto integers: n:1 is n - 1, and 1:n is 1 - n.
+  const rung = value >= 1 ? value - 1 : 1 - 1 / value;
+  const next = dir > 0 ? Math.floor(rung + EPS) + 1 : Math.ceil(rung - EPS) - 1;
+  const n = Math.max(1 - MAX_RATIO, Math.min(MAX_RATIO - 1, next));
+  return n >= 0 ? n + 1 : 1 / (1 - n);
+}
+
+const FORMATS = {
+  plain: (v) => (Math.abs(v) < 10 ? v.toFixed(2) : Math.abs(v) < 100 ? v.toFixed(1) : String(Math.round(v))),
+  hz: (v) => (v < 10 ? `${v.toFixed(2)}Hz` : v < 1000 ? `${v.toFixed(1)}Hz` : `${(v / 1000).toFixed(2)}kHz`),
+  seconds: (v) => (v < 0.01 ? `${(v * 1000).toFixed(1)}m` : v < 1 ? `${Math.round(v * 1000)}m` : `${v.toFixed(2)}s`),
+  millis: (v) => `${(v * 1000).toFixed(2)}ms`,
+  ratio: (v) => {
+    const down = 1 / v;
+    if (Math.abs(v - Math.round(v)) < 0.005) return `${Math.round(v)}:1`;
+    if (Math.abs(down - Math.round(down)) < 0.005) return `1:${Math.round(down)}`;
+    return `x${v.toFixed(2)}`;
+  },
+  gain: (v) => `x${v.toFixed(2)}`,
+  bpm: (v) => `${Math.round(v)} BPM`,
+  whole: (v) => String(Math.round(v)),
+  octaves: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} Oct`,
+};
+
+const DRUM_FORMATS = {
+  masterPitch: "hz", slaveRatio: "ratio", masterDecay: "seconds", slaveDecay: "seconds", filterFreq: "hz",
+  filterDecay: "seconds", bendDecay: "seconds",
+};
+const FORMAT_BY_KEY = {
+  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
+  baseOctave: "whole", phase: "whole", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+};
+
+function formatParam(type, key, value) {
+  let format = FORMAT_BY_KEY[key] || "plain";
+  if (/^tune\d$/.test(key)) format = "ratio";
+  if (key === "rate") format = "hz";
+  if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
+  if (type === "Amplifier" && key === "level") format = "gain";
+  return FORMATS[format](value);
+}
+
+// Shown without decimals, so a drag or a typed value must not leave a fraction.
+const isWholeParam = (key) => ["whole", "octaves"].includes(FORMAT_BY_KEY[key]);
+
+// ─── Glyphs ─────────────────────────────────────────────────────────────────
+// Stroked paths centred on (0, 0), about 12 wide and 8 tall.
+
+const GLYPHS = {
+  sine: "M-6 0C-4.5 -5.5 -1.5 -5.5 0 0S4.5 5.5 6 0",
+  triangle: "M-6 3L0 -3L6 3",
+  sawtooth: "M-6 3L5 -3V3",
+  square: "M-6 3H-4V-3H1V3H5V-3",
+  random: "M-7 3L-5 0L-4 2L-2 -3L-1 3L1 -2L2 1L4 -5L5 1L7 3",
+  noise: "M-7 1L-6 -3L-5 3L-4 -4L-3 4L-2 -3L-1 4L0 -4L1 3L2 -4L3 4L4 -3L5 3L6 -2L7 1",
+  spectral: "M-6 5V-5L6 -1V5M-6 -5L-2 5V-4L2 5V-2.5L6 5",
+  formant: "M-7 0H7M-5 2V-2M-3 4V-4M-1 1V-1M1 2V-2M3 5V-5M5 2V-2",
+  perc: "M-7 3L-5 -5L-2 5L0 -2L2 2L4 -1L7 0",
+  log: "M-5 4Q-3 -3 5 -3.5",
+  lin: "M-5 4L5 -4",
+  exp: "M-5 3.5Q3 3 5 -4",
+  log2: "M-6 4H-4C1 4 -2 -4 3 -4H6",
+  log1: "M-6 4C-1 3 0 -3 6 -4",
+  linear: "M-6 4L6 -4",
+  exp1: "M-6 4C-4 0 3 1 6 -4",
+  exp2: "M-6 4C-6 -2 6 2 6 -4",
+  unipolar: "M-6 0Q-3 -7 0 0T6 0M-6 4H6",
+};
+
+export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, pitchRatio, resolvePitch, stepRatio };

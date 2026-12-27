@@ -1,0 +1,312 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import AudioEngine from "./AudioEngine";
+import { MODULE_DEFS, getPortSignalType } from "./moduleDefs";
+import { PanelFace } from "./PanelControls";
+import { PANELS, isWholeParam, resolvePitch, stepRatio } from "./modulePanels";
+import {
+  LAYOUT_VERSION,
+  MODULE_WIDTH,
+  PORT_HIT_SIZE,
+  getEditBox,
+  getModuleHeight,
+  getModuleLayout,
+  getPortPosition,
+  migratePosition,
+} from "./moduleLayout";
+
+// Layout depends on each module's real param keys, which only exist once the
+// engine builds it. Stand in for Web Audio with nodes that accept any call.
+// AudioParams must lack connect(): that is how _autoAddAttenuators tells an
+// unwrapped param from a port that already runs through a GainNode.
+const AUDIO_PARAMS = new Set(["frequency", "detune", "gain", "Q", "offset", "pan", "delayTime"]);
+
+const stubParam = () => ({
+  value: 0,
+  setValueAtTime() {},
+  setTargetAtTime() {},
+  linearRampToValueAtTime() {},
+  cancelScheduledValues() {},
+});
+
+function stubNode() {
+  const props = { sampleRate: 8, currentTime: 0, parameters: { get: stubParam } };
+  return new Proxy(function () {}, {
+    get(_, key) {
+      if (key === "then") return undefined;
+      if (key === "getChannelData") return () => new Float32Array(8);
+      if (!(key in props)) props[key] = AUDIO_PARAMS.has(key) ? stubParam() : stubNode();
+      return props[key];
+    },
+    set(_, key, value) {
+      props[key] = value;
+      return true;
+    },
+    apply: () => stubNode(),
+  });
+}
+
+const states = {};
+
+beforeAll(async () => {
+  global.AudioWorkletNode = function () {
+    return stubNode();
+  };
+  const engine = new AudioEngine();
+  engine.ctx = stubNode();
+  for (const type of Object.keys(MODULE_DEFS)) {
+    const mod = await engine.createModule(type, type);
+    states[type] = { id: type, type, x: 100, y: 200, params: { ...mod.params } };
+  }
+});
+
+const TYPES = Object.keys(MODULE_DEFS);
+const inputsOf = (type) => [...MODULE_DEFS[type].inputs, ...MODULE_DEFS[type].modInputs];
+const portsOf = (type) => [
+  ...inputsOf(type).map((name) => ({ name, isOutput: false })),
+  ...MODULE_DEFS[type].outputs.map((name) => ({ name, isOutput: true })),
+];
+
+const layoutOf = (type) => getModuleLayout(type, states[type].params);
+const inside = (r, h) => r.x >= 0 && r.y >= 0 && r.x + r.w <= MODULE_WIDTH && r.y + r.h <= h;
+const rectHitsCircle = (r, c, rad) =>
+  Math.hypot(c.x - Math.max(r.x, Math.min(c.x, r.x + r.w)), c.y - Math.max(r.y, Math.min(c.y, r.y + r.h))) < rad;
+
+test.each(TYPES)("%s has a panel whose height is a whole number of 15px units", (type) => {
+  expect(PANELS[type]).toBeDefined();
+  expect(PANELS[type].h % 15).toBe(0);
+});
+
+test.each(TYPES)("%s: the printed panel draws", (type) => {
+  const svg = renderToStaticMarkup(<PanelFace layout={layoutOf(type)} color="#fff" />);
+  expect(svg).toContain(`>${PANELS[type].title}<`);
+  expect(svg).not.toMatch(/undefined|NaN/);
+});
+
+test.each(TYPES)("%s: the panel names only real ports and params", (type) => {
+  const { ports = {}, knobs = {}, lcds = {}, buttons = [], arrows = [] } = PANELS[type];
+  const real = new Set(portsOf(type).map((p) => p.name));
+  Object.keys(ports).forEach((p) => expect([p, real.has(p)]).toEqual([p, true]));
+  const keys = [...Object.keys(knobs), ...Object.keys(lcds), ...buttons.map((b) => b.key), ...arrows.map((a) => a.key)];
+  keys.forEach((k) => expect([k, k in states[type].params]).toEqual([k, true]));
+  buttons.forEach((b) => {
+    const { options } = states[type].params[b.key];
+    (b.toggle || [b.value]).forEach((v) => expect(options).toContain(v));
+  });
+});
+
+test.each(TYPES)("%s: every param can be reached and every option chosen", (type) => {
+  const l = layoutOf(type);
+  Object.entries(states[type].params).forEach(([key, p]) => {
+    if (!p.options) {
+      expect([key, l.knobs.has(key) || l.lcds.has(key)]).toEqual([key, true]);
+      return;
+    }
+    if (l.selects.has(key)) return;
+    const offered = l.panel.buttons.filter((b) => b.key === key).flatMap((b) => b.toggle || [b.value]);
+    expect([key, [...offered].sort()]).toEqual([key, [...p.options].sort()]);
+  });
+});
+
+test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never overlap", (type) => {
+  const m = states[type];
+  const l = layoutOf(type);
+  const jacks = portsOf(type).map(({ name, isOutput }) => {
+    const p = getPortPosition(m, name, isOutput);
+    return { name, x: p.x - m.x, y: p.y - m.y };
+  });
+  const knobs = [...l.knobs].map(([key, k]) => ({ key, ...k }));
+  const rects = [
+    ...l.panel.buttons.map((b) => ({ name: b.value || b.key, ...b })),
+    ...l.panel.arrows.map((a) => ({ name: `arrows ${a.key}`, ...a })),
+    ...[...l.lcds].map(([key, r]) => ({ name: `lcd ${key}`, ...r })),
+    ...[...l.selects].map(([key, r]) => ({ name: `select ${key}`, ...r })),
+    { name: "mute", ...l.mute },
+    { name: "close", ...l.close },
+  ];
+  jacks.forEach((a, i) => {
+    expect(inside({ x: a.x - PORT_HIT_SIZE, y: a.y - PORT_HIT_SIZE, w: PORT_HIT_SIZE * 2, h: PORT_HIT_SIZE * 2 }, l.h)).toBe(true);
+    jacks.slice(i + 1).forEach((b) => {
+      const clear = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= PORT_HIT_SIZE * 2;
+      expect([a.name, b.name, clear]).toEqual([a.name, b.name, true]);
+    });
+    knobs.forEach((k) => {
+      const clear = Math.hypot(a.x - k.x, a.y - k.y) >= PORT_HIT_SIZE + k.r + 2;
+      expect([a.name, k.key, clear]).toEqual([a.name, k.key, true]);
+    });
+    rects.forEach((r) => expect([a.name, r.name, rectHitsCircle(r, a, PORT_HIT_SIZE - 0.5)]).toEqual([a.name, r.name, false]));
+  });
+  knobs.forEach((k, i) => {
+    expect(inside({ x: k.x - k.r, y: k.y - k.r, w: k.r * 2, h: k.r * 2 }, l.h)).toBe(true);
+    knobs.slice(i + 1).forEach((o) => {
+      expect([k.key, o.key, Math.hypot(k.x - o.x, k.y - o.y) >= k.r + o.r + 2]).toEqual([k.key, o.key, true]);
+    });
+    rects.forEach((r) => expect([k.key, r.name, rectHitsCircle(r, k, k.r)]).toEqual([k.key, r.name, false]));
+  });
+  rects.forEach((r, i) => {
+    expect([r.name, inside(r, l.h)]).toEqual([r.name, true]);
+    rects.slice(i + 1).forEach((o) => {
+      const hit = r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h;
+      expect([r.name, o.name, hit]).toEqual([r.name, o.name, false]);
+    });
+  });
+});
+
+// Jack hit areas are drawn above everything, so one over the box would take the click.
+test.each(TYPES)("%s: the typed-value box is clear of every jack", (type) => {
+  const m = states[type];
+  const l = layoutOf(type);
+  [...l.knobs.keys(), ...l.lcds.keys()].forEach((key) => {
+    const box = getEditBox(l, key);
+    expect([key, inside(box, l.h)]).toEqual([key, true]);
+    portsOf(type).forEach(({ name, isOutput }) => {
+      const p = getPortPosition(m, name, isOutput);
+      const hit = rectHitsCircle(box, { x: p.x - m.x, y: p.y - m.y }, PORT_HIT_SIZE);
+      expect([key, name, hit]).toEqual([key, name, false]);
+    });
+  });
+});
+
+test.each([
+  ["OscA", "Pitch1", "Pitch1Atten"],
+  ["OscA", "FmMod", "fmDepth"],
+  ["OscA", "PWMod", "pwModDepth"],
+  ["OscSlvB", "PwMod", "PwModAtten"],
+  ["OscSlvFM", "FMB", "fmDepth"],
+  ["OscSineBank", "AM3", "level3"],
+  ["FilterC", "FreqMod", "FreqModAtten"],
+  ["FilterE", "ResMod", "ResModAtten"],
+  ["LFOA", "RateMod", "RateModAtten"],
+  ["Mixer3", "In2", "level2"],
+])("%s.%s sits just left of its %s knob", (type, port, key) => {
+  const m = states[type];
+  const jack = getPortPosition(m, port, false);
+  const knob = layoutOf(type).knobs.get(key);
+  expect(knob.x - (jack.x - m.x)).toBeGreaterThan(0);
+  expect(knob.x - (jack.x - m.x)).toBeLessThanOrEqual(24);
+  expect(Math.abs(knob.y - (jack.y - m.y))).toBeLessThanOrEqual(3);
+});
+
+// Red in the manual's pictures even though they are modulation inputs.
+test.each([
+  ["FilterE", "FreqMod1"],
+  ["FilterE", "FreqMod2"],
+  ["FilterE", "ResMod"],
+  ["GainControl", "Ctrl"],
+  ["XFade", "FadeMod"],
+  ["Panner", "PanMod"],
+])("%s.%s is an audio-coloured jack", (type, port) => {
+  expect(getPortSignalType(port, "modInput", type)).toBe("audio");
+});
+
+test("a jack is linked to the attenuator beside it", () => {
+  expect(layoutOf("OscA").links).toHaveLength(4); // Pitch, Pitch, FMA, PWidth
+  expect(layoutOf("Mixer3").links).toHaveLength(3);
+  expect(layoutOf("Mixer8").links).toHaveLength(0);
+});
+
+test("controls the reference panel lacks go in a strip below it", () => {
+  const l = layoutOf("OscA");
+  expect(l.h).toBeGreaterThan(PANELS.OscA.h);
+  expect(l.knobs.get("level").y).toBeGreaterThan(PANELS.OscA.h);
+  expect(getModuleHeight("Mixer3", states.Mixer3.params)).toBe(PANELS.Mixer3.h);
+});
+
+test("the pitch display includes coarse and fine", () => {
+  const p = { frequency: { value: 220 }, coarse: { value: 12 }, fine: { value: 0 } };
+  expect(resolvePitch(p)).toBeCloseTo(440);
+  expect(resolvePitch({ ...p, coarse: { value: 0 }, fine: { value: 100 } })).toBeCloseTo(233.08, 1);
+});
+
+test.each([
+  [1, 1, 2],
+  [1, -1, 0.5],
+  [0.5, 1, 1],
+  [0.5, -1, 1 / 3],
+  [1.5, 1, 2],
+  [1.5, -1, 1],
+  [32, 1, 32],
+  [1 / 32, -1, 1 / 32],
+])("partials step from %s by %s to %s", (from, dir, to) => {
+  expect(stepRatio(from, dir)).toBeCloseTo(to);
+});
+
+test("params shown as whole numbers are held as whole numbers", () => {
+  ["steps", "octave", "baseOctave", "octShift"].forEach((k) => expect([k, isWholeParam(k)]).toEqual([k, true]));
+  ["fine", "level", "frequency", "partials"].forEach((k) => expect([k, isWholeParam(k)]).toEqual([k, false]));
+});
+
+test("turning a knob does not rebuild the layout", () => {
+  const { params } = states.OscA;
+  const turned = { ...params, fine: { ...params.fine, value: 20 } };
+  expect(getModuleLayout("OscA", turned)).toBe(getModuleLayout("OscA", params));
+});
+
+// Module heights before the panels, when patches carried no layoutVersion.
+const OLD_WIDTH = 220;
+const OLD_HEIGHTS = {
+  OscA: 348,
+  OscB: 282,
+  OscC: 256,
+  Noise: 98,
+  DrumSynth: 488,
+  FormantOsc: 266,
+  MasterOsc: 190,
+  OscSlvA: 216,
+  OscSlvB: 216,
+  OscSlvC: 192,
+  OscSlvD: 192,
+  OscSlvE: 192,
+  OscSlvFM: 216,
+  OscSineBank: 432,
+  SpectralOsc: 314,
+  PercOsc: 240,
+  Filter: 200,
+  FilterC: 200,
+  FilterE: 272,
+  Envelope: 128,
+  ADSREnv: 200,
+  LFO: 122,
+  LFOA: 216,
+  ClkGen: 98,
+  RandomGen: 122,
+  PortamentoA: 120,
+  EventSeq: 166,
+  CtrlSeq: 176,
+  NoteSeqA: 196,
+  NoteSeqB: 240,
+  Amplifier: 96,
+  GainControl: 120,
+  Mixer3: 122,
+  Mixer8: 162,
+  XFade: 96,
+  Panner: 120,
+  Delay: 128,
+  ShortDelay: 152,
+  Chorus: 128,
+  Shaper: 152,
+  Keyboard: 129,
+  Output: 96,
+};
+
+test("modules that did not overlap in an old patch do not overlap after migration", () => {
+  for (const type of TYPES) {
+    const top = migratePosition({ x: 0, y: 0 }, undefined);
+    const below = migratePosition({ x: 0, y: OLD_HEIGHTS[type] }, undefined);
+    expect([type, below.y - top.y >= getModuleHeight(type, states[type].params)]).toEqual([type, true]);
+  }
+  expect(migratePosition({ x: OLD_WIDTH, y: 0 }, undefined).x).toBeGreaterThanOrEqual(MODULE_WIDTH);
+});
+
+test("a patch saved with the current layout keeps its positions", () => {
+  expect(migratePosition({ x: 270, y: 90 }, LAYOUT_VERSION)).toEqual({ x: 270, y: 90 });
+});
+
+test("an unknown port still anchors to the module", () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  const m = states.Filter;
+  const p = getPortPosition(m, "Gone", false);
+  expect(p.x).toBe(m.x + MODULE_WIDTH / 2);
+  expect(p.y).toBeLessThan(m.y + getModuleHeight("Filter", m.params));
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+});

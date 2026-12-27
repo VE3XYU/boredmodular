@@ -1,106 +1,37 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import AudioEngine from "./AudioEngine";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
+import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, pitchRatio, resolvePitch, stepRatio } from "./modulePanels";
+import {
+  LAYOUT_VERSION,
+  MODULE_WIDTH,
+  PORT_HIT_SIZE,
+  getEditBox,
+  getModuleHeight,
+  getModuleLayout,
+  getPortPosition,
+  migratePosition,
+} from "./moduleLayout";
+import {
+  ArrowPair,
+  FONT,
+  LcdDisplay,
+  PanelButton,
+  PanelFace,
+  PanelGraph,
+  PanelSelect,
+  ParamNumericInput,
+  Port,
+  ResetMark,
+  SvgKnob,
+  ValueBubble,
+  startValueDrag,
+} from "./PanelControls";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 let _idCounter = 0;
 const genId = () => `mod_${++_idCounter}`;
-
-const PORT_SIZE = 4;
-const PORT_HIT_SIZE = 8;
-const MODULE_WIDTH = 220;
-const HEADER_H = 22;
-const PARAM_ROW_H = 24;
-const PARAMS_PAD_BOTTOM = 6;
-const PORTS_H_WITH = 44;
-const PORTS_H_NONE = 6;
-const PORT_OUTPUT_OFFSET = 10;
-const PORT_INPUT_OFFSET = 30;
-const PARAM_STRIP_H = 56;
-const PARAM_STRIP_LABEL_BAND_H = 12;
-const PARAM_STRIP_LABELED_H = PARAM_STRIP_H + PARAM_STRIP_LABEL_BAND_H;
-
-// Layout geometry depends only on the def's paramRows and the param KEY SET,
-// both fixed for a given params snapshot (a snapshot belongs to exactly one
-// module, whose type never changes; edits replace the snapshot object).
-// Cache by snapshot identity: this function runs per port per module per
-// render (ports, hit overlay, module height, cables), so items deliberately
-// hold param KEYS, not param objects — values are read live by the renderer.
-const _paramLayoutCache = new WeakMap();
-
-function buildParamLayout(def, params) {
-  const cached = _paramLayoutCache.get(params);
-  if (cached) return cached;
-
-  const items = [];
-  const paramRowMap = new Map();
-  (def.paramRows || []).forEach((r) => r.knobs.forEach((k) => paramRowMap.set(k, r)));
-
-  const seen = new Set();
-  let y = 4;
-  Object.keys(params || {}).forEach((key) => {
-    if (seen.has(key)) return;
-    if (paramRowMap.has(key)) {
-      const row = paramRowMap.get(key);
-      const labeled = !!row.label;
-      items.push({ kind: "row", row, y, labeled });
-      row.knobs.forEach((k) => seen.add(k));
-      y += labeled ? PARAM_STRIP_LABELED_H : PARAM_STRIP_H;
-    } else {
-      items.push({ kind: "single", key, y });
-      seen.add(key);
-      y += PARAM_ROW_H;
-    }
-  });
-  const totalH = y - 4 + PARAMS_PAD_BOTTOM;
-  const layout = { items, totalH };
-  if (params) _paramLayoutCache.set(params, layout);
-  return layout;
-}
-
-function getPortPosition(moduleState, portName, isOutput) {
-  const def = MODULE_DEFS[moduleState.type];
-  const allInputs = [...(def.inputs || []), ...(def.modInputs || [])];
-  const allOutputs = def.outputs || [];
-  const list = isOutput ? allOutputs : allInputs;
-  const idx = list.indexOf(portName);
-
-  const paramsH = buildParamLayout(def, moduleState.params).totalH;
-  const customH = def.customUIHeight || 0;
-  const baseY = HEADER_H + paramsH + customH;
-
-  // Port not in MODULE_DEFS — engine may have accepted it via a legacy input
-  // alias that doesn't exist in modInputs, leaving the cable rendered to
-  // canvas (0,0) and pinned to the top-left. Anchor to the module's port
-  // row centre so the cable at least visibly attaches to the right module,
-  // and warn so a stale connection is debuggable.
-  if (idx === -1) {
-    if (typeof console !== "undefined" && console.warn) {
-      console.warn(`getPortPosition: ${moduleState.type}.${portName} (${isOutput ? "output" : "input"}) not in MODULE_DEFS; cable will anchor to module centre.`);
-    }
-    const fallbackY = baseY + (isOutput ? PORT_OUTPUT_OFFSET : PORT_INPUT_OFFSET);
-    return { x: moduleState.x + MODULE_WIDTH / 2, y: moduleState.y + fallbackY };
-  }
-
-  if (isOutput) {
-    const spacing = MODULE_WIDTH / (allOutputs.length + 1);
-    return { x: moduleState.x + spacing * (idx + 1), y: moduleState.y + baseY + PORT_OUTPUT_OFFSET };
-  } else {
-    const spacing = MODULE_WIDTH / (allInputs.length + 1);
-    return { x: moduleState.x + spacing * (idx + 1), y: moduleState.y + baseY + PORT_INPUT_OFFSET };
-  }
-}
-
-function getModuleHeight(type, params) {
-  const def = MODULE_DEFS[type];
-  const paramsH = buildParamLayout(def, params).totalH;
-  const allInputs = [...(def.inputs || []), ...(def.modInputs || [])];
-  const hasPorts = allInputs.length > 0 || (def.outputs || []).length > 0;
-  const portsH = hasPorts ? PORTS_H_WITH : PORTS_H_NONE;
-  const customH = def.customUIHeight || 0;
-  return HEADER_H + paramsH + customH + portsH;
-}
 
 // Magnetic distance for drop-snap. If a dropped module's bbox (inflated by
 // this margin on all sides) overlaps another module's bbox, the dropped
@@ -371,217 +302,67 @@ const Scope = memo(function Scope({ engine }) {
   return <canvas ref={canvasRef} width={280} height={90} style={{ borderRadius: 4, border: "1px solid #1a2a1a" }} />;
 });
 
-function SvgKnob({ x, y, width, min, max, value, onChange, color, onDoubleClick }) {
-  const range = max - min;
-  const pct = Math.max(0, Math.min(1, (value - min) / range));
-
-  const radius = 9;
-  const cx = x + width / 2;
-  const cy = y + radius - 1;
-
-  // 0° points up; sweep -135° (7 o'clock) clockwise through 0° to +135° (5 o'clock).
-  const minAngle = -135;
-  const maxAngle = 135;
-  const angle = minAngle + pct * (maxAngle - minAngle);
-  const angleRad = (angle * Math.PI) / 180;
-  const ix = cx + Math.sin(angleRad) * (radius - 2);
-  const iy = cy - Math.cos(angleRad) * (radius - 2);
-
-  const arcR = radius + 2.5;
-  const arcPoint = (a) => {
-    const rad = (a * Math.PI) / 180;
-    return [cx + Math.sin(rad) * arcR, cy - Math.cos(rad) * arcR];
-  };
-  const [tx0, ty0] = arcPoint(minAngle);
-  const [tx1, ty1] = arcPoint(maxAngle);
-  const [fx, fy] = arcPoint(angle);
-  const fillLargeFlag = angle - minAngle > 180 ? 1 : 0;
-
-  const handleMouseDown = (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-
-    const roundVal = (val) => {
-      if (range > 100) return Math.round(val);
-      if (range > 10) return Math.round(val * 10) / 10;
-      return Math.round(val * 1000) / 1000;
-    };
-
-    const startClientY = e.clientY;
-    const startValue = value;
-    const DRAG_RANGE_PX = 140;
-
-    const move = (me) => {
-      const fine = me.shiftKey ? 0.2 : 1;
-      const deltaY = -(me.clientY - startClientY);
-      const deltaRatio = (deltaY / DRAG_RANGE_PX) * fine;
-      let val = startValue + deltaRatio * range;
-      val = roundVal(Math.max(min, Math.min(max, val)));
-      onChange(val);
-    };
-    const up = () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
-    };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
-  };
-
-  return (
-    <g onMouseDown={handleMouseDown} onDoubleClick={onDoubleClick} style={{ cursor: "ns-resize" }}>
-      <path
-        d={`M ${tx0} ${ty0} A ${arcR} ${arcR} 0 1 1 ${tx1} ${ty1}`}
-        stroke="#333"
-        strokeWidth={1.5}
-        fill="none"
-      />
-      <path
-        d={`M ${tx0} ${ty0} A ${arcR} ${arcR} 0 ${fillLargeFlag} 1 ${fx} ${fy}`}
-        stroke={color}
-        strokeWidth={1.5}
-        fill="none"
-        opacity={0.7}
-      />
-      <circle cx={cx} cy={cy} r={radius} fill="#1a1a1e" stroke="#333" strokeWidth={1} />
-      <circle cx={cx} cy={cy} r={radius - 2} fill="#2a2a2e" />
-      <line
-        x1={cx + Math.sin(angleRad) * 2.5}
-        y1={cy - Math.cos(angleRad) * 2.5}
-        x2={ix}
-        y2={iy}
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-      />
-      <circle cx={cx} cy={cy} r={radius + 5} fill="transparent" />
-    </g>
-  );
-}
-
-function LcdDisplay({ x, y, width, height, text, onDoubleClick }) {
-  return (
-    <g style={{ cursor: onDoubleClick ? "text" : "default" }} onDoubleClick={onDoubleClick}>
-      <rect
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        rx={1}
-        fill="#1a3a6a"
-        stroke="#0a1f3a"
-        strokeWidth={0.5}
-      />
-      <text
-        x={x + width - 3}
-        y={y + height - 4}
-        textAnchor="end"
-        fill="#7ec8e3"
-        fontSize={13}
-        fontFamily="'Pixel Operator', 'DM Mono', monospace"
-        pointerEvents="none"
-      >
-        {text}
-      </text>
-    </g>
-  );
-}
-
-function Port({ x, y, name, isOutput, signalType, onMouseDown, onMouseUp, isConnected }) {
-  const color = SIGNAL_TYPE_COLORS[signalType] || SIGNAL_TYPE_COLORS.audio;
-  const shapeProps = {
-    fill: isConnected ? color : "#111",
-    stroke: color,
-    strokeWidth: 1.5,
-    "data-port": "1",
-    style: { cursor: "pointer", filter: isConnected ? `drop-shadow(0 0 4px ${color})` : "none" },
-    onMouseDown: (e) => {
-      e.stopPropagation();
-      onMouseDown(e);
-    },
-    onMouseUp: (e) => {
-      e.stopPropagation();
-      onMouseUp(e);
-    },
-  };
-  return (
-    <g>
-      {isOutput ? (
-        <rect
-          x={x - PORT_SIZE}
-          y={y - PORT_SIZE}
-          width={PORT_SIZE * 2}
-          height={PORT_SIZE * 2}
-          {...shapeProps}
-        />
-      ) : (
-        <circle cx={x} cy={y} r={PORT_SIZE} {...shapeProps} />
-      )}
-      <text
-        x={x}
-        y={y - 7}
-        textAnchor="middle"
-        fill="#222"
-        fontSize={11}
-        fontFamily="'Pixel Operator', 'DM Mono', monospace"
-        pointerEvents="none"
-      >
-        {name}
-      </text>
-    </g>
-  );
-}
-
-function ParamNumericInput({ x, y, width, height, p, color, onCommit, onCancel }) {
-  const fmt = (v) => (v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.round(v));
-  const tryCommit = (raw) => {
-    const v = parseFloat(raw);
-    if (!isNaN(v)) onCommit(Math.max(p.min, Math.min(p.max, v)));
-    else onCancel();
-  };
-  return (
-    <foreignObject x={x} y={y} width={width} height={height}>
-      <input
-        type="text"
-        defaultValue={fmt(p.value)}
-        autoFocus
-        style={{
-          width: "100%",
-          height: "100%",
-          background: "#111",
-          color: "#fff",
-          border: `1px solid ${color}`,
-          borderRadius: 2,
-          fontSize: 13,
-          fontFamily: "'Pixel Operator', 'DM Mono', monospace",
-          padding: "0 3px",
-          outline: "none",
-          boxSizing: "border-box",
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") tryCommit(e.target.value);
-          else if (e.key === "Escape") onCancel();
-        }}
-        onBlur={(e) => tryCommit(e.target.value)}
-        onFocus={(e) => e.target.select()}
-        onMouseDown={(e) => e.stopPropagation()}
-      />
-    </foreignObject>
-  );
-}
-
 // Pitch classes rendered as black keys (piano roll row shading); mirrors the
 // `black` flags in PIANO_KEYS.
 const BLACK_KEY_PCS = new Set([1, 3, 6, 8, 10]);
 
-// 16-cell step indicator shared by all four sequencer UIs.
-function StepLEDStrip({ step, seqY, cellW }) {
+const seqColumns = Array.from({ length: SEQ_COLS }, (_, i) => i);
+
+// Step lights above the columns, shared by all four sequencers.
+function StepLights({ step, seq }) {
+  return (
+    <g pointerEvents="none">
+      {seqColumns.map((i) => (
+        <circle key={i} cx={seq.x + seq.w / 2 + i * SEQ_STEP} cy={seq.ledY} r={2.75}
+          fill={i === step ? "#ff0" : "#1f5a1a"} stroke="#222" strokeWidth={0.75} />
+      ))}
+    </g>
+  );
+}
+
+// One row of sixteen on/off cells (event triggers, note gates).
+function StepButtons({ seq, y, h, pattern, onColor, onToggle }) {
   return (
     <g>
-      {[...Array(16)].map((_, i) => (
-        <rect key={`led-${i}`} x={i * cellW + 1} y={seqY} width={cellW - 2} height={3}
-          rx={1} fill={i === step ? "#ff0" : "#222"} />
+      {seqColumns.map((i) => (
+        <PanelButton key={i} x={seq.x + i * SEQ_STEP} y={y} w={seq.w} h={h} text=""
+          on={!!pattern?.[i]} onColor={onColor} onClick={() => onToggle(i)} />
       ))}
+    </g>
+  );
+}
+
+// Sixteen vertical sliders. `perPx` is how far one pixel of drag moves a value.
+function StepSliders({ seq, values, min, max, perPx, fallback, color, onChange }) {
+  return (
+    <g>
+      {seqColumns.map((i) => {
+        const value = values?.[i] ?? fallback;
+        const y = seq.y + (seq.h - 3) * (1 - (value - min) / (max - min));
+        const x = seq.x + i * SEQ_STEP;
+        return (
+          <g
+            key={i}
+            style={{ cursor: "ns-resize" }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              const startY = e.clientY;
+              const move = (me) => onChange(i, Math.max(min, Math.min(max, Math.round(value + (startY - me.clientY) * perPx))));
+              const up = () => {
+                window.removeEventListener("mousemove", move);
+                window.removeEventListener("mouseup", up);
+              };
+              window.addEventListener("mousemove", move);
+              window.addEventListener("mouseup", up);
+            }}
+          >
+            <rect x={x} y={seq.y} width={seq.w} height={seq.h} fill="#1a1a1e" stroke="#333" strokeWidth={0.5} />
+            <rect x={x + 1} y={y + 1.5} width={seq.w - 2} height={Math.max(0, seq.y + seq.h - y - 2)} fill={color} opacity={0.35} />
+            <rect x={x + 0.5} y={y} width={seq.w - 1} height={3} fill={color} />
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -591,32 +372,32 @@ function StepLEDStrip({ step, seqY, cellW }) {
 // change when the step actually advances (quarter-note rate), the base octave
 // shifts, or an edit lands. Pattern arrays live on the engine module and are
 // read live.
+const NOTE_ROWS = 24; // 2 octaves
 const NoteSeqBGrid = memo(function NoteSeqBGrid({
   mod,
-  seqY,
+  seq,
   step,
   baseMidi,
   onToggle,
+  onNudge,
   paramsRev, // unread: edits replace the params snapshot, breaking the memo
 }) {
-  const cellW = MODULE_WIDTH / 16;
-  const rows = 24; // 2 octaves
-  const rowH = 4;
+  const rowH = seq.h / NOTE_ROWS;
   return (
     <g>
-      <StepLEDStrip step={step} seqY={seqY} cellW={cellW} />
+      <StepLights step={step} seq={seq} />
       {/* Grid */}
-      {[...Array(rows)].map((_, row) => {
-        const midi = baseMidi + (rows - 1 - row);
+      {[...Array(NOTE_ROWS)].map((_, row) => {
+        const midi = baseMidi + (NOTE_ROWS - 1 - row);
         const isBlack = BLACK_KEY_PCS.has(midi % 12);
-        return [...Array(16)].map((_, col) => {
+        return seqColumns.map((col) => {
           const isActive = mod?._pitchValues[col] === midi && mod?._gatePattern[col];
           return (
             <rect key={`cell-${row}-${col}`}
-              x={col * cellW + 1} y={seqY + 6 + row * rowH}
-              width={cellW - 2} height={rowH - 0.5}
-              fill={isActive ? "#fc0" : isBlack ? "#181818" : "#111"}
-              stroke="#222" strokeWidth={0.25}
+              x={seq.x + col * SEQ_STEP} y={seq.y + row * rowH}
+              width={seq.w} height={rowH}
+              fill={isActive ? "#fc0" : isBlack ? "#181818" : "#26262a"}
+              stroke="#333" strokeWidth={0.25}
               style={{ cursor: "pointer" }}
               onMouseDown={(e) => {
                 e.stopPropagation();
@@ -625,22 +406,78 @@ const NoteSeqBGrid = memo(function NoteSeqBGrid({
           );
         });
       })}
+      {seqColumns.map((col) => (
+        <ArrowPair key={col} dir="v" x={seq.x + col * SEQ_STEP + 0.5} y={seq.stepY} w={10} h={seq.stepH}
+          onStep={(d) => onNudge(col, d)} />
+      ))}
     </g>
   );
 });
+
+// Vertical scroll bar: end arrows step, dragging the thumb scrolls.
+function PanelScroll({ x, y, w, h, param, onChange }) {
+  const { min, max, value } = param;
+  const btn = 9;
+  const thumb = 10;
+  const set = (v) => onChange(Math.max(min, Math.min(max, Math.round(v))));
+  const thumbY = y + btn + (h - 2 * btn - thumb) * (1 - (value - min) / (max - min));
+  const end = (atY, dir, d) => (
+    <g onMouseDown={(e) => e.stopPropagation()} onClick={() => set(value + dir)} style={{ cursor: "pointer" }}>
+      <rect x={x} y={atY} width={w} height={btn} fill="#c4c4c4" stroke="#444" strokeWidth={0.5} />
+      <path d={d} transform={`translate(${x + w / 2} ${atY + btn / 2})`} fill="#111" pointerEvents="none" />
+    </g>
+  );
+  return (
+    <g>
+      <title>{`Lowest octave: ${Math.round(value)}`}</title>
+      <rect x={x} y={y} width={w} height={h} fill="#7a7a7a" stroke="#444" strokeWidth={0.5} />
+      <rect x={x} y={thumbY} width={w} height={thumb} fill="#d0d0d0" stroke="#444" strokeWidth={0.5} style={{ cursor: "ns-resize" }}
+        onMouseDown={(e) => startValueDrag(e, { min, max, value, onChange: set })} />
+      {end(y, 1, "M0 -2L-3 2H3Z")}
+      {end(y + h - btn, -1, "M0 2L-3 -2H3Z")}
+    </g>
+  );
+}
+
+// Playable octave under the Keyboard panel.
+const WHITE_KEYS = PIANO_KEYS.filter((k) => !k.black);
+function PianoKeys({ piano, onPlay, onRelease }) {
+  const ww = piano.w / WHITE_KEYS.length;
+  let whites = 0;
+  const keys = PIANO_KEYS.map((k) => ({ ...k, at: k.black ? whites * ww - ww * 0.3 : whites++ * ww }));
+  const key = (k) => (
+    <rect
+      key={k.note}
+      x={piano.x + k.at}
+      y={piano.y}
+      width={k.black ? ww * 0.6 : ww - 1}
+      height={k.black ? piano.h * 0.62 : piano.h}
+      fill={k.black ? "#222" : "#ddd"}
+      stroke={k.black ? "#000" : "#999"}
+      strokeWidth={0.5}
+      style={{ cursor: "pointer" }}
+      onMouseDown={(e) => { e.stopPropagation(); onPlay(k.note); }}
+      onMouseUp={(e) => { e.stopPropagation(); onRelease(k.note); }}
+      onMouseLeave={() => onRelease(k.note)}
+    />
+  );
+  return <g>{keys.filter((k) => !k.black).map(key)}{keys.filter((k) => k.black).map(key)}</g>;
+}
+
+const clampTo = (p, v) => Math.max(p.min, Math.min(p.max, v));
 
 const ModuleNode = memo(function ModuleNode({
   moduleState,
   engine,
   onDragStart,
-  onPortDragStart,
-  onPortDragEnd,
   connectedPorts,
   onParamChange,
   onMuteToggle,
   onRemove,
 }) {
   const [editingParam, setEditingParam] = useState(null);
+  const [hotParam, setHotParam] = useState(null); // knob whose value is on show
+  const turningRef = useRef(false);
   const def = MODULE_DEFS[moduleState.type];
   const params = moduleState.params || {};
 
@@ -686,536 +523,212 @@ const ModuleNode = memo(function ModuleNode({
     [engine, moduleState.id, onParamChange]
   );
 
-  const allInputs = [...(def.inputs || []), ...(def.modInputs || [])];
-  const allOutputs = def.outputs || [];
-  const height = getModuleHeight(moduleState.type, params);
+  const onNoteSeqBNudge = useCallback(
+    (col, d) => {
+      const mod = engine.current?.modules?.get(moduleState.id);
+      if (!mod) return;
+      mod._pitchValues[col] = Math.max(24, Math.min(107, mod._pitchValues[col] + d));
+      onParamChange(moduleState.id, "steps", mod.params.steps.value);
+    },
+    [engine, moduleState.id, onParamChange]
+  );
 
-  const headerH = HEADER_H;
-  const paramsStartY = headerH;
+  const layout = getModuleLayout(moduleState.type, params);
+  const { panel } = layout;
+  const { type, id } = moduleState;
+
+  const setParam = (key, v) => onParamChange(id, key, isWholeParam(key) ? Math.round(v) : v);
+  const hasTuning = !!(params.coarse || params.fine);
+  // An oscillator's pitch display reads coarse and fine as well.
+  const readout = (key) =>
+    formatParam(type, key, key === "frequency" && hasTuning ? resolvePitch(params) : params[key].value);
+  const commitEdit = (key, v) => {
+    setParam(key, clampTo(params[key], key === "frequency" && hasTuning ? v / pitchRatio(params) : v));
+    setEditingParam(null);
+  };
+  // `grab` marks the start and end of a turn, which outlasts the hover.
+  const onKnobHover = (key) => (on, grab) => {
+    if (grab) turningRef.current = on;
+    else if (turningRef.current) return;
+    setHotParam(on ? key : null);
+  };
+  const onArrow = (key) => (d) => {
+    const p = params[key];
+    const isRatio = key === "partials" || /^tune\d$/.test(key);
+    setParam(key, clampTo(p, isRatio ? stepRatio(p.value, d) : Math.round(p.value) + d));
+  };
+
+  // Sequencer patterns live on the engine module; re-writing "steps" mints a
+  // new params snapshot so the edit shows and is saved.
+  const { seq } = panel;
+  const liveMod = seq || panel.piano ? engine.current?.modules?.get(id) : null;
+  const step = liveMod?._currentStep || 0;
+  const editPattern = (arr, i, v) => {
+    if (!liveMod) return;
+    liveMod[arr][i] = v;
+    setParam("steps", params.steps.value);
+  };
+  const toggleStep = (arr) => (i) => editPattern(arr, i, !liveMod?.[arr][i]);
+
+  const ports = [
+    ...(def.inputs || []).map((port) => ({ port, kind: "input" })),
+    ...(def.modInputs || []).map((port) => ({ port, kind: "modInput" })),
+    ...(def.outputs || []).map((port) => ({ port, kind: "output" })),
+  ];
 
   return (
     <g
       transform={`translate(${moduleState.x}, ${moduleState.y})`}
       onMouseDown={(e) => {
-        if (e.target.dataset?.port === "1" || e.target.tagName === "circle" || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
-        onDragStart(e, moduleState.id);
+        if (e.target.dataset?.port === "1" || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+        onDragStart(e, id);
       }}
       style={{ cursor: "grab" }}
     >
-      {/* Shadow */}
-      <rect x={3} y={3} width={MODULE_WIDTH} height={height} rx={6} fill="rgba(0,0,0,0.4)" />
-      {/* Body */}
-      <rect
-        x={0}
-        y={0}
-        width={MODULE_WIDTH}
-        height={height}
-        rx={6}
-        fill="#9a9a9a"
-        stroke={def.color}
-        strokeWidth={1.5}
+      <PanelFace layout={layout} color={def.color} />
+      {panel.graph && <PanelGraph {...panel.graph} params={params} />}
+
+      <PanelButton
+        {...layout.mute}
+        text="M"
+        on={!!moduleState.mute}
+        onColor="#e04848"
+        title={moduleState.mute ? "Unmute module" : "Mute module"}
+        onClick={() => onMuteToggle(id)}
       />
-      {/* Header bar */}
-      <rect x={0} y={0} width={MODULE_WIDTH} height={headerH} rx={6} fill="#828282" />
-      <rect x={0} y={headerH - 6} width={MODULE_WIDTH} height={6} fill="#828282" />
-      {/* Header underline accents the category colour */}
-      <rect x={0} y={headerH - 1} width={MODULE_WIDTH} height={1} fill={def.color} />
-      {/* Label */}
-      <text x={8} y={15} fill="#111" fontSize={15} fontWeight={700} fontFamily="'Pixel Operator', 'DM Mono', monospace">
-        {def.label}
-      </text>
-      {/* Mute button — small Nord-style M with an LED-style fill when active */}
+      {/* Remove */}
       <g
         style={{ cursor: "pointer" }}
         onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          onMuteToggle(moduleState.id);
-        }}
+        onClick={() => onRemove(id)}
       >
-        <title>{moduleState.mute ? "Unmute module" : "Mute module"}</title>
-        <rect
-          x={MODULE_WIDTH - 32}
-          y={4}
-          width={14}
-          height={14}
-          rx={2}
-          fill={moduleState.mute ? "#e04848" : "#5a5a5a"}
-          stroke="#2a2a2a"
-          strokeWidth={1}
-        />
-        <text
-          x={MODULE_WIDTH - 25}
-          y={15}
-          textAnchor="middle"
-          fill={moduleState.mute ? "#fff" : "#bbb"}
-          fontSize={11}
-          fontWeight={700}
-          fontFamily="'Pixel Operator', 'DM Mono', monospace"
-          style={{ pointerEvents: "none" }}
-        >
-          M
+        <title>Remove module</title>
+        <rect x={layout.close.x} y={layout.close.y} width={layout.close.w} height={layout.close.h} fill="transparent" />
+        <text x={layout.close.x + layout.close.w / 2} y={11} textAnchor="middle" fill="#333" fontSize={14} fontWeight={700} fontFamily={FONT} pointerEvents="none">
+          ×
         </text>
       </g>
-      {/* Close */}
-      <text
-        x={MODULE_WIDTH - 12}
-        y={15}
-        fill="#444"
-        fontSize={15}
-        fontWeight={700}
-        fontFamily="'Pixel Operator', 'DM Mono', monospace"
-        style={{ cursor: "pointer" }}
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove(moduleState.id);
-        }}
-      >
-        ×
-      </text>
 
-      {/* Params */}
-      {buildParamLayout(def, params).items.map((item, idx) => {
-        const py = paramsStartY + item.y;
-        if (item.kind === "row") {
-          const knobs = item.row.knobs;
-          const labeled = item.labeled;
-          const yOff = labeled ? PARAM_STRIP_LABEL_BAND_H : 0;
-          const lcdText = knobs
-            .map((k) => {
-              const v = params[k]?.value ?? 0;
-              return v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.round(v);
-            })
-            .join("  ");
-          return (
-            <g key={`row-${idx}`}>
-              {labeled && (
-                <>
-                  <rect
-                    x={4}
-                    y={py}
-                    width={MODULE_WIDTH - 8}
-                    height={PARAM_STRIP_LABELED_H - 4}
-                    fill="#a8a8a8"
-                    stroke="#888"
-                    strokeWidth={1}
-                    rx={2}
-                    ry={2}
-                  />
-                  <text
-                    x={10}
-                    y={py + 9}
-                    fill="#444"
-                    fontSize={9}
-                    fontWeight={700}
-                    fontFamily="'Pixel Operator', 'DM Mono', monospace"
-                  >
-                    {item.row.label}
-                  </text>
-                </>
-              )}
-              <LcdDisplay x={6} y={py + yOff} width={MODULE_WIDTH - 12} height={14} text={lcdText} />
-              {knobs.map((k, ki) => {
-                const p = params[k];
-                if (!p) return null;
-                const slot = MODULE_WIDTH / knobs.length;
-                const cx = ki * slot + slot / 2;
-                return (
-                  <g key={k}>
-                    {editingParam === k ? (
-                      <ParamNumericInput
-                        x={cx - 25}
-                        y={py + 19 + yOff}
-                        width={50}
-                        height={18}
-                        p={p}
-                        color={def.color}
-                        onCommit={(v) => { onParamChange(moduleState.id, k, v); setEditingParam(null); }}
-                        onCancel={() => setEditingParam(null)}
-                      />
-                    ) : (
-                      <SvgKnob
-                        x={cx - 20}
-                        y={py + 18 + yOff}
-                        width={40}
-                        min={p.min}
-                        max={p.max}
-                        value={p.value}
-                        onChange={(v) => onParamChange(moduleState.id, k, v)}
-                        color={def.color}
-                        onDoubleClick={(e) => { e.stopPropagation(); setEditingParam(k); }}
-                      />
-                    )}
-                    <text
-                      x={cx}
-                      y={py + 50 + yOff}
-                      textAnchor="middle"
-                      fill="#111"
-                      fontSize={12}
-                      fontFamily="'Pixel Operator', 'DM Mono', monospace"
-                    >
-                      {p.label || k}
-                    </text>
-                  </g>
-                );
-              })}
-            </g>
-          );
-        }
-        const { key } = item;
+      {panel.buttons.map((b) => {
+        const value = params[b.key]?.value;
+        const on = b.toggle ? value === b.toggle[1] : value === b.value;
+        return (
+          <PanelButton
+            key={`${b.key}-${b.value || "toggle"}`}
+            x={b.x}
+            y={b.y}
+            w={b.w}
+            h={b.h}
+            text={b.text}
+            glyph={b.glyph}
+            title={`${params[b.key]?.label || b.key}: ${b.toggle ? value : b.value}`}
+            on={on}
+            onClick={() => setParam(b.key, b.toggle ? b.toggle[on ? 0 : 1] : b.value)}
+          />
+        );
+      })}
+      {panel.arrows.map(({ key, ...at }) => params[key] && <ArrowPair key={key} {...at} onStep={onArrow(key)} />)}
+      {[...layout.selects].map(([key, at]) => (
+        <PanelSelect key={key} {...at} param={params[key]} onChange={(v) => setParam(key, v)} />
+      ))}
+
+      {[...layout.lcds].map(([key, at]) => {
         const p = params[key];
         if (!p) return null;
-        if (p.options) {
-          return (
-            <g key={key}>
-              <text x={6} y={py + 12} fill="#111" fontSize={14} fontFamily="'Pixel Operator', 'DM Mono', monospace">
-                {p.label || key}
-              </text>
-              <foreignObject x={64} y={py + 1} width={152} height={20}>
-                <select
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    background: "#111",
-                    color: "#ddd",
-                    border: `1px solid ${def.color}44`,
-                    borderRadius: 2,
-                    fontSize: 13,
-                    fontFamily: "'Pixel Operator', 'DM Mono', monospace",
-                    padding: "0 3px",
-                    outline: "none",
-                  }}
-                  value={p.value}
-                  onChange={(e) => onParamChange(moduleState.id, key, e.target.value)}
-                  onMouseDown={(e) => e.stopPropagation()}
-                >
-                  {p.options.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </select>
-              </foreignObject>
-            </g>
-          );
+        if (panel.scrolls?.[key]) {
+          return <PanelScroll key={key} {...at} param={p} onChange={(v) => setParam(key, v)} />;
         }
         return (
+          <LcdDisplay
+            key={key}
+            {...at}
+            text={readout(key)}
+            onMouseDown={(e) => startValueDrag(e, { ...p, onChange: (v) => setParam(key, v) })}
+            onDoubleClick={(e) => { e.stopPropagation(); setEditingParam({ key, box: { ...at } }); }}
+          />
+        );
+      })}
+      {[...layout.knobs].map(([key, at]) => {
+        const p = params[key];
+        if (!p) return null;
+        const preset = panel.resets?.[key];
+        return (
           <g key={key}>
-            <text x={6} y={py + 12} fill="#111" fontSize={14} fontFamily="'Pixel Operator', 'DM Mono', monospace">
-              {p.label || key}
-            </text>
             <SvgKnob
-              x={64}
-              y={py + 3}
-              width={80}
-              min={p.min}
-              max={p.max}
-              value={p.value}
-              onChange={(v) => onParamChange(moduleState.id, key, v)}
+              {...at}
+              param={p}
               color={def.color}
-              onDoubleClick={(e) => { e.stopPropagation(); setEditingParam(key); }}
+              onChange={(v) => setParam(key, v)}
+              onEdit={() => setEditingParam({ key, box: getEditBox(layout, key) })}
+              onHover={onKnobHover(key)}
             />
-            {editingParam === key ? (
-              <ParamNumericInput
-                x={156}
-                y={py + 1}
-                width={58}
-                height={18}
-                p={p}
-                color={def.color}
-                onCommit={(v) => { onParamChange(moduleState.id, key, v); setEditingParam(null); }}
-                onCancel={() => setEditingParam(null)}
-              />
-            ) : (
-              <LcdDisplay
-                x={156}
-                y={py + 2}
-                width={58}
-                height={18}
-                text={p.value < 10 ? p.value.toFixed(2) : p.value < 100 ? p.value.toFixed(1) : Math.round(p.value)}
-                onDoubleClick={(e) => { e.stopPropagation(); setEditingParam(key); }}
-              />
+            {preset !== undefined && (
+              <ResetMark x={at.x} y={at.y - at.r - 4} atPreset={p.value === preset} onReset={() => setParam(key, preset)} />
             )}
           </g>
         );
       })}
 
-      {/* Custom UI renderers */}
-      {moduleState.type === "Keyboard" && (() => {
-        const kbY = paramsStartY + Object.keys(params).length * PARAM_ROW_H + PARAMS_PAD_BOTTOM + 4;
-        const whiteKeys = PIANO_KEYS.filter(k => !k.black);
-        const ww = MODULE_WIDTH / whiteKeys.length; // white key width
-        let whiteIdx = 0;
-        return (
-          <g>
-            {/* White keys */}
-            {PIANO_KEYS.filter(k => !k.black).map((k, i) => (
-              <rect
-                key={`w-${k.note}`}
-                x={i * ww + 1}
-                y={kbY}
-                width={ww - 1}
-                height={40}
-                rx={1}
-                fill="#ddd"
-                stroke="#999"
-                strokeWidth={0.5}
-                style={{ cursor: "pointer" }}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  const eng = engine.current;
-                  const mod = eng.modules.get(moduleState.id);
-                  if (mod && mod.playNote) mod.playNote(k.note);
-                }}
-                onMouseUp={(e) => {
-                  e.stopPropagation();
-                  const eng = engine.current;
-                  const mod = eng.modules.get(moduleState.id);
-                  if (mod && mod.releaseNote) mod.releaseNote(k.note);
-                }}
-                onMouseLeave={(e) => {
-                  const eng = engine.current;
-                  const mod = eng.modules.get(moduleState.id);
-                  if (mod && mod.releaseNote) mod.releaseNote(k.note);
-                }}
-              />
-            ))}
-            {/* Black keys */}
-            {(() => {
-              const blackKeyPositions = [];
-              let wi = 0;
-              for (let i = 0; i < PIANO_KEYS.length; i++) {
-                if (PIANO_KEYS[i].black) {
-                  blackKeyPositions.push({ ...PIANO_KEYS[i], xPos: wi * ww - ww * 0.3 });
-                } else {
-                  wi++;
-                }
-              }
-              return blackKeyPositions.map((k) => (
-                <rect
-                  key={`b-${k.note}`}
-                  x={k.xPos}
-                  y={kbY}
-                  width={ww * 0.6}
-                  height={25}
-                  rx={1}
-                  fill="#222"
-                  stroke="#000"
-                  strokeWidth={0.5}
-                  style={{ cursor: "pointer" }}
-                  onMouseDown={(e) => {
-                    e.stopPropagation();
-                    const eng = engine.current;
-                    const mod = eng.modules.get(moduleState.id);
-                    if (mod && mod.playNote) mod.playNote(k.note);
-                  }}
-                  onMouseUp={(e) => {
-                    e.stopPropagation();
-                    const eng = engine.current;
-                    const mod = eng.modules.get(moduleState.id);
-                    if (mod && mod.releaseNote) mod.releaseNote(k.note);
-                  }}
-                  onMouseLeave={(e) => {
-                    const eng = engine.current;
-                    const mod = eng.modules.get(moduleState.id);
-                    if (mod && mod.releaseNote) mod.releaseNote(k.note);
-                  }}
-                />
-              ));
-            })()}
-          </g>
-        );
-      })()}
+      {panel.piano && (
+        <PianoKeys piano={panel.piano} onPlay={(n) => liveMod?.playNote?.(n)} onRelease={(n) => liveMod?.releaseNote?.(n)} />
+      )}
+      {seq && type !== "NoteSeqB" && <StepLights step={step} seq={seq} />}
+      {type === "EventSeq" && (
+        <>
+          <StepButtons seq={seq} y={seq.y} h={seq.rowH} pattern={liveMod?._triggers1} onColor="#f84" onToggle={toggleStep("_triggers1")} />
+          <StepButtons seq={seq} y={seq.y + seq.rowStep} h={seq.rowH} pattern={liveMod?._triggers2} onColor="#4cf" onToggle={toggleStep("_triggers2")} />
+        </>
+      )}
+      {type === "CtrlSeq" && (
+        <StepSliders seq={seq} values={liveMod?._values} min={-64} max={64} perPx={1} fallback={0} color="#4cf"
+          onChange={(i, v) => editPattern("_values", i, v)} />
+      )}
+      {type === "NoteSeqA" && (
+        <>
+          <StepSliders seq={seq} values={liveMod?._pitchValues} min={36} max={84} perPx={0.5} fallback={60} color="#fc0"
+            onChange={(i, v) => editPattern("_pitchValues", i, v)} />
+          <StepButtons seq={seq} y={seq.gateY} h={seq.gateH} pattern={liveMod?._gatePattern} onColor="#4f4" onToggle={toggleStep("_gatePattern")} />
+        </>
+      )}
+      {type === "NoteSeqB" && (
+        <NoteSeqBGrid
+          mod={liveMod}
+          seq={seq}
+          step={step}
+          baseMidi={(Math.round(params.baseOctave?.value ?? 3) + 1) * 12} // octave 3 = MIDI 48
+          onToggle={onNoteSeqBToggle}
+          onNudge={onNoteSeqBNudge}
+          paramsRev={params}
+        />
+      )}
 
-      {/* EventSeq custom UI */}
-      {moduleState.type === "EventSeq" && (() => {
-        const seqY = paramsStartY + Object.keys(params).length * PARAM_ROW_H + PARAMS_PAD_BOTTOM + 2;
-        const mod = engine.current?.modules?.get(moduleState.id);
-        const step = mod?._currentStep || 0;
-        const cellW = MODULE_WIDTH / 16;
-        return (
-          <g>
-            <StepLEDStrip step={step} seqY={seqY} cellW={cellW} />
-            {/* Row 1 triggers */}
-            {[...Array(16)].map((_, i) => (
-              <rect key={`t1-${i}`} x={i * cellW + 1} y={seqY + 6} width={cellW - 2} height={24}
-                rx={2} fill={mod?._triggers1[i] ? "#f84" : "#1a1a1e"} stroke="#333" strokeWidth={0.5}
-                style={{ cursor: "pointer" }}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  if (mod) { mod._triggers1[i] = !mod._triggers1[i]; onParamChange(moduleState.id, "steps", params.steps.value); }
-                }} />
-            ))}
-            {/* Row 2 triggers */}
-            {[...Array(16)].map((_, i) => (
-              <rect key={`t2-${i}`} x={i * cellW + 1} y={seqY + 33} width={cellW - 2} height={24}
-                rx={2} fill={mod?._triggers2[i] ? "#4cf" : "#1a1a1e"} stroke="#333" strokeWidth={0.5}
-                style={{ cursor: "pointer" }}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  if (mod) { mod._triggers2[i] = !mod._triggers2[i]; onParamChange(moduleState.id, "steps", params.steps.value); }
-                }} />
-            ))}
-          </g>
-        );
-      })()}
-
-      {/* CtrlSeq custom UI */}
-      {moduleState.type === "CtrlSeq" && (() => {
-        const seqY = paramsStartY + Object.keys(params).length * PARAM_ROW_H + PARAMS_PAD_BOTTOM + 2;
-        const mod = engine.current?.modules?.get(moduleState.id);
-        const step = mod?._currentStep || 0;
-        const cellW = MODULE_WIDTH / 16;
-        const maxH = 60;
-        return (
-          <g>
-            <StepLEDStrip step={step} seqY={seqY} cellW={cellW} />
-            {/* Value bars */}
-            {[...Array(16)].map((_, i) => {
-              const val = mod?._values[i] || 0;
-              const norm = (val + 64) / 128; // -64..+64 => 0..1
-              const barH = norm * maxH;
-              return (
-                <g key={`bar-${i}`}>
-                  <rect x={i * cellW + 1} y={seqY + 6} width={cellW - 2} height={maxH}
-                    fill="#111" stroke="#333" strokeWidth={0.5} rx={1} />
-                  <rect x={i * cellW + 2} y={seqY + 6 + (maxH - barH)} width={cellW - 4} height={barH}
-                    fill="#4cf" rx={1} />
-                  <rect x={i * cellW + 1} y={seqY + 6} width={cellW - 2} height={maxH}
-                    fill="transparent" style={{ cursor: "ns-resize" }}
-                    onMouseDown={(e) => {
-                      e.stopPropagation(); e.preventDefault();
-                      const startY = e.clientY;
-                      const startVal = mod?._values[i] || 0;
-                      const move = (me) => {
-                        const dy = startY - me.clientY;
-                        const newVal = Math.max(-64, Math.min(64, Math.round(startVal + dy)));
-                        if (mod) { mod._values[i] = newVal; onParamChange(moduleState.id, "steps", params.steps.value); }
-                      };
-                      const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
-                      window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
-                    }} />
-                </g>
-              );
-            })}
-          </g>
-        );
-      })()}
-
-      {/* NoteSeqA custom UI */}
-      {moduleState.type === "NoteSeqA" && (() => {
-        const seqY = paramsStartY + Object.keys(params).length * PARAM_ROW_H + PARAMS_PAD_BOTTOM + 2;
-        const mod = engine.current?.modules?.get(moduleState.id);
-        const step = mod?._currentStep || 0;
-        const cellW = MODULE_WIDTH / 16;
-        const sliderH = 60;
-        return (
-          <g>
-            <StepLEDStrip step={step} seqY={seqY} cellW={cellW} />
-            {/* Pitch sliders */}
-            {[...Array(16)].map((_, i) => {
-              const midi = mod?._pitchValues[i] || 60;
-              const norm = (midi - 36) / 48; // MIDI 36-84 (C2-C6)
-              const barH = Math.max(2, norm * sliderH);
-              return (
-                <g key={`pitch-${i}`}>
-                  <rect x={i * cellW + 1} y={seqY + 6} width={cellW - 2} height={sliderH}
-                    fill="#111" stroke="#333" strokeWidth={0.5} rx={1} />
-                  <rect x={i * cellW + 2} y={seqY + 6 + (sliderH - barH)} width={cellW - 4} height={barH}
-                    fill="#fc0" rx={1} />
-                  <rect x={i * cellW + 1} y={seqY + 6} width={cellW - 2} height={sliderH}
-                    fill="transparent" style={{ cursor: "ns-resize" }}
-                    onMouseDown={(e) => {
-                      e.stopPropagation(); e.preventDefault();
-                      const startY = e.clientY;
-                      const startMidi = mod?._pitchValues[i] || 60;
-                      const move = (me) => {
-                        const dy = startY - me.clientY;
-                        const newMidi = Math.max(36, Math.min(84, Math.round(startMidi + dy * 0.5)));
-                        if (mod) { mod._pitchValues[i] = newMidi; onParamChange(moduleState.id, "steps", params.steps.value); }
-                      };
-                      const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
-                      window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
-                    }} />
-                </g>
-              );
-            })}
-            {/* Gate toggles */}
-            {[...Array(16)].map((_, i) => (
-              <rect key={`gate-${i}`} x={i * cellW + 1} y={seqY + sliderH + 10} width={cellW - 2} height={16}
-                rx={2} fill={mod?._gatePattern[i] ? "#4f4" : "#1a1a1e"} stroke="#333" strokeWidth={0.5}
-                style={{ cursor: "pointer" }}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  if (mod) { mod._gatePattern[i] = !mod._gatePattern[i]; onParamChange(moduleState.id, "steps", params.steps.value); }
-                }} />
-            ))}
-          </g>
-        );
-      })()}
-
-      {/* NoteSeqB custom UI (Piano Roll) */}
-      {moduleState.type === "NoteSeqB" && (() => {
-        const seqY = paramsStartY + Object.keys(params).length * PARAM_ROW_H + PARAMS_PAD_BOTTOM + 2;
-        const mod = engine.current?.modules?.get(moduleState.id);
-        const step = mod?._currentStep || 0;
-        const baseOct = (mod?.params?.baseOctave?.value || 3);
-        const baseMidi = (baseOct + 1) * 12; // octave 3 = MIDI 48
-        return (
-          <NoteSeqBGrid
-            mod={mod}
-            seqY={seqY}
-            step={step}
-            baseMidi={baseMidi}
-            onToggle={onNoteSeqBToggle}
-            paramsRev={params}
-          />
-        );
-      })()}
-
-      {/* Input ports */}
-      {allInputs.map((port, i) => {
-        const worldPos = getPortPosition(moduleState, port, false);
-        const px = worldPos.x - moduleState.x;
-        const py = worldPos.y - moduleState.y;
-        const isMod = (def.modInputs || []).includes(port);
-        const signalType = getPortSignalType(port, isMod ? "modInput" : "input", moduleState.type);
+      {ports.map(({ port, kind }) => {
+        const at = layout.ports.get(port);
+        const isOutput = kind === "output";
         return (
           <Port
-            key={`in-${port}`}
-            x={px}
-            y={py}
-            name={port}
-            isOutput={false}
-            signalType={signalType}
-            isConnected={connectedPorts.has(`in:${port}`)}
-            onMouseDown={(e) => onPortDragStart(e, moduleState.id, port, false)}
-            onMouseUp={(e) => onPortDragEnd(e, moduleState.id, port, false)}
+            key={`${kind}-${port}`}
+            x={at.x}
+            y={at.y}
+            isOutput={isOutput}
+            signalType={getPortSignalType(port, kind, type)}
+            isConnected={connectedPorts.has(`${isOutput ? "out" : "in"}:${port}`)}
           />
         );
       })}
 
-      {/* Output ports */}
-      {allOutputs.map((port, i) => {
-        const worldPos = getPortPosition(moduleState, port, true);
-        const px = worldPos.x - moduleState.x;
-        const py = worldPos.y - moduleState.y;
-        const signalType = getPortSignalType(port, "output", moduleState.type);
-        return (
-          <Port
-            key={`out-${port}`}
-            x={px}
-            y={py}
-            name={port}
-            isOutput={true}
-            signalType={signalType}
-            isConnected={connectedPorts.has(`out:${port}`)}
-            onMouseDown={(e) => onPortDragStart(e, moduleState.id, port, true)}
-            onMouseUp={(e) => onPortDragEnd(e, moduleState.id, port, true)}
-          />
-        );
-      })}
-
+      {hotParam && !editingParam && params[hotParam] && layout.knobs.has(hotParam) && (
+        <ValueBubble knob={layout.knobs.get(hotParam)} text={readout(hotParam)} />
+      )}
+      {editingParam && (
+        <ParamNumericInput
+          {...editingParam.box}
+          value={editingParam.key === "frequency" && hasTuning ? resolvePitch(params) : params[editingParam.key].value}
+          color={def.color}
+          onCommit={(v) => commitEdit(editingParam.key, v)}
+          onCancel={() => setEditingParam(null)}
+        />
+      )}
     </g>
   );
 });
@@ -1289,7 +802,9 @@ const PortHitModule = memo(function PortHitModule({ m, onPortDragStart, onPortDr
             style={{ cursor: "pointer" }}
             onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); onPortDragStart(e, m.id, port, true); }}
             onMouseUp={(e) => { e.stopPropagation(); onPortDragEnd(e, m.id, port, true); }}
-          />
+          >
+            <title>{port}</title>
+          </rect>
         );
       })}
       {allInputs.map((port) => {
@@ -1303,7 +818,9 @@ const PortHitModule = memo(function PortHitModule({ m, onPortDragStart, onPortDr
             style={{ cursor: "pointer" }}
             onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); onPortDragStart(e, m.id, port, false); }}
             onMouseUp={(e) => { e.stopPropagation(); onPortDragEnd(e, m.id, port, false); }}
-          />
+          >
+            <title>{port}</title>
+          </circle>
         );
       })}
     </g>
@@ -1625,7 +1142,7 @@ export default function BoredModularEmulator() {
         // Restore mute before reconnection so the lazy mute-gain (created on the
         // first connect from each port) starts at the right gain value.
         if (m.mute) engineRef.current.setMute(m.id, true);
-        rebuilt.push({ id: m.id, type, x: m.x, y: m.y, params, ...(m.mute ? { mute: true } : {}) });
+        rebuilt.push({ id: m.id, type, ...migratePosition(m, patch.layoutVersion), params, ...(m.mute ? { mute: true } : {}) });
       }
       // Update _idCounter
       const maxId = Math.max(...patch.modules.map((m) => parseInt(m.id.split("_")[1]) || 0), 0);
@@ -1677,6 +1194,7 @@ export default function BoredModularEmulator() {
   const buildPatch = useCallback(() => {
     const engine = engineRef.current;
     return {
+      layoutVersion: LAYOUT_VERSION,
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;
@@ -2347,8 +1865,6 @@ export default function BoredModularEmulator() {
               engine={engineRef}
               connectedPorts={connectedPortsByModule.get(m.id) || EMPTY_PORT_SET}
               onDragStart={handleDragStart}
-              onPortDragStart={handlePortDragStart}
-              onPortDragEnd={handlePortDragEnd}
               onParamChange={handleParamChange}
               onMuteToggle={handleMuteToggle}
               onRemove={removeModule}
