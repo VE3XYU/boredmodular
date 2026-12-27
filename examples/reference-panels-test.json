@@ -1,0 +1,152 @@
+{
+  "_readme": "Panels laid out as in the reference manual. Check: (1) each module matches its picture in the manual, with our extra controls in the darker strip underneath; (2) all 12 cables land on a jack; (3) hover a knob and its value shows beside it; (4) drag OscA's blue Freq display, or double-click it and type a pitch; (5) turn OscA Fine, then click the green triangle above it to reset; (6) turn OscA FMA up from 0 and the FM from OscB is heard; (7) click the Filter type buttons and the curve follows; (8) use the Partials arrows on OscSineBank.",
+  "layoutVersion": 2,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "OscB",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "frequency": 110,
+        "waveform": "sine"
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "LFO",
+      "x": 20,
+      "y": 130,
+      "params": {}
+    },
+    {
+      "id": "mod_3",
+      "type": "OscA",
+      "x": 285,
+      "y": 20,
+      "params": {
+        "frequency": 220,
+        "waveform": "sawtooth",
+        "fmDepth": 300,
+        "level": 0.4
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "MasterOsc",
+      "x": 20,
+      "y": 210,
+      "params": {
+        "frequency": 110
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "Filter",
+      "x": 550,
+      "y": 20,
+      "params": {
+        "frequency": 1200,
+        "resonance": 4
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "Mixer8",
+      "x": 550,
+      "y": 110,
+      "params": {
+        "level1": 0.5,
+        "level2": 0.25
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "OscSineBank",
+      "x": 285,
+      "y": 130,
+      "params": {}
+    },
+    {
+      "id": "mod_8",
+      "type": "Output",
+      "x": 550,
+      "y": 170,
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "FmMod"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "PWMod"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "FreqMod"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "AM3"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "Pitch2"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Slv",
+      "toId": "mod_7",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "InR"
+    }
+  ]
+}

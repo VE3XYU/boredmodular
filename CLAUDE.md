@@ -19,19 +19,21 @@ npm run build    # production build to build/
 CI=true npm test # layout geometry tests (single run)
 ```
 
-Tests cover layout geometry only (`src/moduleLayout.test.js`, which builds every module against a stubbed AudioContext). Audio behaviour is still verified in the browser. No lint script and no typecheck. Node ≥ 16.
+Tests cover panel layout only (`src/moduleLayout.test.js`, which builds every module against a stubbed AudioContext). Audio behaviour is still verified in the browser. No lint script and no typecheck. Node ≥ 16.
 
 ## Architecture
 
-The app is split across four source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
+The app is split across six source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
 
 ```
 src/
 ├── index.js                  # CRA entry, renders <BoredModularEmulator />
 ├── AudioEngine.js            # AudioEngine class — all _create*() methods, connect/disconnect, setParam
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + CATEGORIES (sidebar order)
-├── moduleLayout.js           # Pure geometry — knob/jack positions, module height
-└── BoredModularEmulator.jsx   # React components (Scope, SvgSlider, Port, ModuleNode, CableSVG) + main app
+├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
+├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
+├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
+└── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app
 ```
 
 ### AudioEngine (imperative)
@@ -59,13 +61,14 @@ React state drives the SVG render; AudioEngine drives the audio. `handleParamCha
 
 ### Module system — definition lives in two places
 
-Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, category, port names, optional `customUIHeight`) **and** `AudioEngine._create<Type>(id)` (the audio graph + params). Adding a module requires:
+Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, category, port names) **and** `AudioEngine._create<Type>(id)` (the audio graph + params). Adding a module requires:
 
 1. Entry in `MODULE_DEFS` (`moduleDefs.js`)
 2. Type string added to the relevant `CATEGORIES` group (sidebar order)
 3. `_create<Type>(id)` method on `AudioEngine` — return `{ id, type, node, outputNode, outputs, inputs, params, _nodes }` plus any system-specific fields (`_slaveTargets`, `_pitchTargets`, `_clockSubscribers`, etc.)
 4. `case "<Type>":` in `AudioEngine.createModule()` switch
 5. If the module needs cross-param updates, add a branch in `setParam`
+6. A `PANELS` entry (`modulePanels.js`). Without one the module still works: everything lands in the strip
 
 For module fidelity work — auditing existing modules against the spec corpus, classifying divergences, applying fixes, recording dispositions — see `sourcemats/MODULE_PLAYBOOK.md`. It carries the audit methodology, the divergence rationale rule (when `keep-as-divergence` is justified vs. when the divergence is a defect to fix or defer), batch sizing guidance, patch-load safety rules, and the per-batch retrospective log. The playbook references CLAUDE.md back for the module-system mechanics this section covers.
 
@@ -80,7 +83,7 @@ For module fidelity work — auditing existing modules against the spec corpus, 
 
 ### Port semantics
 
-- **Placement**: an input with its own knob renders directly left of that knob; every other input, and all outputs, sit in the bottom strip. `<port>Atten` params pair up by name. For any other knob, add `portControls: { port: "paramKey" }` to the `MODULE_DEFS` entry.
+- **Placement**: every jack's position comes from `PANELS` (see "Module panels"). A port the panel does not place goes in the strip underneath.
 - **Red circles** = outputs. **Blue** = audio inputs. **Yellow** = modulation inputs (target an `AudioParam`).
 - Cable drag is **bidirectional** — start from any port, the system normalises to output→input on drop. Same-type drops are rejected.
 - Cables render *on top* of modules (SVG order: modules → cables → transparent port hit overlay last for reliable interaction over cables).
@@ -116,13 +119,20 @@ These modules track their pitch and gate targets directly rather than through th
 ### Coordinate system (important when changing layout)
 
 - `moduleState.x/y` are **canvas-space** (the world the SVG `<g transform="translate(panOffset)">` lives in)
-- `getPortPosition()` returns canvas-space and includes `def.customUIHeight || 0` in its math
+- `getPortPosition()` returns canvas-space
 - `mousePos` from SVG events is **viewport/screen space** — subtract `panOffset` to get canvas-space
-- `getModuleHeight()` also depends on `customUIHeight`; keep these in sync if you change a module's visual layout, or cables will misalign
+- `moduleLayout.js` is the only source of positions: cables, hit areas, drop-snap and rendering all read it
 
-### `customUIHeight` for in-module UI
+### Module panels
 
-Set `customUIHeight: N` in a module's `MODULE_DEFS` entry to reserve N px between the param sliders and the port row for an inline custom SVG widget (e.g., the piano keys on `Keyboard`, the step grid on sequencers). The custom widget is rendered in `ModuleNode` based on module type. Both `getPortPosition` and `getModuleHeight` read `customUIHeight` — both port positions and module height calculations derive from this value, so always set it before adding the renderer or cables will be off.
+`PANELS[type]` lists where each control sits. Coordinates are pixel measurements of the panel pictures in the reference manual: every panel is 255 wide and a multiple of 15 tall. The PDF stores those pictures upside down (`pdfimages -png`, then flip vertically).
+
+- **Match the picture.** To move a control, measure it in the manual rather than adjusting by eye.
+- **Extras go in the strip.** Ports and params the panel does not place are laid out automatically in a darker strip under it. That is where controls the original does not have live (`level` on oscillators, for example).
+- **No dead controls.** Something the manual shows but the engine lacks is left as blank space until it works.
+- **Pitch displays** show `frequency` with coarse and fine applied; dragging or typing there sets `frequency`.
+- **Sequencer and piano widgets** take their geometry from `panel.seq` / `panel.piano` and are rendered in `ModuleNode`.
+- **Saved patches** carry `layoutVersion`. Patches without it are from the 220-wide layout; `migratePosition` rescales them on load. Bump the version if module sizes change again.
 
 ### `setParam` cross-param handling
 
