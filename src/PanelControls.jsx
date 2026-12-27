@@ -340,6 +340,9 @@ const PanelFace = memo(function PanelFace({ layout, color }) {
       {panel.lines.map((d) => (
         <path key={d} d={d} stroke={GROOVE} strokeWidth={1} fill="none" />
       ))}
+      {panel.fills.map((d) => (
+        <path key={d} d={d} fill={GROOVE} />
+      ))}
       {links.map((l) => (
         <rect key={`${l.x},${l.y}`} x={l.x} y={l.y - 1.25} width={l.w} height={2.5} fill={GROOVE} />
       ))}

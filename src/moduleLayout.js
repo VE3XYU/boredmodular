@@ -117,7 +117,7 @@ function getModuleLayout(type, params) {
 function buildLayout(type, params) {
   const def = MODULE_DEFS[type];
   const source = PANELS[type] || EMPTY_PANEL;
-  const panel = { buttons: [], arrows: [], labels: [], frames: [], lines: [], glyphs: [], edges: [], ...source };
+  const panel = { buttons: [], arrows: [], labels: [], frames: [], lines: [], fills: [], glyphs: [], edges: [], ...source };
   const strip = layoutStrip(def, params, panel, panel.h);
 
   const ports = new Map(strip.jacks);
@@ -131,8 +131,9 @@ function buildLayout(type, params) {
   const links = [];
   Object.values(panel.ports || {}).forEach(([jx, jy]) => {
     Object.values(panel.knobs || {}).forEach(([kx, ky, r]) => {
-      if (r === ATTEN && kx > jx && kx - jx < 24 && Math.abs(ky - jy) <= 3) {
-        links.push({ x: jx + PORT_SIZE, y: jy, w: kx - r - jx - PORT_SIZE });
+      const apart = panel.attenFirst ? jx - kx : kx - jx;
+      if (r === ATTEN && apart > 0 && apart < 24 && Math.abs(ky - jy) <= 3) {
+        links.push({ x: panel.attenFirst ? kx + r : jx + PORT_SIZE, y: jy, w: apart - r - PORT_SIZE });
       }
     });
   });

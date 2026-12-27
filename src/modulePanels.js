@@ -15,12 +15,15 @@
 //   arrows   { key, dir: "h" | "v" } step a param down / up
 //   mute     centre of the M button (default: after the title)
 //   labels   [text, x, baseline, anchor]; anchor is middle unless given
-//   frames, lines, glyphs, graph   decoration
+//   attenFirst   attenuators sit left of their jacks instead of right
+//   frames, lines, fills, glyphs, graph   decoration
 //
 // Ports and params a panel does not place go in a strip underneath it (see
 // moduleLayout.js). That is where controls this synth adds to the original
 // live, so the panel above the strip can stay true to the manual. Controls the
 // manual shows but the engine lacks are left as blank space, not drawn dead.
+
+import { bipolarPosition, unipolarValue } from "./moduleDefs";
 
 const LARGE = 14;
 const SMALL = 10;
@@ -48,6 +51,15 @@ const inBoxOut = (y) => ({
   frames: [{ x: 220, y: y - 5, w: 11, h: 11, solid: true }],
 });
 const inAmpOut = (y) => `M213 ${y}H220M220 ${y - 6}V${y + 6}L231 ${y}ZM231 ${y}H238`;
+
+// Curved marks either side of a fade knob.
+const fadeSweep = [
+  "M108 6Q101 8 101 15V21Q101 22 103 22Q106 22 106 19Q104 17 105 12Q106 9 108 7.5Z",
+  "M129 6Q136 8 136 15V21Q136 22 134 22Q131 22 131 19Q133 17 132 12Q131 9 129 7.5Z",
+];
+
+const selectButtons = (y) =>
+  ["1", "2", "3", "4"].map((value, i) => ({ key: "select", value, text: value, x: 172 + i * 20, y, w: 20, h: 14 }));
 
 // The slave oscillators B, C, D, E and FM share everything left of x = 150.
 const slaveLeft = {
@@ -568,6 +580,71 @@ const PANELS = {
     lines: ["M213 23H238"],
   },
 
+  Fade1to2: {
+    title: "1to2Fade",
+    h: 30,
+    ports: { In: [170, 14], Out1: [206, 14], Out2: [OUT_X, 14] },
+    knobs: { fade: [118.5, 14, SMALL] },
+    labels: [["1", 98, 24], ["2", 139, 24], ["1", 195, 18], ["2", 232, 18]],
+    lines: ["M170 8V3H222.5V14M213 14H219M226 14H228"],
+    fills: [...fadeSweep, "M219 5H226L222.5 11Z"],
+  },
+  Fade2to1: {
+    title: "2to1Fade",
+    h: 30,
+    ports: { In1: [170, 14], In2: [206, 14], Out: [OUT_X, 14] },
+    knobs: { fade: [118.5, 14, SMALL] },
+    labels: [["1", 98, 24], ["2", 139, 24], ["1", 160, 18], ["2", 195, 18]],
+    lines: ["M184 14V3H244V8M177 14H181M187 14H191"],
+    fills: [...fadeSweep, "M180.5 10H187.5L184 4Z"],
+  },
+  LevMult: {
+    title: "LevMult",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { gain: [146, 14, SMALL] },
+    lcds: { gain: [162, 9, 28, 13] },
+    buttons: [{ key: "unipolar", toggle: ["off", "on"], text: "Uni", x: 102, y: 8, w: 24, h: 13 }],
+    lines: [inAmpOut(14), "M176 9V5H225V11"],
+  },
+  LevAdd: {
+    title: "LevAdd",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { offset: [146, 14, SMALL] },
+    lcds: { offset: [162, 8, 28, 13] },
+    buttons: [{ key: "unipolar", toggle: ["off", "on"], text: "Uni", x: 102, y: 8, w: 24, h: 13 }],
+    lines: ["M213 14H219.5A5 5 0 1 1 229.5 14A5 5 0 1 1 219.5 14M229.5 14H238M222 14H227M224.5 11.5V16.5M176 8V4H224.5V9"],
+  },
+  OnOff: {
+    title: "OnOff",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    buttons: [{ key: "on", toggle: ["off", "on"], text: "On", x: 160, y: 8, w: 22, h: 13 }],
+    lines: ["M213 14H221L229 10M229 14H238M171 8V4H224.5V12"],
+  },
+  // The attenuators on both switches come before their jacks.
+  Switch4to1: {
+    title: "4-1Switch",
+    h: 45,
+    ports: { In1: [44, 32], In2: [95, 32], In3: [146, 32], In4: [197, 32], Out: [OUT_X, 32] },
+    knobs: { level1: [23, 31, ATTEN], level2: [74, 31, ATTEN], level3: [125, 31, ATTEN], level4: [176, 31, ATTEN] },
+    buttons: selectButtons(4),
+    mute: [M_BESIDE_OUT, 32],
+    labels: [["Input", 169, 15, "end"], ["1", 55, 36], ["2", 106, 36], ["3", 157, 36], ["4", 208, 36]],
+    attenFirst: true,
+  },
+  Switch1to4: {
+    title: "1-4Switch",
+    h: 45,
+    ports: { In: [127, 31], Out1: [184, 31], Out2: [204, 31], Out3: [224, 31], Out4: [OUT_X, 31] },
+    knobs: { level: [105, 30, ATTEN] },
+    buttons: selectButtons(8),
+    mute: [165, 31],
+    labels: [["Output", 168, 18, "end"]],
+    attenFirst: true,
+  },
+
   // ── Effects ──
   // No exact counterpart in the manual; the short Delay panel minus its mod input.
   Delay: {
@@ -639,6 +716,20 @@ const pitchRatio = (params) => Math.pow(2, (valueOf(params, "coarse") + valueOf(
 // The pitch an oscillator sounds at with nothing patched in.
 const resolvePitch = (params) => valueOf(params, "frequency") * pitchRatio(params);
 
+// The value a param reads as on its panel, and the way back from a typed one.
+// They differ for pitch (coarse and fine count) and for LevMult and LevAdd in
+// Uni mode (same knob position, 0..max scale).
+const readsUnipolar = (key, params) => (key === "gain" || key === "offset") && params.unipolar?.value === "on";
+function shownValue(key, params) {
+  if (key === "frequency") return resolvePitch(params);
+  const { value, max } = params[key];
+  return readsUnipolar(key, params) ? unipolarValue(value, max) : value;
+}
+function storedValue(key, shown, params) {
+  if (key === "frequency") return shown / pitchRatio(params);
+  return readsUnipolar(key, params) ? bipolarPosition(shown, params[key].max) : shown;
+}
+
 const MAX_RATIO = 32;
 
 // Next whole-number ratio up or down: ... 1:3, 1:2, 1:1, 2:1, 3:1 ...
@@ -674,7 +765,7 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
 
 function formatParam(type, key, value) {
@@ -713,4 +804,4 @@ const GLYPHS = {
   unipolar: "M-6 0Q-3 -7 0 0T6 0M-6 4H6",
 };
 
-export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, pitchRatio, resolvePitch, stepRatio };
+export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, resolvePitch, shownValue, stepRatio, storedValue };

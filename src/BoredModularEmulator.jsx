@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, mem
 import AudioEngine from "./AudioEngine";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
-import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, pitchRatio, resolvePitch, stepRatio } from "./modulePanels";
+import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, shownValue, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
   MODULE_WIDTH,
@@ -539,12 +539,9 @@ const ModuleNode = memo(function ModuleNode({
   const { type, id } = moduleState;
 
   const setParam = (key, v) => onParamChange(id, key, isWholeParam(key) ? Math.round(v) : v);
-  const hasTuning = !!(params.coarse || params.fine);
-  // An oscillator's pitch display reads coarse and fine as well.
-  const readout = (key) =>
-    formatParam(type, key, key === "frequency" && hasTuning ? resolvePitch(params) : params[key].value);
+  const readout = (key) => formatParam(type, key, shownValue(key, params));
   const commitEdit = (key, v) => {
-    setParam(key, clampTo(params[key], key === "frequency" && hasTuning ? v / pitchRatio(params) : v));
+    setParam(key, clampTo(params[key], storedValue(key, v, params)));
     setEditingParam(null);
   };
   // `grab` marks the start and end of a turn, which outlasts the hover.
@@ -724,7 +721,7 @@ const ModuleNode = memo(function ModuleNode({
       {editingParam && (
         <ParamNumericInput
           {...editingParam.box}
-          value={editingParam.key === "frequency" && hasTuning ? resolvePitch(params) : params[editingParam.key].value}
+          value={shownValue(editingParam.key, params)}
           color={def.color}
           onCommit={(v) => commitEdit(editingParam.key, v)}
           onCancel={() => setEditingParam(null)}

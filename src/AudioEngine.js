@@ -1,7 +1,7 @@
 // ─── Audio Engine ───────────────────────────────────────────────────────────
 // Web Audio API based modular synthesis engine
 
-import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES } from "./moduleDefs";
+import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
 
 // Note-to-frequency conversion
 const NOTE_FREQ = (note) => 440 * Math.pow(2, (note - 69) / 12);
@@ -119,6 +119,13 @@ class AudioEngine {
       case "Mixer3": mod = this._createMixer3(id); break;
       case "Mixer8": mod = this._createMixer8(id); break;
       case "XFade": mod = this._createXFade(id); break;
+      case "Fade1to2": mod = this._createFade1to2(id); break;
+      case "Fade2to1": mod = this._createFade2to1(id); break;
+      case "LevMult": mod = this._createLevMult(id); break;
+      case "LevAdd": mod = this._createLevAdd(id); break;
+      case "OnOff": mod = this._createOnOff(id); break;
+      case "Switch4to1": mod = this._createSwitch4to1(id); break;
+      case "Switch1to4": mod = this._createSwitch1to4(id); break;
       case "Noise": mod = this._createNoise(id); break;
       case "Output": mod = this._createOutput(id); break;
       case "Delay": mod = this._createDelay(id); break;
@@ -1771,6 +1778,145 @@ class AudioEngine {
     };
   }
 
+  _gain(value) {
+    const g = this.ctx.createGain();
+    g.gain.value = value;
+    return g;
+  }
+
+  // Fade runs from -1 (all to output 1) to 1 (all to output 2). Both are
+  // silent at 12 o'clock, as in the manual.
+  _createFade1to2(id) {
+    const input = this._gain(1);
+    const sides = [this._gain(0), this._gain(0)];
+    sides.forEach((g) => input.connect(g));
+    return {
+      id, type: "Fade1to2", node: input, outputNode: sides[0],
+      outputs: { Out1: sides[0], Out2: sides[1] },
+      inputs: { In: input },
+      _nodes: [input, ...sides],
+      _sides: sides,
+      params: { fade: { value: 0, min: -1, max: 1, label: "Fade" } },
+    };
+  }
+
+  _createFade2to1(id) {
+    const sides = [this._gain(0), this._gain(0)];
+    const output = this._gain(1);
+    sides.forEach((g) => g.connect(output));
+    return {
+      id, type: "Fade2to1", node: output, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In1: sides[0], In2: sides[1] },
+      _nodes: [...sides, output],
+      _sides: sides,
+      params: { fade: { value: 0, min: -1, max: 1, label: "Fade" } },
+    };
+  }
+
+  // LevMult and LevAdd store the knob's position on its bipolar scale. Uni
+  // changes only the scale it is read on (see unipolarValue), so pressing it
+  // does not move the knob. Both start as the manual pictures them.
+  _createLevMult(id) {
+    const amp = this._gain(unipolarValue(1, 127) / 127);
+    return {
+      id, type: "LevMult", node: amp, outputNode: amp,
+      outputs: { Out: amp },
+      inputs: { In: amp },
+      _nodes: [amp],
+      params: {
+        gain: { value: 1, min: -127, max: 127, label: "Gain" },
+        unipolar: { value: "on", options: ["off", "on"], label: "Uni" },
+      },
+    };
+  }
+
+  _createLevAdd(id) {
+    const sum = this._gain(1);
+    const bias = this.ctx.createConstantSource();
+    bias.offset.value = unipolarValue(0, 64) / 64;
+    bias.connect(sum);
+    bias.start();
+    return {
+      id, type: "LevAdd", node: sum, outputNode: sum,
+      outputs: { Out: sum },
+      inputs: { In: sum },
+      _nodes: [sum, bias],
+      _bias: bias,
+      params: {
+        offset: { value: 0, min: -64, max: 64, label: "Offset" },
+        unipolar: { value: "on", options: ["off", "on"], label: "Uni" },
+      },
+    };
+  }
+
+  // With nothing patched in, On sends a steady +64 units. _idle feeds that
+  // level in and is shut while the input has a cable (_updateIdle).
+  _createOnOff(id) {
+    const gate = this._gain(1);
+    const idle = this._gain(1);
+    const high = this.ctx.createConstantSource();
+    high.offset.value = 1;
+    high.connect(idle);
+    idle.connect(gate);
+    high.start();
+    return {
+      id, type: "OnOff", node: gate, outputNode: gate,
+      outputs: { Out: gate },
+      inputs: { In: gate },
+      _nodes: [gate, idle, high],
+      _idle: idle,
+      params: { on: { value: "on", options: ["off", "on"], label: "On" } },
+    };
+  }
+
+  _updateIdle(mod) {
+    if (!mod._idle) return;
+    const patched = this.connections.some((c) => c.toId === mod.id);
+    mod._idle.gain.setValueAtTime(patched ? 0 : 1, this.ctx.currentTime);
+  }
+
+  _createSwitch4to1(id) {
+    const output = this._gain(1);
+    const levels = [1, 2, 3, 4].map(() => this._gain(1));
+    const gates = levels.map((level, i) => {
+      const gate = this._gain(i === 0 ? 1 : 0);
+      level.connect(gate);
+      gate.connect(output);
+      return gate;
+    });
+    return {
+      id, type: "Switch4to1", node: output, outputNode: output,
+      outputs: { Out: output },
+      inputs: Object.fromEntries(levels.map((g, i) => [`In${i + 1}`, g])),
+      _nodes: [...levels, ...gates, output],
+      _gates: gates,
+      params: {
+        select: { value: "1", options: ["1", "2", "3", "4"], label: "Input" },
+        ...Object.fromEntries(levels.map((g, i) => [
+          `level${i + 1}`, { value: 1, min: 0, max: 1, audioParam: g.gain, label: `Lvl ${i + 1}` },
+        ])),
+      },
+    };
+  }
+
+  _createSwitch1to4(id) {
+    const level = this._gain(1);
+    const gates = [1, 0, 0, 0].map((open) => this._gain(open));
+    gates.forEach((g) => level.connect(g));
+    return {
+      id, type: "Switch1to4", node: level, outputNode: gates[0],
+      outputs: Object.fromEntries(gates.map((g, i) => [`Out${i + 1}`, g])),
+      inputs: { In: level },
+      _nodes: [level, ...gates],
+      _gates: gates,
+      params: {
+        select: { value: "1", options: ["1", "2", "3", "4"], label: "Output" },
+        level: { value: 1, min: 0, max: 1, audioParam: level.gain, label: "Level" },
+      },
+    };
+  }
+
   // ── Effects ──────────────────────────────────────────────────────────────
 
   _createOutput(id) {
@@ -2071,6 +2217,7 @@ class AudioEngine {
       const muteGain = this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
       muteGain.connect(inputNode);
       this.connections.push({ fromId, fromPort, toId, toPort });
+      this._updateIdle(toMod);
 
       // Gate target tracking: Keyboard/NoteSeq Gate -> envelope
       const isGateSource = (fromMod.type === "Keyboard" || fromMod.type === "NoteSeqA" || fromMod.type === "NoteSeqB") && fromPort === "Gate";
@@ -2160,6 +2307,8 @@ class AudioEngine {
     this.connections = this.connections.filter(
       (c) => !(c.fromId === fromId && c.fromPort === fromPort && c.toId === toId && c.toPort === toPort)
     );
+
+    this._updateIdle(toMod);
 
     // Gate target tracking: remove (Keyboard, NoteSeqA, NoteSeqB)
     const isGateSource = (fromMod.type === "Keyboard" || fromMod.type === "NoteSeqA" || fromMod.type === "NoteSeqB") && fromPort === "Gate";
@@ -2326,6 +2475,22 @@ class AudioEngine {
     if (mod.type === "XFade" && paramName === "fade") {
       mod._gainA.gain.setValueAtTime(1 - value, this.ctx.currentTime);
       mod._gainB.gain.setValueAtTime(value, this.ctx.currentTime);
+    }
+    if (mod.type === "Fade1to2" || mod.type === "Fade2to1") {
+      mod._sides[0].gain.setValueAtTime(Math.max(0, -value), this.ctx.currentTime);
+      mod._sides[1].gain.setValueAtTime(Math.max(0, value), this.ctx.currentTime);
+    }
+    if (mod.type === "LevMult" || mod.type === "LevAdd") {
+      const { unipolar, gain, offset } = mod.params;
+      const { value: position, max } = gain || offset;
+      const level = (unipolar.value === "on" ? unipolarValue(position, max) : position) / max;
+      (mod._bias ? mod._bias.offset : mod.node.gain).setValueAtTime(level, this.ctx.currentTime);
+    }
+    if (mod.type === "OnOff") {
+      mod.node.gain.setValueAtTime(value === "on" ? 1 : 0, this.ctx.currentTime);
+    }
+    if (mod._gates && paramName === "select") {
+      mod._gates.forEach((g, i) => g.gain.setValueAtTime(String(i + 1) === value ? 1 : 0, this.ctx.currentTime));
     }
     // GainControl: unipolar toggle flips bipolar/unipolar routing gates.
     // Bias source is a ConstantSource(0.5); biasGate passes it through unchanged
