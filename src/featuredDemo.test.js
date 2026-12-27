@@ -98,3 +98,14 @@ test("every setting saved in the featured demo is one the module has", async () 
     expect([type, Object.keys(params).filter((k) => !(k in mod.params))]).toEqual([type, []]);
   }
 });
+
+test("the featured demo's bass oscillator sits an octave below its sequence", async () => {
+  await act(async () => {
+    demoLink().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const bass = demo.modules.filter((m) => m.type === "OscB").findIndex((m) => m.params.waveform === "sawtooth");
+  const engine = connect.mock.contexts?.[0] ?? connect.mock.instances[0];
+  const oscB = [...engine.modules.values()].filter((m) => m.type === "OscB");
+  expect(oscB.map((m) => m.params.coarse.value)).toEqual(oscB.map((_, i) => (i === bass ? -12 : 0)));
+});
