@@ -134,6 +134,7 @@ These modules track their pitch and gate targets directly rather than through th
 - **Match the picture.** To move a control, measure it in the manual rather than adjusting by eye.
 - **Extras go in the strip.** Ports and params the panel does not place are laid out automatically in a darker strip under it. That is where controls the original does not have live (`level` on oscillators, for example).
 - **No dead controls.** Something the manual shows but the engine lacks is left as blank space until it works.
+- **Knob arrows** appear under a hovered knob (manual v3.0, page 27). `stepKnob` decides how far a click goes. They are drawn through a portal into the topmost canvas layer, with a stand-in for the knob's hit area, so cables cannot get between the pointer and the arrows.
 - **Pitch displays** show `frequency` with coarse and fine applied; dragging or typing there sets `frequency`.
 - **Sequencer and piano widgets** take their geometry from `panel.seq` / `panel.piano` and are rendered in `ModuleNode`.
 - **Saved patches** carry `layoutVersion`. Patches without it are from the 220-wide layout; `migratePosition` rescales them on load. Bump the version if module sizes change again.

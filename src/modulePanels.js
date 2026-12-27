@@ -768,17 +768,49 @@ const FORMAT_BY_KEY = {
   baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
 
-function formatParam(type, key, value) {
+function formatName(type, key) {
   let format = FORMAT_BY_KEY[key] || "plain";
   if (/^tune\d$/.test(key)) format = "ratio";
   if (key === "rate") format = "hz";
   if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
   if (type === "Amplifier" && key === "level") format = "gain";
-  return FORMATS[format](value);
+  return format;
 }
+
+const formatParam = (type, key, value) => FORMATS[formatName(type, key)](value);
 
 // Shown without decimals, so a drag or a typed value must not leave a fraction.
 const isWholeParam = (key) => ["whole", "octaves"].includes(FORMAT_BY_KEY[key]);
+
+// ─── Knob arrows ────────────────────────────────────────────────────────────
+
+const SEMITONE = Math.pow(2, 1 / 12);
+const BY_RATIO = ["hz", "seconds", "ratio"];
+const DRAG_STEPS = 140; // a knob's travel in pixels
+
+// Where one click on a knob's arrows takes it. Tuning moves by a semitone or a
+// cent, times and frequencies by 1/128 of their range as the ear hears it (the
+// manual's resolution), the rest by a round amount. Times and frequencies never
+// move further than a pixel of dragging would.
+function stepKnob(type, key, params, dir) {
+  const { min, max, value } = params[key];
+  const span = max - min;
+  const clamp = (v) => Math.max(min, Math.min(max, v));
+  if (/^tune\d$/.test(key)) return clamp(value * Math.pow(SEMITONE, dir));
+  if (BY_RATIO.includes(formatName(type, key))) {
+    const next = value * Math.pow(max / min, dir / 127);
+    const limit = span / DRAG_STEPS;
+    return clamp(value + Math.max(-limit, Math.min(limit, next - value)));
+  }
+  let perUnit = 1;
+  if (span < 0.1) perUnit = 127 / span;
+  else if (span <= 10) perUnit = 100;
+  else if (span <= 100 && !/^(coarse|detune|fine\d?)$/.test(key)) perUnit = 10;
+  // Land on the grid: from 0.853 up is 0.86 and down is 0.85.
+  const at = shownValue(key, params) * perUnit;
+  const next = dir > 0 ? Math.floor(at + 1e-6) + 1 : Math.ceil(at - 1e-6) - 1;
+  return clamp(storedValue(key, next / perUnit, params));
+}
 
 // ─── Glyphs ─────────────────────────────────────────────────────────────────
 // Stroked paths centred on (0, 0), about 12 wide and 8 tall.
@@ -804,4 +836,4 @@ const GLYPHS = {
   unipolar: "M-6 0Q-3 -7 0 0T6 0M-6 4H6",
 };
 
-export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, resolvePitch, shownValue, stepRatio, storedValue };
+export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, resolvePitch, shownValue, stepKnob, stepRatio, storedValue };

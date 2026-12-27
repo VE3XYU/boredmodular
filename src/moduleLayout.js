@@ -201,6 +201,14 @@ function getEditBox(layout, key) {
   return spots.find(clear) || spots[0];
 }
 
+// The arrow buttons under a hovered knob: as wide as the knob and overlapping
+// its lower edge, as pictured in the manual (v3.0, page 27).
+const KNOB_ARROW_H = 8;
+function getKnobArrowBox({ x, y, r }) {
+  const w = Math.max(18, 2 * r);
+  return { x: x - w / 2, y: y + r - Math.min(4, 0.4 * r), w, h: KNOB_ARROW_H };
+}
+
 // ─── Positions in saved patches ─────────────────────────────────────────────
 // Before the panels (no layoutVersion) modules were 220 wide and much taller.
 // Spread old patches sideways so columns do not overlap, and close them up
@@ -224,6 +232,7 @@ export {
   STRIP_FONT,
   TITLE_FONT,
   getEditBox,
+  getKnobArrowBox,
   getModuleHeight,
   getModuleLayout,
   getPortPosition,
