@@ -1,0 +1,295 @@
+{
+  "_readme": "The seven mixer modules added to complete the Mixer group. A tremolo voice should be heard as soon as it loads. Check: (1) 4-1Switch buttons 1-4 pick sawtooth, square, sine, noise; (2) 1-4Switch buttons 1-4 send it dry, to the delay, to the chorus, or through the two faders; (3) with 4 picked, turning both fade knobs fully right goes through the filter instead, and either one at 12 o'clock is silent; (4) LevMult Uni off keeps the knob still and changes the scale: full left is then inverted, 12 o'clock is silent; (5) LevAdd down to 0 turns the tremolo into ring modulation; (6) OnOff cuts the sound.",
+  "layoutVersion": 2,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "OscB",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "waveform": "sawtooth",
+        "frequency": 110
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "OscB",
+      "x": 20,
+      "y": 145,
+      "params": {
+        "waveform": "square",
+        "frequency": 165
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "OscC",
+      "x": 20,
+      "y": 270,
+      "params": {
+        "frequency": 220
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "Noise",
+      "x": 20,
+      "y": 365,
+      "params": {}
+    },
+    {
+      "id": "mod_5",
+      "type": "Switch4to1",
+      "x": 305,
+      "y": 20,
+      "params": {
+        "level4": 0.4
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "LFO",
+      "x": 305,
+      "y": 80,
+      "params": {
+        "rate": 2,
+        "amount": 0.5,
+        "waveform": "sine"
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "LevAdd",
+      "x": 305,
+      "y": 175,
+      "params": {
+        "offset": 0,
+        "unipolar": "on"
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "GainControl",
+      "x": 305,
+      "y": 220,
+      "params": {
+        "level": 0
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "LevMult",
+      "x": 305,
+      "y": 285,
+      "params": {
+        "gain": 127,
+        "unipolar": "on"
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "Switch1to4",
+      "x": 305,
+      "y": 330,
+      "params": {}
+    },
+    {
+      "id": "mod_11",
+      "type": "Delay",
+      "x": 590,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_12",
+      "type": "Chorus",
+      "x": 590,
+      "y": 100,
+      "params": {}
+    },
+    {
+      "id": "mod_13",
+      "type": "Fade1to2",
+      "x": 590,
+      "y": 180,
+      "params": {
+        "fade": -1
+      }
+    },
+    {
+      "id": "mod_14",
+      "type": "Filter",
+      "x": 590,
+      "y": 225,
+      "params": {
+        "frequency": 500
+      }
+    },
+    {
+      "id": "mod_15",
+      "type": "Fade2to1",
+      "x": 590,
+      "y": 330,
+      "params": {
+        "fade": -1
+      }
+    },
+    {
+      "id": "mod_16",
+      "type": "Mixer8",
+      "x": 590,
+      "y": 375,
+      "params": {
+        "level1": 0.7,
+        "level2": 0.7,
+        "level3": 0.7,
+        "level4": 0.7
+      }
+    },
+    {
+      "id": "mod_17",
+      "type": "OnOff",
+      "x": 590,
+      "y": 450,
+      "params": {}
+    },
+    {
+      "id": "mod_18",
+      "type": "Output",
+      "x": 590,
+      "y": 495,
+      "params": {
+        "level": 0.5
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "Ctrl"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_9",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out1",
+      "toId": "mod_16",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out2",
+      "toId": "mod_11",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out3",
+      "toId": "mod_12",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_12",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out4",
+      "toId": "mod_13",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_13",
+      "fromPort": "Out1",
+      "toId": "mod_15",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_13",
+      "fromPort": "Out2",
+      "toId": "mod_14",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_14",
+      "fromPort": "Out",
+      "toId": "mod_15",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_15",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_16",
+      "fromPort": "Out",
+      "toId": "mod_17",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_17",
+      "fromPort": "Out",
+      "toId": "mod_18",
+      "toPort": "InL"
+    }
+  ]
+}

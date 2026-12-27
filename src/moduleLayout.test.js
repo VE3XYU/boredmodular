@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import AudioEngine from "./AudioEngine";
 import { MODULE_DEFS, getPortSignalType } from "./moduleDefs";
 import { PanelFace } from "./PanelControls";
-import { PANELS, isWholeParam, resolvePitch, stepRatio } from "./modulePanels";
+import { PANELS, formatParam, isWholeParam, resolvePitch, shownValue, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
   MODULE_WIDTH,
@@ -202,6 +202,8 @@ test("a jack is linked to the attenuator beside it", () => {
   expect(layoutOf("OscA").links).toHaveLength(4); // Pitch, Pitch, FMA, PWidth
   expect(layoutOf("Mixer3").links).toHaveLength(3);
   expect(layoutOf("Mixer8").links).toHaveLength(0);
+  expect(layoutOf("Switch4to1").links).toHaveLength(4);
+  expect(layoutOf("Switch1to4").links).toHaveLength(1);
 });
 
 test("controls the reference panel lacks go in a strip below it", () => {
@@ -215,6 +217,20 @@ test("the pitch display includes coarse and fine", () => {
   const p = { frequency: { value: 220 }, coarse: { value: 12 }, fine: { value: 0 } };
   expect(resolvePitch(p)).toBeCloseTo(440);
   expect(resolvePitch({ ...p, coarse: { value: 0 }, fine: { value: 100 } })).toBeCloseTo(233.08, 1);
+});
+
+// The manual pictures LevMult at 64 and LevAdd at 32, both with Uni pressed and
+// the knob at 12 o'clock.
+test.each([
+  ["LevMult", "gain", "64", "1"],
+  ["LevAdd", "offset", "32", "0"],
+])("%s reads its knob on the scale Uni selects", (type, key, uni, bipolar) => {
+  const { params } = states[type];
+  const read = (p) => formatParam(type, key, shownValue(key, p));
+  expect(read(params)).toBe(uni);
+  expect(read({ ...params, unipolar: { ...params.unipolar, value: "off" } })).toBe(bipolar);
+  const typed = { ...params, [key]: { ...params[key], value: storedValue(key, 10, params) } };
+  expect(read(typed)).toBe("10");
 });
 
 test.each([
@@ -289,7 +305,7 @@ const OLD_HEIGHTS = {
 };
 
 test("modules that did not overlap in an old patch do not overlap after migration", () => {
-  for (const type of TYPES) {
+  for (const type of Object.keys(OLD_HEIGHTS)) {
     const top = migratePosition({ x: 0, y: 0 }, undefined);
     const below = migratePosition({ x: 0, y: OLD_HEIGHTS[type] }, undefined);
     expect([type, below.y - top.y >= getModuleHeight(type, states[type].params)]).toEqual([type, true]);

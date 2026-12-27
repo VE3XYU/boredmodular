@@ -381,14 +381,13 @@ This document describes the visual layout and control arrangement for each modul
 
 ### 6.11 4-1Switch
 - **Multi-Row**
-- [Input 1 (Red)] [Atten] [Input 2 (Red)] [Atten] [Input 3 (Red)] [Atten] [Input 4 (Red)] [Atten]
-- [Input Selector Buttons (1/2/3/4)] [M Button] [Output (Red)]
+- [Input Selector Buttons (1/2/3/4)]
+- [Atten] [Input 1 (Red)] [Atten] [Input 2 (Red)] [Atten] [Input 3 (Red)] [Atten] [Input 4 (Red)] [M Button] [Output (Red)]
 
 ### 6.12 1-4Switch
 - **Multi-Row**
-- [Input (Red)] [Atten]
-- [Output Selector Buttons (1/2/3/4)] [M Button]
-- [Output 1 (Red)] [Output 2 (Red)] [Output 3 (Red)] [Output 4 (Red)]
+- [Output Selector Buttons (1/2/3/4)]
+- [Atten] [Input (Red)] [M Button] [Output 1 (Red)] [Output 2 (Red)] [Output 3 (Red)] [Output 4 (Red)]
 
 ### 6.13 Amplifier
 - **Minimal Row**

@@ -330,6 +330,69 @@ const MODULE_DEFS = {
     modInputs: ["PanMod"],
     description: "Stereo panner",
   },
+  Fade1to2: {
+    label: "1to2",
+    category: "level",
+    color: "#66c",
+    inputs: ["In"],
+    outputs: ["Out1", "Out2"],
+    modInputs: [],
+    description: "Fades one input between two outputs; silent at centre",
+  },
+  Fade2to1: {
+    label: "2to1",
+    category: "level",
+    color: "#66d",
+    inputs: ["In1", "In2"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Fades between two inputs; silent at centre",
+  },
+  LevMult: {
+    label: "LvMult",
+    category: "level",
+    color: "#76a",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Fixed gain from -127 (inverted) to +127 (unity)",
+  },
+  LevAdd: {
+    label: "LvAdd",
+    category: "level",
+    color: "#77a",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Adds a fixed offset to a signal",
+  },
+  OnOff: {
+    label: "OnOff",
+    category: "level",
+    color: "#56a",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "On/off switch; steady high level when nothing is patched in",
+  },
+  Switch4to1: {
+    label: "4-1Sw",
+    category: "level",
+    color: "#569",
+    inputs: ["In1", "In2", "In3", "In4"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Routes one of four inputs to the output",
+  },
+  Switch1to4: {
+    label: "1-4Sw",
+    category: "level",
+    color: "#568",
+    inputs: ["In"],
+    outputs: ["Out1", "Out2", "Out3", "Out4"],
+    modInputs: [],
+    description: "Routes the input to one of four outputs",
+  },
   // ── Effects ──
   Delay: {
     label: "Delay",
@@ -392,7 +455,7 @@ const CATEGORIES = [
   { key: "oscillator", label: "Oscillators", modules: ["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc", "OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM", "Noise", "PercOsc", "DrumSynth"] },
   { key: "filter", label: "Filters", modules: ["Filter", "FilterC", "FilterE"] },
   { key: "modulator", label: "Modulators", modules: ["Envelope", "ADSREnv", "LFO", "LFOA", "ClkGen", "RandomGen", "PortamentoA", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
-  { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner"] },
+  { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner", "Fade1to2", "Fade2to1", "LevMult", "LevAdd", "OnOff", "Switch4to1", "Switch1to4"] },
   { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper"] },
   { key: "io", label: "I/O", modules: ["Keyboard", "Output"] },
 ];
@@ -529,6 +592,11 @@ function applyAttenuatorCurve(value, min, max, curve) {
   return value;
 }
 
+// LevMult and LevAdd hold a knob position on a -max..max scale. In Uni mode the
+// same position reads on a 0..max scale; bipolarPosition goes back.
+const unipolarValue = (position, max) => (position + max) / 2;
+const bipolarPosition = (value, max) => value * 2 - max;
+
 // Sequencer module types: the only custom UIs that poll engine state
 // (_currentStep, pattern arrays) at render time, so the only modules whose
 // step display needs a live polling tick in the renderer. A new sequencer
@@ -548,4 +616,6 @@ export {
   getPortColor,
   getModInputAttenuatorType,
   applyAttenuatorCurve,
+  bipolarPosition,
+  unipolarValue,
 };

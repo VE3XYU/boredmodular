@@ -16,10 +16,10 @@ Built with Create React App, React 18, no extra runtime deps. The published name
 npm install
 npm start        # dev server at localhost:3000
 npm run build    # production build to build/
-CI=true npm test # layout geometry tests (single run)
+CI=true npm test # layout and signal-level tests (single run)
 ```
 
-Tests cover panel layout only (`src/moduleLayout.test.js`, which builds every module against a stubbed AudioContext). Audio behaviour is still verified in the browser. No lint script and no typecheck. Node ≥ 16.
+Tests cover panel layout (`src/moduleLayout.test.js`, which builds every module against a stubbed AudioContext) and steady signal levels through gain, offset and switch modules (`src/AudioEngine.test.js`, on a small stand-in for Web Audio). Everything else about audio is still verified in the browser. No lint script and no typecheck. Node ≥ 16.
 
 ## Architecture
 
@@ -72,12 +72,14 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 For module fidelity work — auditing existing modules against the spec corpus, classifying divergences, applying fixes, recording dispositions — see `sourcemats/MODULE_PLAYBOOK.md`. It carries the audit methodology, the divergence rationale rule (when `keep-as-divergence` is justified vs. when the divergence is a defect to fix or defer), batch sizing guidance, patch-load safety rules, and the per-batch retrospective log. The playbook references CLAUDE.md back for the module-system mechanics this section covers.
 
-### Modules (40 total, by category)
+### Modules (49 total, by category)
 
-- **Oscillators** (14): `OscA`, `OscB`, `OscC`, `MasterOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `DrumSynth`, `FormantOsc`
+The manual has 109. `docs/plans/2026-12-26-001-feat-module-coverage-plan.md` lists the ones still missing.
+
+- **Oscillators** (16): `OscA`, `OscB`, `OscC`, `MasterOsc`, `SpectralOsc`, `FormantOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `PercOsc`, `DrumSynth`
 - **Filters** (3): `Filter`, `FilterC` (3-output LP/BP/HP), `FilterE` (12/24 dB slope)
 - **Modulators** (11): `Envelope`, `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `PortamentoA`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
-- **Level** (6): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`
+- **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
 - **Effects** (4): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`
 - **I/O** (2): `Keyboard` (playable), `Output`
 
@@ -141,6 +143,9 @@ These modules track their pitch and gate targets directly rather than through th
 - `Chorus`: rate → `_lfo2.frequency`, depth → `_lfoGain2.gain`
 - `FilterC`/`FilterE`: sync freq/res across multiple internal filters; FilterE rewires on slope change
 - `XFade`: inverse gain on the other channel
+- `Fade1to2`/`Fade2to1`: one param drives two gains, both 0 at centre
+- `LevMult`/`LevAdd`: `gain`/`offset` hold the knob position on the bipolar scale; `unipolar` changes how it is read (`unipolarValue`)
+- `Switch4to1`/`Switch1to4`: `select` opens one of `_gates`
 - `Shaper`: regenerates `WaveShaperNode.curve` from shape+drive
 - `PortamentoA`: time → lowpass cutoff
 - `LFOA`: range multiplier on rate
