@@ -57,7 +57,7 @@ src/
 - `panOffset`, `dragging`, `cableDrag`, `mousePos` — interaction state
 - `seqFrame` — 66ms tick counter to refresh sequencer step LEDs (~15fps)
 
-React state drives the SVG render; AudioEngine drives the audio. `handleParamChange` writes both. Patch save/load is implemented (localStorage + JSON export/import via `loadPatchData`).
+React state drives the SVG render; AudioEngine drives the audio. `handleParamChange` writes both. Patch save/load is implemented (localStorage + JSON export/import via `loadPatchData`). The empty canvas links to a featured demo, `src/demos/polyphonic-drift.json`, which every visitor can play.
 
 ### Module system — definition lives in two places
 

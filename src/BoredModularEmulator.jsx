@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import AudioEngine from "./AudioEngine";
+import featuredDemo from "./demos/polyphonic-drift.json";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, pitchRatio, resolvePitch, stepRatio } from "./modulePanels";
 import {
@@ -1231,6 +1232,23 @@ export default function BoredModularEmulator() {
     }
   }, [loadPatchData]);
 
+  // The link stays on screen until the patch has loaded, so a double-click
+  // would otherwise build every module twice.
+  const demoLoadingRef = useRef(false);
+  const loadFeaturedDemo = useCallback(async () => {
+    if (demoLoadingRef.current) return;
+    demoLoadingRef.current = true;
+    try {
+      await loadPatchData(featuredDemo);
+    } catch (e) {
+      console.error("Demo load error:", e);
+      setPatchMsg("Load failed");
+      setTimeout(() => setPatchMsg(null), 2500);
+    } finally {
+      demoLoadingRef.current = false;
+    }
+  }, [loadPatchData]);
+
   const exportPatch = useCallback(() => {
     const blob = new Blob([JSON.stringify(buildPatch(), null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -1886,9 +1904,14 @@ export default function BoredModularEmulator() {
 
         {/* Empty state */}
         {modules.length === 0 && (
-          <text x="50%" y="50%" textAnchor="middle" fill="#333" fontSize={17} fontFamily="'Pixel Operator', 'DM Mono', monospace">
-            Click a module in the sidebar to begin patching
-          </text>
+          <g textAnchor="middle" fontSize={17} fontFamily="'Pixel Operator', 'DM Mono', monospace">
+            <text x="50%" y="50%" fill="#333">
+              Click a module in the sidebar to begin patching
+            </text>
+            <text x="50%" y="50%" dy={32} fill="#999" style={{ cursor: "pointer" }} data-testid="featured-demo" onClick={loadFeaturedDemo}>
+              ▶ Play the featured demo: Polyphonic Drift
+            </text>
+          </g>
         )}
       </svg>
 
