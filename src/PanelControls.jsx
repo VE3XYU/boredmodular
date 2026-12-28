@@ -44,7 +44,7 @@ function startValueDrag(e, { min, max, value, onChange, onEnd }) {
 const MIN_ANGLE = -135;
 const MAX_ANGLE = 135;
 
-function SvgKnob({ x, y, r, param, color, onChange, onEdit, onHover }) {
+function SvgKnob({ x, y, r, name, param, color, ...handlers }) {
   const { min, max, value } = param;
   const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const angle = MIN_ANGLE + pct * (MAX_ANGLE - MIN_ANGLE);
@@ -61,16 +61,8 @@ function SvgKnob({ x, y, r, param, color, onChange, onEdit, onHover }) {
 
   return (
     <g
-      onMouseDown={(e) => {
-        onHover(true, true);
-        startValueDrag(e, { min, max, value, onChange, onEnd: () => onHover(false, true) });
-      }}
-      onMouseEnter={(e) => !e.buttons && onHover(true)}
-      onMouseLeave={() => onHover(false)}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        onEdit();
-      }}
+      data-knob={name}
+      {...handlers}
       style={{ cursor: "ns-resize" }}
     >
       <circle cx={x} cy={y} r={r + 2} fill="transparent" />
@@ -144,18 +136,24 @@ function PanelButton({ x, y, w, h, on, text, glyph, title, onColor = "#d3ecf6", 
   );
 }
 
-// A pair of arrow buttons. Up and right step forward.
+const UP = "M0 -2L-3 2H3Z";
+const DOWN = "M0 2L-3 -2H3Z";
+
+// A pair of arrow buttons. Up and right step forward. `dir` is how the pair is
+// laid out: "v" stacked, "h" side by side, "knob" side by side but down and up.
 function ArrowPair({ x, y, w, h, dir, onStep }) {
-  const across = dir === "h";
+  const across = dir !== "v";
   const cw = across ? w / 2 : w;
   const ch = across ? h : h / 2;
-  const cells = across
-    ? [{ step: -1, x, y, d: "M2 0L-2 -3V3Z", flip: true }, { step: 1, x: x + cw, y, d: "M2 0L-2 -3V3Z" }]
-    : [{ step: 1, x, y, d: "M0 -2L-3 2H3Z" }, { step: -1, x, y: y + ch, d: "M0 2L-3 -2H3Z" }];
+  const cells = {
+    h: [{ step: -1, x, y, d: "M2 0L-2 -3V3Z", flip: true }, { step: 1, x: x + cw, y, d: "M2 0L-2 -3V3Z" }],
+    v: [{ step: 1, x, y, d: UP }, { step: -1, x, y: y + ch, d: DOWN }],
+    knob: [{ step: -1, x, y, d: DOWN }, { step: 1, x: x + cw, y, d: UP }],
+  }[dir];
   return (
     <g onMouseDown={stop} style={{ cursor: "pointer" }}>
       {cells.map((c) => (
-        <g key={c.step} onClick={() => onStep(c.step)}>
+        <g key={c.step} data-step={c.step} onClick={() => onStep(c.step)}>
           <rect x={c.x + 0.25} y={c.y + 0.25} width={cw - 0.5} height={ch - 0.5} fill="#c4c4c4" stroke="#444" strokeWidth={0.5} />
           <path d={c.d} transform={`translate(${c.x + cw / 2} ${c.y + ch / 2})${c.flip ? " scale(-1 1)" : ""}`} fill={INK} pointerEvents="none" />
         </g>

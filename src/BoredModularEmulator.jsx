@@ -1,14 +1,16 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
+import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
 import { PITCH_VERSION, migratePitch } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
-import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, shownValue, stepRatio, storedValue } from "./modulePanels";
+import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
   MODULE_WIDTH,
   PORT_HIT_SIZE,
   getEditBox,
+  getKnobArrowBox,
   getModuleHeight,
   getModuleLayout,
   getPortPosition,
@@ -476,10 +478,12 @@ const ModuleNode = memo(function ModuleNode({
   onParamChange,
   onMuteToggle,
   onRemove,
+  overlay, // <g> above the cables, for the hovered knob and its arrows
 }) {
   const [editingParam, setEditingParam] = useState(null);
-  const [hotParam, setHotParam] = useState(null); // knob whose value is on show
-  const turningRef = useRef(false);
+  const [hotParam, setHotParam] = useState(null); // knob whose value and arrows are on show
+  const overRef = useRef(null); // knob the pointer is on, its arrows included
+  const turningRef = useRef(null); // knob being dragged, wherever the pointer is
   const def = MODULE_DEFS[moduleState.type];
   const params = moduleState.params || {};
 
@@ -545,12 +549,33 @@ const ModuleNode = memo(function ModuleNode({
     setParam(key, clampTo(params[key], storedValue(key, v, params)));
     setEditingParam(null);
   };
-  // `grab` marks the start and end of a turn, which outlasts the hover.
-  const onKnobHover = (key) => (on, grab) => {
-    if (grab) turningRef.current = on;
-    else if (turningRef.current) return;
-    setHotParam(on ? key : null);
-  };
+  const showHot = () => setHotParam(turningRef.current || overRef.current);
+  const knobHover = (key) => ({
+    onMouseEnter: (e) => {
+      if (e.buttons && turningRef.current !== key) return; // something else is being dragged past
+      overRef.current = key;
+      showHot();
+    },
+    onMouseLeave: () => {
+      overRef.current = null;
+      showHot();
+    },
+  });
+  const knobTurn = (key) => ({
+    onMouseDown: (e) => {
+      const turning = (on) => {
+        turningRef.current = on ? key : null;
+        showHot();
+      };
+      overRef.current = key;
+      turning(true);
+      startValueDrag(e, { ...params[key], onChange: (v) => setParam(key, v), onEnd: () => turning(false) });
+    },
+    onDoubleClick: (e) => {
+      e.stopPropagation();
+      setEditingParam({ key, box: getEditBox(layout, key) });
+    },
+  });
   const onArrow = (key) => (d) => {
     const p = params[key];
     const isRatio = key === "partials" || /^tune\d$/.test(key);
@@ -568,6 +593,8 @@ const ModuleNode = memo(function ModuleNode({
     setParam("steps", params.steps.value);
   };
   const toggleStep = (arr) => (i) => editPattern(arr, i, !liveMod?.[arr][i]);
+
+  const hotKnob = layout.knobs.get(hotParam);
 
   const ports = [
     ...(def.inputs || []).map((port) => ({ port, kind: "input" })),
@@ -655,11 +682,11 @@ const ModuleNode = memo(function ModuleNode({
           <g key={key}>
             <SvgKnob
               {...at}
+              name={key}
               param={p}
               color={def.color}
-              onChange={(v) => setParam(key, v)}
-              onEdit={() => setEditingParam({ key, box: getEditBox(layout, key) })}
-              onHover={onKnobHover(key)}
+              {...knobHover(key)}
+              {...knobTurn(key)}
             />
             {preset !== undefined && (
               <ResetMark x={at.x} y={at.y - at.r - 4} atPreset={p.value === preset} onReset={() => setParam(key, preset)} />
@@ -716,8 +743,19 @@ const ModuleNode = memo(function ModuleNode({
         );
       })}
 
-      {hotParam && !editingParam && params[hotParam] && layout.knobs.has(hotParam) && (
-        <ValueBubble knob={layout.knobs.get(hotParam)} text={readout(hotParam)} />
+      {hotKnob && !editingParam && params[hotParam] && (
+        <>
+          <ValueBubble knob={hotKnob} text={readout(hotParam)} />
+          {overlay && createPortal(
+            <g data-knob-arrows transform={`translate(${moduleState.x}, ${moduleState.y})`} {...knobHover(hotParam)}>
+              {/* Stands in for the knob, so a cable across it does not end the hover */}
+              <circle cx={hotKnob.x} cy={hotKnob.y} r={hotKnob.r} fill="transparent" style={{ cursor: "ns-resize" }} {...knobTurn(hotParam)} />
+              <ArrowPair {...getKnobArrowBox(hotKnob)} dir="knob"
+                onStep={(d) => setParam(hotParam, stepKnob(type, hotParam, params, d))} />
+            </g>,
+            overlay
+          )}
+        </>
       )}
       {editingParam && (
         <ParamNumericInput
@@ -877,6 +915,7 @@ export default function BoredModularEmulator() {
   const [connections, setConnections] = useState([]);
   const [dragging, setDragging] = useState(null);
   const [cableDrag, setCableDrag] = useState(null);
+  const [overlay, setOverlay] = useState(null); // topmost <g> on the canvas
   // mousePos is read only by the cable drag preview, which now consumes it
   // imperatively via RAF -- keep it as a ref so mousemove doesn't re-render.
   const mousePosRef = useRef({ x: 0, y: 0 });
@@ -1888,6 +1927,7 @@ export default function BoredModularEmulator() {
               onParamChange={handleParamChange}
               onMuteToggle={handleMuteToggle}
               onRemove={removeModule}
+              overlay={overlay}
             />
           ))}
 
@@ -1902,6 +1942,10 @@ export default function BoredModularEmulator() {
 
           {/* Port hit overlay — rendered last so ports are always interactive on top of cables */}
           {portHitOverlay}
+
+          {/* The hovered knob's hit area and arrows (see ModuleNode). React's focus
+              listeners make a portal's <g> focusable in Chrome: no focus ring. */}
+          <g ref={setOverlay} tabIndex={-1} style={{ outline: "none" }} />
         </g>
 
         {/* Empty state */}

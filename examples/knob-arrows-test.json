@@ -1,0 +1,149 @@
+{
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 100
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "NoteSeqA",
+      "x": 20,
+      "y": 95,
+      "params": {},
+      "internalState": {
+        "pitchValues": [
+          40,
+          40,
+          52,
+          40,
+          43,
+          43,
+          55,
+          43,
+          45,
+          45,
+          57,
+          45,
+          38,
+          38,
+          50,
+          38
+        ],
+        "gatePattern": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "OscB",
+      "x": 20,
+      "y": 215,
+      "params": {
+        "waveform": "sawtooth"
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "Filter",
+      "x": 300,
+      "y": 20,
+      "params": {
+        "frequency": 900,
+        "resonance": 6
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "ADSREnv",
+      "x": 300,
+      "y": 110,
+      "params": {
+        "decay": 0.25,
+        "sustain": 0.3
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "LevMult",
+      "x": 300,
+      "y": 215,
+      "params": {}
+    },
+    {
+      "id": "mod_7",
+      "type": "Output",
+      "x": 300,
+      "y": 260,
+      "params": {
+        "level": 0.5
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_2",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Note",
+      "toId": "mod_3",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Gate",
+      "toId": "mod_5",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "InL"
+    }
+  ]
+}

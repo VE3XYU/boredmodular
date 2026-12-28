@@ -2,12 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import AudioEngine from "./AudioEngine";
 import { MODULE_DEFS, getPortSignalType } from "./moduleDefs";
 import { PanelFace } from "./PanelControls";
-import { PANELS, formatParam, isWholeParam, resolvePitch, shownValue, stepRatio, storedValue } from "./modulePanels";
+import { PANELS, formatParam, isWholeParam, resolvePitch, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
   MODULE_WIDTH,
   PORT_HIT_SIZE,
   getEditBox,
+  getKnobArrowBox,
   getModuleHeight,
   getModuleLayout,
   getPortPosition,
@@ -325,4 +326,65 @@ test("an unknown port still anchors to the module", () => {
   expect(p.y).toBeLessThan(m.y + getModuleHeight("Filter", m.params));
   expect(warn).toHaveBeenCalled();
   warn.mockRestore();
+});
+
+// ─── Arrows under a hovered knob (manual v3.0, page 27) ─────────────────────
+
+test.each(TYPES)("%s: the arrows under a knob touch it and cover no jack or other knob", (type) => {
+  const { knobs, ports } = layoutOf(type);
+  knobs.forEach((k, key) => {
+    const box = getKnobArrowBox(k);
+    expect(box.y).toBeGreaterThan(k.y);
+    expect(box.y).toBeLessThan(k.y + k.r);
+    const hit = [
+      ...[...ports].filter(([, j]) => rectHitsCircle(box, j, PORT_HIT_SIZE)).map(([name]) => name),
+      ...[...knobs].filter(([other, o]) => other !== key && rectHitsCircle(box, o, o.r - 1)).map(([other]) => other),
+    ];
+    expect([key, hit]).toEqual([key, []]);
+  });
+});
+
+test.each(TYPES)("%s: an arrow click moves every knob, by about a hundredth of its travel at most", (type) => {
+  const { params } = states[type];
+  layoutOf(type).knobs.forEach((_, key) => {
+    const { min, max } = params[key];
+    // These count in semitones, cents or whole numbers, however wide the range.
+    const byUnit = /^(coarse|detune|fine\d?|tune\d|gain|offset)$/.test(key);
+    [0.1, 0.5, 0.9].forEach((at) => {
+      const value = min + (max - min) * at;
+      const from = { ...params, [key]: { ...params[key], value } };
+      const up = stepKnob(type, key, from, 1);
+      const down = stepKnob(type, key, from, -1);
+      expect([key, up > value, down < value]).toEqual([key, true, true]);
+      if (!byUnit) expect(Math.max(up - value, value - down)).toBeLessThanOrEqual((max - min) / 98 + 1e-9);
+    });
+  });
+});
+
+test("arrow steps are the units a control counts in", () => {
+  const step = (type, key, value, dir, extra) =>
+    stepKnob(type, key, { ...states[type].params, [key]: { ...states[type].params[key], value }, ...extra }, dir);
+  expect(step("OscB", "coarse", 0, -1)).toBe(-1); // a semitone
+  expect(step("OscB", "coarse", -11.6, 1)).toBe(-11);
+  expect(step("OscA", "fine", 0, 1)).toBe(1); // a cent
+  expect(step("OscA", "level", 0.56, 1)).toBe(0.57);
+  expect(step("OscA", "level", 0.853, -1)).toBe(0.85);
+  expect(step("Filter", "frequency", 440, 1)).toBeCloseTo(466.2, 0); // a semitone
+  expect(step("Filter", "frequency", 10000, 1) - 10000).toBeCloseTo((15800 - 10) / 140); // no more than a pixel of dragging
+  expect(step("OscSineBank", "tune1", 1, 1)).toBeCloseTo(Math.pow(2, 1 / 12)); // a semitone
+  // Uni mode reads 0..127 over the same travel: one step is one of those.
+  const uni = { unipolar: { value: "on" } };
+  const next = step("LevMult", "gain", 1, 1, uni);
+  expect(shownValue("gain", { gain: { ...states.LevMult.params.gain, value: next }, ...uni })).toBeCloseTo(65);
+});
+
+test("arrow steps stop at the ends of the range", () => {
+  TYPES.forEach((type) => {
+    const { params } = states[type];
+    layoutOf(type).knobs.forEach((_, key) => {
+      const { min, max } = params[key];
+      const at = (value) => ({ ...params, [key]: { ...params[key], value } });
+      expect([type, key, stepKnob(type, key, at(max), 1), stepKnob(type, key, at(min), -1)]).toEqual([type, key, max, min]);
+    });
+  });
 });
