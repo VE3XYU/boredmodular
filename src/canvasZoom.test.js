@@ -1,0 +1,149 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import AudioEngine from "./AudioEngine";
+import BoredModularEmulator from "./BoredModularEmulator";
+
+// Stand in for Web Audio with nodes that accept any call.
+const AUDIO_PARAMS = new Set(["frequency", "detune", "gain", "Q", "offset", "pan", "delayTime"]);
+
+class StubParam {
+  value = 0;
+  setValueAtTime() {}
+  setTargetAtTime() {}
+  linearRampToValueAtTime() {}
+  cancelScheduledValues() {}
+}
+
+function stubNode() {
+  const props = { sampleRate: 8, currentTime: 0, state: "running", parameters: { get: () => new StubParam() } };
+  return new Proxy(function () {}, {
+    get(_, key) {
+      if (key === "then") return undefined;
+      if (!(key in props)) props[key] = AUDIO_PARAMS.has(key) ? new StubParam() : stubNode();
+      return props[key];
+    },
+    set(_, key, value) {
+      props[key] = value;
+      return true;
+    },
+    apply: () => stubNode(),
+  });
+}
+
+const RECT = { left: 220, top: 0, width: 1000, height: 600, right: 1220, bottom: 600, x: 220, y: 0 };
+let container, root;
+
+beforeEach(async () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  global.AudioParam = StubParam;
+  global.AudioWorkletNode = function () { return stubNode(); };
+  window.AudioContext = function () { return stubNode(); };
+  jest.spyOn(console, "info").mockImplementation(() => {});
+  jest.spyOn(window, "requestAnimationFrame").mockReturnValue(0); // jsdom has no canvas for the scope
+  jest.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(RECT);
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+  act(() => root.render(<BoredModularEmulator />));
+  await drop("OscB", 420, 100);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  jest.restoreAllMocks();
+});
+
+const svg = () => container.querySelector("[data-canvas]").ownerSVGElement;
+const button = (name) => container.querySelector(`button[aria-label^="${name}"]`);
+const click = (el) => act(() => { el.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+const mouse = (el, type, clientX, clientY, more) => act(() => {
+  el.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY, ...more }));
+});
+const numbers = (el) => el.getAttribute("transform").match(/-?[\d.]+(e-?\d+)?/g).map(Number);
+const view = () => { const [x, y, zoom] = numbers(container.querySelector("[data-canvas]")); return { x, y, zoom }; };
+const modules = () => [...container.querySelectorAll("[data-module]")];
+// Where a module's top left corner is on the page.
+const corner = (m) => {
+  const [x, y] = numbers(m);
+  const v = view();
+  return { x: RECT.left + v.x + x * v.zoom, y: RECT.top + v.y + y * v.zoom };
+};
+async function drop(type, clientX, clientY) {
+  const e = new MouseEvent("drop", { bubbles: true, cancelable: true, clientX, clientY });
+  e.dataTransfer = { getData: () => type };
+  await act(async () => { svg().dispatchEvent(e); });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+const wheel = (deltaY, more) => {
+  const e = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY, clientX: 500, clientY: 200, ...more });
+  act(() => { svg().dispatchEvent(e); });
+  return e;
+};
+
+test("the buttons magnify the canvas in steps, and the number goes back to 100%", () => {
+  expect(view()).toEqual({ x: 0, y: 0, zoom: 1 });
+  expect(button("Zoom out").disabled).toBe(true);
+  click(button("Zoom in"));
+  expect(view().zoom).toBe(1.25);
+  expect(button("Reset zoom").textContent).toBe("125%");
+  click(button("Zoom out"));
+  expect(view().zoom).toBe(1);
+  for (let i = 0; i < 6; i++) click(button("Zoom in"));
+  expect(view().zoom).toBe(3);
+  expect(button("Zoom in").disabled).toBe(true);
+  // The only module is still on screen, not pushed off the left or top.
+  const c = corner(modules()[0]);
+  expect(c.x).toBeGreaterThanOrEqual(RECT.left);
+  expect(c.y).toBeGreaterThanOrEqual(RECT.top);
+  click(button("Reset zoom"));
+  expect(view().zoom).toBe(1);
+});
+
+test("Ctrl or Cmd with the wheel (or a trackpad pinch) zooms at the pointer; a plain wheel does not", () => {
+  expect(wheel(-20).defaultPrevented).toBe(false);
+  expect(view().zoom).toBe(1);
+  const spot = () => { const v = view(); return [(500 - RECT.left - v.x) / v.zoom, (200 - v.y) / v.zoom]; };
+  const before = spot();
+  expect(wheel(-20, { ctrlKey: true }).defaultPrevented).toBe(true);
+  expect(view().zoom).toBeGreaterThan(1);
+  expect(spot()[0]).toBeCloseTo(before[0]);
+  expect(spot()[1]).toBeCloseTo(before[1]);
+  const z = view().zoom;
+  wheel(-20, { metaKey: true });
+  expect(view().zoom).toBeGreaterThan(z);
+});
+
+test("a module follows the pointer when dragged on a magnified canvas", () => {
+  for (let i = 0; i < 4; i++) click(button("Zoom in"));
+  const m = modules()[0];
+  const before = corner(m);
+  mouse(m.querySelector("rect"), "mousedown", before.x + 30, before.y + 10);
+  mouse(svg(), "mousemove", before.x + 130, before.y + 70);
+  mouse(svg(), "mouseup", before.x + 130, before.y + 70);
+  const after = corner(modules()[0]);
+  expect(after.x - before.x).toBeCloseTo(100);
+  expect(after.y - before.y).toBeCloseTo(60);
+});
+
+test("a module dropped from the sidebar lands under the pointer on a magnified canvas", async () => {
+  for (let i = 0; i < 4; i++) click(button("Zoom in"));
+  await drop("LFO", 1100, 560);
+  const c = corner(modules()[1]);
+  expect(c.x).toBeCloseTo(1100);
+  expect(c.y).toBeCloseTo(560);
+});
+
+test("shift+drag over a module pans the canvas and leaves the module where it is", () => {
+  for (let i = 0; i < 4; i++) click(button("Zoom in"));
+  const m = modules()[0];
+  const place = m.getAttribute("transform");
+  const v = view();
+  const face = m.querySelector("rect");
+  mouse(face, "mousedown", 500, 200, { shiftKey: true });
+  mouse(svg(), "mousemove", 540, 210, { shiftKey: true });
+  mouse(svg(), "mousemove", 560, 230, { shiftKey: true });
+  mouse(svg(), "mouseup", 560, 230, { shiftKey: true });
+  expect(modules()[0].getAttribute("transform")).toBe(place);
+  expect(view().x - v.x).toBeCloseTo(60);
+  expect(view().y - v.y).toBeCloseTo(30);
+});

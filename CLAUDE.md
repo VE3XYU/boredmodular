@@ -23,7 +23,7 @@ Tests cover panel layout (`src/moduleLayout.test.js`, which builds every module 
 
 ## Architecture
 
-The app is split across seven source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
+The app is split across eight source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
 
 ```
 src/
@@ -32,6 +32,7 @@ src/
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + CATEGORIES (sidebar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
+├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom levels, keeping the patch in view
 ├── patchMigration.js         # Keeps patches saved before notes added to the tuning in tune
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
 └── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app
@@ -55,7 +56,7 @@ src/
 `BoredModularEmulator` holds:
 - `modules` — `[{ id, type, x, y, params }]` (canvas-space x/y, serialisable param snapshots)
 - `connections` — `[{ fromId, fromPort, toId, toPort, color }]`
-- `panOffset`, `dragging`, `cableDrag`, `mousePos` — interaction state
+- `view` (pan and zoom), `dragging`, `cableDrag`, `mousePos` — interaction state
 - `seqFrame` — 66ms tick counter to refresh sequencer step LEDs (~15fps)
 
 React state drives the SVG render; AudioEngine drives the audio. `handleParamChange` writes both. Patch save/load is implemented (localStorage + JSON export/import via `loadPatchData`). The empty canvas links to a featured demo, `src/demos/polyphonic-drift.json`, which every visitor can play.
@@ -122,9 +123,9 @@ These modules track their pitch and gate targets directly rather than through th
 
 ### Coordinate system (important when changing layout)
 
-- `moduleState.x/y` are **canvas-space** (the world the SVG `<g transform="translate(panOffset)">` lives in)
+- `moduleState.x/y` are **canvas-space** (the world inside the SVG `<g data-canvas>`, which is panned and zoomed by `view`, `{ x, y, zoom }`)
 - `getPortPosition()` returns canvas-space
-- `mousePos` from SVG events is **viewport/screen space** — subtract `panOffset` to get canvas-space
+- `mousePos` from SVG events is **viewport/screen space** — pass it through `toCanvas(point, view)` (`canvasView.js`) to get canvas-space. A distance on screen is `zoom` times the distance on the canvas
 - `moduleLayout.js` is the only source of positions: cables, hit areas, drop-snap and rendering all read it
 
 ### Module panels
@@ -171,5 +172,5 @@ When adding a module that needs sync between params, extend this method.
 ## Known limitations (for future work)
 
 - **No MIDI input** — pitch comes from `Keyboard` (computer keys) and sequencers only.
-- **No zoom** — pan only (shift+drag or alt+drag).
+- **Zoom only magnifies** — 100% to 300% (`ZOOM_LEVELS`). It is not saved with the patch or between visits.
 - **Connection type checking is minimal** — any output can connect to any input that isn't already filled. Audio-into-modulation usually works but may sound surprising.
