@@ -465,7 +465,8 @@
       "x": 570,
       "y": 600,
       "params": {
-        "waveform": "sawtooth"
+        "waveform": "sawtooth",
+        "coarse": -12
       }
     },
     {
