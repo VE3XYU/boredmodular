@@ -73,20 +73,20 @@ The manual gives no figure for the last row, so that is our call.
 - `Slv` carries the master's pitch on the note scale, after all its pitch modulation. So an LFO on the master moves its slaves too. FM does not travel to them.
 - A slave oscillator plays the pitch it receives. A slave LFO runs five octaves below it. An LFO's `Slv` sends its rate raised by five octaves, so a slave oscillator tracks it five octaves up (p. 118).
 - ClkGen's `Slv`: 1 BPM is 1 Hz on a slave LFO set to 1:1 (p. 125).
-- With no cable at `Mst`, a slave runs at its own steady pitch. The engine tells it whether a cable is there; it does not guess from silence, because 0 is E4.
-- Grey cables only fit `Slv` to `Mst`, as now.
+- With no cable at `Mst`, a slave oscillator rests at E4, which is what no signal means on this scale, with its own tuning on top.
+- Grey cables only fit `Slv` to `Mst`. Today `Slv` also fits audio inputs, where OscA, OscB and OscC send their sound; old patches that use it move to `Out`.
 
 ## How it is built
 
 ### Pitch processor
 
-One new audio processor turns pitch into Hz. Every oscillator, dynamic filter and slave gets one.
+One new audio processor turns pitch into Hz. Every oscillator, slave and dynamic filter gets one, except VocalFilter, whose four formants shift together through Web Audio's `detune`.
 
 - **In:** the sum of its pitch inputs (after their knobs), and the keyboard note times the KBT amount.
 - **Set by the knobs:** base frequency with coarse and fine, and the limit (64 or 128).
 - **Out:** the frequency in Hz, which drives the existing oscillator or filter, and the pitch for `Slv`.
 
-FM stays a separate Hz signal added after it, so its depth does not grow with the note. That is why we do not use Web Audio's built-in `detune`.
+FM stays a separate Hz signal added after it, so its depth does not grow with the note. That is why the oscillators do not use `detune`.
 
 ### Envelopes, drums, clock and sequencers
 
