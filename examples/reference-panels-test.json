@@ -33,7 +33,6 @@
         "waveform": "sawtooth",
         "fmDepth": 300,
         "level": 0.4,
-        "pwModDepth": 0,
         "Pitch1Atten": 0.3642
       }
     },

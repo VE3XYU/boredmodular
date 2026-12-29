@@ -155,37 +155,44 @@ export function migrateSignals(patch) {
   const connections = (patch.connections || []).map((c) => {
     const cable = { ...c, toPort: rename(c.toPort) };
     const sound = c.fromPort === "Slv" && c.toPort !== "Mst" && ["OscA", "OscB", "OscC"].includes(modules.get(c.fromId)?.type);
-    return sound ? { ...cable, fromPort: "Out" } : cable;
+    if (!sound) return cable;
+    const { color, ...rest } = cable; // it was grey; loading gives it a new one
+    return { ...rest, fromPort: "Out" };
   });
   const input = ({ toId, toPort }) => OLD_INPUTS.get(modules.get(toId)?.type)?.get(toPort);
   const isNote = ({ fromPort }) => fromPort === "Note";
 
-  // The highest level a cable carries: an LFO's Amt, passed on by the modules
-  // after it. A note has no such level, so it gives null.
-  const amounts = new Map([...modules.values()].filter((m) => LFO_TYPES.has(m.type)).map((m) => [m.id, readParam(m, "amount", OLD_AMOUNT)]));
-  const peak = (cable, lfos, sequencer, seen = new Set()) => {
-    if (isNote(cable)) return null;
+  // Where the signal in a cable comes from: LFOs, notes or anything else,
+  // followed back through the modules in between.
+  const sources = (cable, seen = new Set()) => {
     const { fromId } = cable;
-    if (lfos.has(fromId)) return lfos.get(fromId);
-    if (modules.get(fromId)?.type === "CtrlSeq") return sequencer;
-    if (seen.has(fromId)) return 0;
-    seen.add(fromId);
     const into = connections.filter((c) => c.toId === fromId && /^In/.test(c.toPort));
-    const peaks = into.map((c) => peak(c, lfos, sequencer, seen));
-    if (peaks.includes(null)) return null;
-    return Math.max(0, ...peaks) || 1;
+    if (isNote(cable) || LFO_TYPES.has(modules.get(fromId)?.type) || !into.length) return [{ id: fromId, note: isNote(cable) }];
+    if (seen.has(fromId)) return [];
+    seen.add(fromId);
+    return into.flatMap((c) => sources(c, seen));
+  };
+  const amounts = new Map([...modules.values()].filter((m) => LFO_TYPES.has(m.type))
+    .map((m) => [m.id, Math.max(0, readParam(m, "amount", OLD_AMOUNT))]));
+  const oldLevel = (id) => amounts.get(id) ?? (modules.get(id)?.type === "CtrlSeq" ? FULL_SEMITONES : 1);
+
+  // FilterE's second input did nothing at 12 dB.
+  const isDead = ({ toId, toPort }) => {
+    const { type, params } = modules.get(toId);
+    return type === "FilterE" && toPort === "FreqMod2" && saved(params?.slope) !== "24dB";
   };
 
   // The filter follows the note when its own knob is at E4.
   const notesIntoFilters = connections.filter((c) => isNote(c) && input(c)?.[2] === "III");
   notesIntoFilters.forEach((c) => {
     const module = modules.get(c.toId);
+    if (isDead(c)) return;
     set(module, "frequency", E4_FREQ);
     set(module, input(c)[1], 1);
     if (module.type === "FilterD" || module.type === "FilterF") set(module, "kbt", 0);
   });
 
-  // How much gain a cable needs now to move its target as far as it did.
+  // How much gain a source needs now to move its target as far as it did.
   const wanted = (cable, top) => {
     const module = modules.get(cable.toId);
     const [kind, knob, curve, travel] = input(cable);
@@ -195,7 +202,7 @@ export function migrateSignals(patch) {
     if (kind === "travel") gain = reach / travel;
     if (kind === "hz") {
       const [lowest, own] = PITCHED_AT.get(module.type) || OSCILLATOR;
-      const at = own((key, fallback) => readParam(module, key, fallback));
+      const at = Math.max(lowest, own((key, fallback) => readParam(module, key, fallback)));
       const distance = Math.abs(reach);
       const [top, bottom] = [Math.min(at + distance, 20000), at - distance].map((hz) => Math.max(lowest, hz));
       // As many semitones up as down. A sweep that ran into the bottom would
@@ -205,29 +212,69 @@ export function migrateSignals(patch) {
     }
     // FilterE is two filters in a row at 24 dB, and each input moved one of them.
     if (module.type === "FilterE" && (kind === "hz" || kind === "travel")) {
+      if (isDead(cable)) return 0;
       if (saved(module.params?.slope) === "24dB") return gain / 2;
-      if (cable.toPort === "FreqMod2") return 0;
     }
     return gain;
   };
 
-  const needs = connections
-    .filter((c) => input(c) && !isNote(c))
-    .map((cable) => ({ cable, top: peak(cable, amounts, FULL_SEMITONES) }))
-    .filter(({ top }) => top !== null)
-    .map(({ cable, top }) => ({ cable, gain: wanted(cable, top) }));
+  // Every knob, with all that arrives at it. Several cables can share one, and
+  // one LFO can feed several.
+  const knobs = new Map();
+  const feedsKnob = new Set(); // cables whose signal ends at a knob
+  const follow = (cable) => {
+    if (feedsKnob.has(cable)) return;
+    feedsKnob.add(cable);
+    if (LFO_TYPES.has(modules.get(cable.fromId)?.type)) return;
+    connections.filter((c) => c.toId === cable.fromId && /^In/.test(c.toPort)).forEach(follow);
+  };
+  connections.filter(input).forEach((cable) => {
+    follow(cable);
+    const key = JSON.stringify([cable.toId, cable.toPort]);
+    if (!knobs.has(key)) {
+      const [, name, curve] = input(cable);
+      const module = modules.get(cable.toId);
+      const start = CURVES[curve][0](readParam(module, name, curve === "FM" || name === "pwModDepth" ? 0 : 1));
+      knobs.set(key, { module, name, curve, start, dead: isDead(cable), needs: new Map() });
+    }
+    const knob = knobs.get(key);
+    const found = sources(cable);
+    (found.length ? found : [{ id: cable.fromId }]).forEach(({ id, note }) => {
+      if (note) knob.note = true; // the knob stays where the note needs it
+      else knob.needs.set(id, wanted(cable, oldLevel(id)));
+    });
+  });
+  const all = [...knobs.values()];
+  const needsOf = (id) => all.filter((k) => k.needs.get(id)).map((k) => ({ knob: k, gain: Math.abs(k.needs.get(id)) }));
 
+  // Start each LFO at its old Amt if that still fits, and otherwise at 1. Where
+  // it shares a knob with a note it has to fit under that knob instead.
+  const plain = new Set(connections.filter((c) => amounts.has(c.fromId) && !feedsKnob.has(c)).map((c) => c.fromId));
   const now = new Map([...amounts].map(([id, amount]) => {
-    const tooSmall = needs.some(({ cable, gain }) => cable.fromId === id && Math.abs(gain) > amount);
-    const hasPlainTarget = connections.some((c) => c.fromId === id && !input(c));
-    return [id, amount > 1 || (amount > 0 && tooSmall && !hasPlainTarget) ? 1 : Math.max(0, amount)];
+    const needs = needsOf(id);
+    const underNotes = needs.filter(({ knob }) => knob.note && knob.start).map(({ knob, gain }) => gain / Math.abs(knob.start));
+    if (underNotes.length) return [id, Math.min(1, ...underNotes)];
+    const tooSmall = amount > 0 && !plain.has(id) && needs.some(({ gain }) => gain > amount);
+    return [id, tooSmall ? 1 : Math.min(1, amount)];
   }));
-  now.forEach((amount, id) => set(modules.get(id), "amount", amount));
+  const setBy = (pick, some) => some.filter((k) => !k.note).forEach((k) => {
+    const gains = [...k.needs].map(([id, gain]) => Math.abs(gain) / (now.get(id) ?? 1)).filter((g) => g > 0 && g < Infinity);
+    if (gains.length) k.gain = Math.sign(k.start) * Math.min(1, pick(...gains));
+  });
 
-  needs.forEach(({ cable, gain }) => {
-    const top = peak(cable, now, 1);
-    const [, knob, curve] = input(cable);
-    if (top > 0) set(modules.get(cable.toId), knob, CURVES[curve][1](gain / top));
+  // The strongest source sets a knob. The other LFOs there are turned down to
+  // match, and then the other knobs they feed are turned up again.
+  setBy(Math.max, all);
+  now.forEach((amount, id) => {
+    const shares = needsOf(id).filter(({ knob }) => !knob.note && knob.gain);
+    if (!plain.has(id)) now.set(id, Math.min(amount, ...shares.map(({ knob, gain }) => gain / Math.abs(knob.gain))));
+  });
+  setBy(Math.min, all.filter((k) => [...k.needs.keys()].every((id) => now.has(id))));
+
+  now.forEach((amount, id) => set(modules.get(id), "amount", amount));
+  all.forEach((k) => {
+    if (k.dead) set(k.module, k.name, 0);
+    else if (!k.note && k.gain !== undefined) set(k.module, k.name, CURVES[k.curve][1](k.gain));
   });
 
   return { ...patch, modules: patch.modules.map((m) => modules.get(m.id)), connections };

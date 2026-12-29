@@ -16,7 +16,7 @@
       "y": 60,
       "params": {
         "rate": 5,
-        "amount": 1,
+        "amount": 0.033,
         "waveform": "sine"
       }
     },
@@ -45,7 +45,7 @@
         "pwModDepth": 0,
         "fmDepth": 0,
         "level": 0.5,
-        "Pitch1Atten": 0.1816,
+        "Pitch1Atten": 1,
         "Pitch2Atten": 0
       }
     },

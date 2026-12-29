@@ -125,6 +125,8 @@ A new `signalVersion` in saved patches marks the new scale. Older patches conver
 
 What will differ: the shape of wide sweeps, because equal semitones up and down are not equal Hz. Modulation beyond the manual's limits is held at the limit.
 
+Several cables can share one knob. If a note is among them, the knob stays where the note needs it and the LFO's `Amt` is turned down instead. Otherwise the strongest source sets the knob and the other LFOs are turned down to match. One LFO cannot always suit every place it feeds; then it comes out too weak somewhere, never too strong. The exception is a source without an `Amt`, such as velocity: nothing can turn it down, so next to a strong LFO it can become audible.
+
 The two demos and the example patches are converted in the repo and then retuned by comparing old and new recordings. Matthew's own copy of `sync-sweep.json` has uncommitted changes, so it is not overwritten.
 
 ## Order of work

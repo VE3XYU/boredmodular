@@ -1,5 +1,7 @@
 import { SIGNAL_VERSION, migrateSignals } from "./patchMigration";
-import { E4_FREQ } from "./units";
+import AudioEngine from "./AudioEngine";
+import { fakeContext } from "./testAudio";
+import { E4_FREQ, noteFreq } from "./units";
 
 // Patches saved before every cable used one scale: an LFO's Amt went to 2000,
 // and pitch and filter inputs counted in Hz.
@@ -141,4 +143,86 @@ test("bad values, unknown modules and loops of cables pass through without NaN",
   expect(JSON.stringify(out)).not.toMatch(/NaN|null,"FreqMod1Atten":null/);
   out.modules.forEach((m) => Object.values(m.params || {}).map(raw).filter((v) => typeof v === "number").forEach((v) => expect(Number.isFinite(v)).toBe(true)));
   expect(migrateSignals({ modules: [] }).modules).toEqual([]);
+});
+
+// ─── Several cables that share a knob ───────────────────────────────────────
+
+// The converted patch in the engine, with a key held down.
+const loaded = async (modules, cables) => {
+  const { out } = converted(modules, cables);
+  const engine = new AudioEngine();
+  engine.ctx = fakeContext();
+  for (const m of out.modules) {
+    await engine.createModule(m.id, m.type);
+    Object.entries(m.params || {}).forEach(([k, v]) => engine.setParam(m.id, k, raw(v)));
+  }
+  out.connections.forEach((c) => expect(engine.connect(c.fromId, c.fromPort, c.toId, c.toPort)).toBe(true));
+  return (id, note) => {
+    engine.modules.get("k").playNote(note);
+    return engine.modules.get(id)._pitch.hz.level();
+  };
+};
+
+test.each([["k first", 0], ["LFO first", 1]])("a keyboard and an LFO on one Pitch input, %s: the keys still play in tune and the vibrato keeps its width", async (_, turn) => {
+  const modules = [["k", "Keyboard"], ["l", "LFO", { amount: 5 }], ["o", "OscB", { frequency: E4_FREQ }]];
+  const cables = [["k", "Note", "o", "Pitch1"], ["l", "Out", "o", "Pitch1"]];
+  if (turn) cables.reverse();
+  const hz = await loaded(modules, cables);
+  expect(hz("o", 64)).toBeCloseTo(noteFreq(64), 1);
+  expect(hz("o", 76)).toBeCloseTo(noteFreq(76), 1);
+  expect(converted(modules, cables).get("l", "amount")).toBeCloseTo(swing(E4_FREQ + 5, E4_FREQ - 5), 6);
+});
+
+test("a keyboard and an LFO through a mixer do not become a siren", () => {
+  const { get } = converted(
+    [["k", "Keyboard"], ["l", "LFO", { amount: 5 }], ["m", "Mixer3"], ["o", "OscB", { frequency: 220 }]],
+    [["k", "Note", "m", "In1"], ["l", "Out", "m", "In2"], ["m", "Out", "o", "Pitch1"]],
+  );
+  expect(get("o", "Pitch1Atten")).toBe(undefined); // still where it was
+  expect(get("l", "amount")).toBeCloseTo(swing(225, 215), 6);
+});
+
+test("a filter follows the note as before when an LFO shares the input", async () => {
+  const modules = [["k", "Keyboard"], ["l", "LFO", { amount: 40 }], ["f", "FilterE", { frequency: 900 }]];
+  const cables = [["k", "Note", "f", "FreqMod1"], ["l", "Out", "f", "FreqMod1"]];
+  const hz = await loaded(modules, cables);
+  expect(hz("f", 76)).toBeCloseTo(noteFreq(76), 1);
+  expect(converted(modules, cables).get("l", "amount")).toBeCloseTo(swing(E4_FREQ + 40, E4_FREQ - 40), 6);
+});
+
+test.each([["through a mixer", true], ["on one input", false]])("two LFOs %s keep their sizes", (_, mixed) => {
+  const { get } = converted(
+    [["a", "LFO", { amount: 400 }], ["b", "LFO", { amount: 20 }], ["m", "Mixer3"], ["f", "FilterE", { frequency: 600 }]],
+    mixed
+      ? [["a", "Out", "m", "In1"], ["b", "Out", "m", "In2"], ["m", "Out", "f", "FreqMod1"]]
+      : [["a", "Out", "f", "FreqMod1"], ["b", "Out", "f", "FreqMod1"]],
+  );
+  const depth = (id) => get(id, "amount") * get("f", "FreqMod1Atten");
+  expect(depth("a")).toBeCloseTo(swing(1000, 200), 6);
+  expect(depth("b")).toBeCloseTo(swing(620, 580), 6);
+});
+
+test("an LFO turned down to share one knob gets its other knob turned up", () => {
+  const { get } = converted(
+    [["a", "LFO", { amount: 400 }], ["b", "LFO", { amount: 100 }], ["f", "FilterE", { frequency: 600 }], ["g", "FilterD", { frequency: 2000 }]],
+    [["a", "Out", "f", "FreqMod1"], ["b", "Out", "f", "FreqMod1"], ["b", "Out", "g", "FreqMod"]],
+  );
+  expect(get("b", "amount") * get("f", "FreqMod1Atten")).toBeCloseTo(swing(700, 500), 6);
+  expect(get("b", "amount") * get("g", "FreqModAtten")).toBeCloseTo(swing(2100, 1900), 6);
+});
+
+test("a note into FilterE's FreqMod2 at 12 dB still does nothing", () => {
+  const { get } = converted([["k", "Keyboard"], ["f", "FilterE", { frequency: 900 }]], [["k", "Note", "f", "FreqMod2"]]);
+  expect([get("f", "frequency"), get("f", "FreqMod2Atten")]).toEqual([900, 0]);
+});
+
+test("a negative frequency from a damaged file gives no NaN", () => {
+  const { get } = converted([["l", "LFO", { amount: 20 }], ["o", "OscB", { frequency: -5 }]], [["l", "Out", "o", "Pitch1"]]);
+  expect(Number.isFinite(get("o", "Pitch1Atten"))).toBe(true);
+});
+
+test("a cable moved from Slv to Out loses its grey colour", () => {
+  const old = patch([["a", "OscA"], ["f", "FilterC"]], [["a", "Slv", "f", "In"]]);
+  old.connections[0].color = "#9aa";
+  expect(migrateSignals(old).connections[0]).toEqual({ fromId: "a", fromPort: "Out", toId: "f", toPort: "In" });
 });
