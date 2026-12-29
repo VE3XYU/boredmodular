@@ -1,9 +1,9 @@
 // The canvas view: { x, y, zoom }. A canvas point p is drawn at x + p.x * zoom,
 // y + p.y * zoom, measured from the svg's top left corner.
 
-const ZOOM_LEVELS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const MIN_ZOOM = ZOOM_LEVELS[0];
-const MAX_ZOOM = ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 3;
+const STEP = 5; // percent
 
 // Space left between the patch and the window's edge.
 const EDGE = 20;
@@ -21,11 +21,12 @@ function zoomAt(view, at, zoom) {
   return { x: at.x - p.x * next, y: at.y - p.y * next, zoom: next };
 }
 
-// The next level up (dir 1) or down (dir -1). A pinch can stop between levels.
+// The next multiple of 5% up (dir 1) or down (dir -1). A pinch can stop between
+// them; within half a percent of one counts as being on it.
 function stepZoom(zoom, dir) {
-  return dir > 0
-    ? ZOOM_LEVELS.find((z) => z > zoom + 0.005) ?? MAX_ZOOM
-    : [...ZOOM_LEVELS].reverse().find((z) => z < zoom - 0.005) ?? MIN_ZOOM;
+  const steps = (zoom * 100) / STEP;
+  const next = dir > 0 ? Math.floor(steps + 0.1) + 1 : Math.ceil(steps - 0.1) - 1;
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, (next * STEP) / 100));
 }
 
 // Shift the view so the patch (bounds in canvas units, null when empty) is
@@ -44,4 +45,4 @@ function keepInView(view, bounds, size) {
   };
 }
 
-export { MAX_ZOOM, MIN_ZOOM, ZOOM_LEVELS, keepInView, stepZoom, toCanvas, zoomAt };
+export { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt };

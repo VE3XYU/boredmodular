@@ -1492,8 +1492,8 @@ export default function BoredModularEmulator() {
       if (e.buttons) return; // mid-drag
       const rect = refreshSvgRect();
       const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-      // A mouse wheel notch is about 100, a pinch step 1 to 10.
-      const delta = Math.max(-25, Math.min(25, e.deltaMode ? e.deltaY * 25 : e.deltaY));
+      // A mouse wheel notch is about 100, a pinch step 1 to 10. At most 5% each.
+      const delta = Math.max(-5, Math.min(5, e.deltaMode ? e.deltaY * 5 : e.deltaY));
       setView((v) => zoomAt(v, at, v.zoom * Math.exp(-delta * 0.01)));
     };
     svg.addEventListener("wheel", onWheel, { passive: false });

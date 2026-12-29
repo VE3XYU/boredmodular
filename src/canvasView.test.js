@@ -1,4 +1,4 @@
-import { MAX_ZOOM, MIN_ZOOM, ZOOM_LEVELS, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
+import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 
 const toScreen = (p, v) => ({ x: v.x + p.x * v.zoom, y: v.y + p.y * v.zoom });
 
@@ -33,21 +33,22 @@ describe("zoomAt", () => {
 });
 
 describe("stepZoom", () => {
-  test("walks through every level and back", () => {
+  test("moves 5% at a time, all the way up and back", () => {
+    const every5 = Array.from({ length: 41 }, (_, i) => (100 + i * 5) / 100);
     let z = MIN_ZOOM;
     const up = [z];
     while (z < MAX_ZOOM) up.push((z = stepZoom(z, 1)));
-    expect(up).toEqual(ZOOM_LEVELS);
+    expect(up).toEqual(every5);
     const down = [z];
     while (z > MIN_ZOOM) down.push((z = stepZoom(z, -1)));
-    expect(down.reverse()).toEqual(ZOOM_LEVELS);
+    expect(down.reverse()).toEqual(every5);
   });
 
-  test("goes to the next level from anywhere a pinch can stop, and holds at the ends", () => {
-    expect(stepZoom(1.37, 1)).toBe(1.5);
-    expect(stepZoom(1.37, -1)).toBe(1.25);
-    expect(stepZoom(1.5000001, -1)).toBe(1.25);
-    expect(stepZoom(1.4999999, 1)).toBe(1.75);
+  test("goes to the next multiple of 5% from anywhere a pinch can stop, and holds at the ends", () => {
+    expect(stepZoom(1.37, 1)).toBe(1.4);
+    expect(stepZoom(1.37, -1)).toBe(1.35);
+    expect(stepZoom(1.5000001, -1)).toBe(1.45);
+    expect(stepZoom(1.4999999, 1)).toBe(1.55);
     expect(stepZoom(MAX_ZOOM, 1)).toBe(MAX_ZOOM);
     expect(stepZoom(MIN_ZOOM, -1)).toBe(MIN_ZOOM);
   });

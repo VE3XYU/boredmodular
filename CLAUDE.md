@@ -32,7 +32,7 @@ src/
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + CATEGORIES (sidebar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
-├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom levels, keeping the patch in view
+├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── patchMigration.js         # Keeps patches saved before notes added to the tuning in tune
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
 └── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app
@@ -172,5 +172,5 @@ When adding a module that needs sync between params, extend this method.
 ## Known limitations (for future work)
 
 - **No MIDI input** — pitch comes from `Keyboard` (computer keys) and sequencers only.
-- **Zoom only magnifies** — 100% to 300% (`ZOOM_LEVELS`). It is not saved with the patch or between visits.
+- **Zoom only magnifies** — 100% to 300% in steps of 5% (`canvasView.js`). It is not saved with the patch or between visits.
 - **Connection type checking is minimal** — any output can connect to any input that isn't already filled. Audio-into-modulation usually works but may sound surprising.

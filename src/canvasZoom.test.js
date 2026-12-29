@@ -84,11 +84,11 @@ test("the buttons magnify the canvas in steps, and the number goes back to 100%"
   expect(view()).toEqual({ x: 0, y: 0, zoom: 1 });
   expect(button("Zoom out").disabled).toBe(true);
   click(button("Zoom in"));
-  expect(view().zoom).toBe(1.25);
-  expect(button("Reset zoom").textContent).toBe("125%");
+  expect(view().zoom).toBe(1.05);
+  expect(button("Reset zoom").textContent).toBe("105%");
   click(button("Zoom out"));
   expect(view().zoom).toBe(1);
-  for (let i = 0; i < 6; i++) click(button("Zoom in"));
+  for (let i = 0; i < 40; i++) click(button("Zoom in"));
   expect(view().zoom).toBe(3);
   expect(button("Zoom in").disabled).toBe(true);
   // The only module is still on screen, not pushed off the left or top.
@@ -113,8 +113,16 @@ test("Ctrl or Cmd with the wheel (or a trackpad pinch) zooms at the pointer; a p
   expect(view().zoom).toBeGreaterThan(z);
 });
 
+test("one notch of a mouse wheel zooms by about 5%", () => {
+  wheel(-120, { ctrlKey: true });
+  const first = view().zoom;
+  expect(first).toBeCloseTo(1.05, 2);
+  wheel(-3, { ctrlKey: true, deltaMode: 1 }); // Firefox counts lines
+  expect(view().zoom / first).toBeCloseTo(1.05, 2);
+});
+
 test("a module follows the pointer when dragged on a magnified canvas", () => {
-  for (let i = 0; i < 4; i++) click(button("Zoom in"));
+  for (let i = 0; i < 20; i++) click(button("Zoom in"));
   const m = modules()[0];
   const before = corner(m);
   mouse(m.querySelector("rect"), "mousedown", before.x + 30, before.y + 10);
@@ -126,7 +134,7 @@ test("a module follows the pointer when dragged on a magnified canvas", () => {
 });
 
 test("a module dropped from the sidebar lands under the pointer on a magnified canvas", async () => {
-  for (let i = 0; i < 4; i++) click(button("Zoom in"));
+  for (let i = 0; i < 20; i++) click(button("Zoom in"));
   await drop("LFO", 1100, 560);
   const c = corner(modules()[1]);
   expect(c.x).toBeCloseTo(1100);
@@ -134,7 +142,7 @@ test("a module dropped from the sidebar lands under the pointer on a magnified c
 });
 
 test("shift+drag over a module pans the canvas and leaves the module where it is", () => {
-  for (let i = 0; i < 4; i++) click(button("Zoom in"));
+  for (let i = 0; i < 20; i++) click(button("Zoom in"));
   const m = modules()[0];
   const place = m.getAttribute("transform");
   const v = view();
