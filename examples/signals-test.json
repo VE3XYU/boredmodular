@@ -2,7 +2,7 @@
   "_readme": "Notes and modulation as real signals in cables. A short melody over a slowly bending two-note drone should be heard as soon as it loads. Check: (1) turn the knob on LevAdd: the melody moves up and down, a semitone per unit, and stays in tune with itself; (2) LevAdd at 0 plays the notes as written in NoteSeqA; (3) turn MasterOsc's Pitch1 knob down to 0: both slaves stop bending, because they follow everything their master does; (4) turn MasterOsc Coarse: both slaves move and keep their fifth; (5) Amt on the LFO goes from 0 to 1, and 1 is full level.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 2,
+  "signalVersion": 3,
   "modules": [
     {
       "id": "mod_1",

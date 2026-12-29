@@ -524,13 +524,6 @@ const PANELS = {
   },
 
   // ── Modulators ──
-  // No exact counterpart in the manual; the ADSR-Env panel minus what it lacks.
-  Envelope: {
-    ...envelopeRight,
-    title: "Envelope",
-    h: 75,
-    ports: { In: [206, 63], Out: [OUT_X, 63] },
-  },
   ADSREnv: {
     ...envelopeRight,
     title: "ADSR-Env",

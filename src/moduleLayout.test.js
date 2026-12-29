@@ -315,7 +315,6 @@ const OLD_HEIGHTS = {
   PercOsc: 240,
   FilterC: 200,
   FilterE: 272,
-  Envelope: 128,
   ADSREnv: 200,
   LFO: 122,
   LFOA: 216,

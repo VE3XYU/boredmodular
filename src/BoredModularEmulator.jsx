@@ -1,9 +1,10 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
-import { PITCH_VERSION, SIGNAL_VERSION, migrateFilter, migratePitch, migrateSignals, migrateStereo } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION, migrateFilter, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
+import gatesDemo from "./demos/open-gates.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
@@ -1126,7 +1127,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))));
+      patch = migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch)))));
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));
@@ -2019,6 +2020,9 @@ export default function BoredModularEmulator() {
             </text>
             <text x="50%" y="50%" dy={64} fill="#999" style={{ cursor: "pointer" }} data-testid="vowel-demo" onClick={() => loadDemo(vowelDemo)}>
               ▶ Try the new filters: Vowel Glide
+            </text>
+            <text x="50%" y="50%" dy={96} fill="#999" style={{ cursor: "pointer" }} data-testid="gates-demo" onClick={() => loadDemo(gatesDemo)}>
+              ▶ Try the new triggers: Open Gates
             </text>
           </g>
         )}

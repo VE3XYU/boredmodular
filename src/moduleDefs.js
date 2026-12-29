@@ -239,15 +239,6 @@ const MODULE_DEFS = {
     description: "Equalizer: lifts or cuts the treble or bass",
   },
   // ── Modulators ──
-  Envelope: {
-    label: "Env",
-    category: "modulator",
-    color: "#c80",
-    inputs: ["In"],
-    outputs: ["Out"],
-    modInputs: [],
-    description: "ADSR Envelope generator",
-  },
   ADSREnv: {
     label: "ADSR",
     category: "modulator",
@@ -580,20 +571,20 @@ const MODULE_DEFS = {
 const CATEGORIES = [
   { key: "oscillator", label: "Oscillators", modules: ["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc", "OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM", "Noise", "PercOsc", "DrumSynth"] },
   { key: "filter", label: "Filters", modules: ["FilterA", "FilterB", "FilterC", "FilterD", "FilterE", "FilterF", "VocalFilter", "FilterBank", "EqMid", "EqShelving"] },
-  { key: "modulator", label: "Modulators", modules: ["Envelope", "ADSREnv", "LFO", "LFOA", "ClkGen", "RandomGen", "PortamentoA", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
+  { key: "modulator", label: "Modulators", modules: ["ADSREnv", "LFO", "LFOA", "ClkGen", "RandomGen", "PortamentoA", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
   { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner", "Fade1to2", "Fade2to1", "LevMult", "LevAdd", "OnOff", "Switch4to1", "Switch1to4"] },
   { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper", "Clip", "Overdrive", "WaveWrapper", "Quantizer", "Diode", "InvLevShift", "RingMod"] },
   { key: "io", label: "I/O", modules: ["Keyboard", "Output"] },
 ];
 
 // The toolbar's tabs: the manual's module groups in its order, each split into
-// sets with a line between them. Logic joins once it has a module. Envelope
-// and Delay are our own, so they come last in the group they suit.
+// sets with a line between them. Logic joins once it has a module. Delay
+// is our own, so it comes last in the group it suits.
 const TOOLBAR_GROUPS = [
   { key: "io", label: "In/Out", sets: [["Keyboard"], ["Output"]] },
   { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
   { key: "lfo", label: "LFO", sets: [["LFOA", "LFO"], ["ClkGen"], ["RandomGen"]] },
-  { key: "env", label: "Env", sets: [["ADSREnv"], ["Envelope"]] },
+  { key: "env", label: "Env", sets: [["ADSREnv"]] },
   { key: "filter", label: "Filter", sets: [["FilterA", "FilterB", "FilterC"], ["FilterD", "FilterE", "FilterF"], ["VocalFilter", "FilterBank"], ["EqMid", "EqShelving"]] },
   { key: "mixer", label: "Mixer", sets: [["Mixer3", "Mixer8"], ["GainControl", "XFade", "Panner", "Fade1to2", "Fade2to1"], ["LevMult", "LevAdd"], ["OnOff", "Switch4to1", "Switch1to4"], ["Amplifier"]] },
   { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "Diode", "Chorus"], ["InvLevShift"], ["Shaper"], ["RingMod"], ["Delay"]] },

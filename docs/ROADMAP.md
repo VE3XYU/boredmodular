@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-1. **Signals between modules:** two more PRs, Triggers next (see below).
+1. **Signals between modules:** one more PR, Clock and sequencers (see below).
 2. **Everything that waits on those:** Logic, most of Control Modifier, the LFO and Envelope groups.
 3. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
 
@@ -49,14 +49,14 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 10 Sequencer | 4 of 4 | none |
 | **Total** | **61 of 109** | **48** |
 
-`LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has two modules of its own, not counted: `Envelope` and `Delay` (a long echo). It once had a `Filter` too; old patches open with FilterE in its place.
+`LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has a module of its own, not counted: `Delay` (a long echo). It once had a `Filter` and an `Envelope` too; old patches open with FilterE and ADSREnv in their place.
 
 ## Signals between modules
 
 The design is in `SIGNALS.md`, approved on 2026-12-29. Three PRs:
 
 - [x] Pitch and scale
-- [ ] Triggers
+- [x] Triggers
 - [ ] Clock and sequencers
 
 ## Later: opening `.pch` files
@@ -83,7 +83,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 **Missing inputs, outputs and buttons**
 
-- ADSREnv: `Env` output, `Amp` input, Invert. Our `Envelope` does the same job with less and is retired in the Triggers PR.
+- ADSREnv: `Env` output, `Amp` input, Invert.
 - OscB: pulse-width input. FormantOsc: timbre input. LFO: rate input, `Slv`, Hi/Lo/Sub.
 - ClkGen: `Reset` input and `Slv`. PortamentoA: `On` input. ShortDelay: fixed 2.65 ms output.
 - Panner: separate L and R outputs. Mixer8: -6 dB button and level light. OscSineBank: a mute per partial.

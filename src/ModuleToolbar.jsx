@@ -58,7 +58,6 @@ const ICONS = {
   RandomGen: [{ d: "M-10 0C-8 -8 -6 -9 -4 -5S0 -3 2 -7S5 -9 6 -3S9 5 10 0" }, { t: "S", x: -6, y: 9, s: 11 }],
 
   ADSREnv: [{ d: "M-10 8L-6 -8L-2 -1H4L10 8" }, { d: "M-10 8H10" }],
-  Envelope: [{ d: "M-10 8L-6 -8L-2 -1H4L10 8Z", fill: true, color: "#6c6c6c" }, { d: "M-10 8L-6 -8L-2 -1H4L10 8" }],
 
   FilterA: [{ d: "M-10 -7H-3L10 -2" }, { t: "s6", x: -3, y: 8, s: 12 }],
   FilterB: [{ d: "M10 -7H3L-10 -2" }, { t: "s6", x: 3, y: 8, s: 12 }],

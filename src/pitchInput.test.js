@@ -151,7 +151,6 @@ test("DrumSynth's second oscillator keeps its ratio to the first", async () => {
   engine.setParam("drum", "slaveRatio", 2.5);
   addSignal("cv", 12 / 64);
   engine.connect("cv", "Out", "drum", "PitchMod");
-  drum.trigger();
   expect(drum._slaveOsc.frequency.level()).toBeCloseTo(500, 2);
 });
 
@@ -159,7 +158,6 @@ test("PercOsc's fine knob is in cents", async () => {
   const drum = await engine.createModule("drum", "PercOsc");
   engine.setParam("drum", "frequency", 440);
   engine.setParam("drum", "fine", 50);
-  drum.trigger();
   expect(native(drum)).toBeCloseTo(hz(69.5), 2);
 });
 
