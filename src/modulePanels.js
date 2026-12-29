@@ -566,11 +566,12 @@ const PANELS = {
   ClkGen: {
     title: "ClkGen",
     h: 45,
-    ports: { Clk24: [OUT_X, 9], Clk4: [OUT_X, 22], Sync: [OUT_X, 35] },
+    ports: { Reset: [14, 21], Clk24: [OUT_X, 9], Clk4: [OUT_X, 22], Sync: [OUT_X, 35] },
     knobs: { bpm: [138, 26, ATTEN] },
     lcds: { bpm: [71, 20, 53, 13] },
     buttons: [{ key: "active", toggle: ["off", "on"], text: "On", x: 154, y: 20, w: 24, h: 13 }],
-    labels: [["Rate", 97, 17], ["24 pulses/b", 234, 13, "end"], ["4 pulses/b", 234, 26, "end"], ["Sync", 234, 39, "end"]],
+    labels: [["Reset", 22, 25, "start"], ["Rate", 97, 17], ["24 pulses/b", 234, 13, "end"], ["4 pulses/b", 234, 26, "end"], ["Sync", 234, 39, "end"]],
+    edges: [[5, 21]],
   },
   RandomGen: {
     title: "RandomGen",

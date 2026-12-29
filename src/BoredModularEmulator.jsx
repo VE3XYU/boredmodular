@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
-import { PITCH_VERSION, SIGNAL_VERSION, migrateFilter, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateFilter, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
@@ -1126,7 +1126,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch)))));
+      patch = migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))))));
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));
@@ -1232,6 +1232,7 @@ export default function BoredModularEmulator() {
         }
         return next;
       });
+      engineRef.current.holdClocks();
       // Only commit connections the engine actually made. A tuple connect()
       // rejects (unknown/hostile port name, duplicate, missing module) would
       // otherwise render a phantom cable with no audio behind it AND round-trip
@@ -1240,14 +1241,13 @@ export default function BoredModularEmulator() {
         engineRef.current.connect(c.fromId, c.fromPort, c.toId, c.toPort)
       );
       // Restore per-module internal state (sequencer steps, etc.) after
-      // connections are in place. resetSeq() neutralises any ClkGen tick that
-      // may have advanced _currentStep during the awaited createModule loop.
+      // connections are in place, and only then let the clocks go.
       for (const m of patch.modules) {
         if (!m.internalState) continue;
         const audioMod = engineRef.current.modules.get(m.id);
         engineRef.current.restoreInternalState(audioMod, m.internalState);
-        if (audioMod && typeof audioMod.resetSeq === "function") audioMod.resetSeq();
       }
+      engineRef.current.startClocks();
       setModules(numberModules(rebuilt));
       setConnections(appliedConnections);
     },

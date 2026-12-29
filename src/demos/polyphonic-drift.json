@@ -1,7 +1,7 @@
 {
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 3,
+  "signalVersion": 4,
   "modules": [
     {
       "id": "mod_1",

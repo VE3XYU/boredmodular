@@ -17,9 +17,8 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-1. **Signals between modules:** one more PR, Clock and sequencers (see below).
-2. **Everything that waits on those:** Logic, most of Control Modifier, the LFO and Envelope groups.
-3. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
+1. **What waited on signals between modules:** Logic, most of Control Modifier, the LFO and Envelope groups.
+2. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -53,11 +52,11 @@ The manual does not give these, so the values are our choice until Matthew has l
 
 ## Signals between modules
 
-The design is in `SIGNALS.md`, approved on 2026-12-29. Three PRs:
+The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 
 - [x] Pitch and scale
 - [x] Triggers
-- [ ] Clock and sequencers
+- [x] Clock and sequencers
 
 ## Later: opening `.pch` files
 
@@ -85,7 +84,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 - ADSREnv: `Env` output, `Amp` input, Invert.
 - OscB: pulse-width input. FormantOsc: timbre input. LFO: rate input, `Slv`, Hi/Lo/Sub.
-- ClkGen: `Reset` input and `Slv`. PortamentoA: `On` input. ShortDelay: fixed 2.65 ms output.
+- ClkGen: `Slv`, which has nothing to drive until there are slave LFOs. PortamentoA: `On` input. ShortDelay: fixed 2.65 ms output.
 - Panner: separate L and R outputs. Mixer8: -6 dB button and level light. OscSineBank: a mute per partial.
 - Bypass button on Chorus and FilterE. Presets on DrumSynth.
 - Sequencers: `Snc`, `Link` (chains up to 128 steps), Loop, Clr; `Gclk`, Record and Stop/Go on the note sequencers; Rnd on CtrlSeq and NoteSeqB; Uni on CtrlSeq; Trigger/Gate mode on EventSeq; zoom on NoteSeqB.
@@ -99,7 +98,6 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 - Envelope times stop at 4 seconds (8 for release); the manual says 0.5 ms to 45 seconds.
 - Mixer8 levels start at 0.5; the manual says 100 of 127.
 - Noise switches between white and pink; the manual has a continuous knob. FormantOsc has a vowel selector where the manual has 127 timbres and Random.
-- ClkGen sends `Sync` on every beat; the manual sends it only on start and reset.
 
 **App**
 

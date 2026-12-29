@@ -1,0 +1,440 @@
+{
+  "_readme": "Clocks and sequencers as real signals in cables. As soon as it loads you should hear a kick on every beat, a tick between, a bass line whose filter buzzes, and a high blip with a rhythm of its own. Check: (1) the beat is steady, also while you drag modules; (2) the kick's clock goes through OnOff: switch it off and only the kick and tick stop; (3) press a key (A to K): the clock starts again, and kick and bass go back to step 1; (4) the high blip is clocked by an ordinary LFO: turn its Rate and it follows; its sequence resets itself after 6 steps, through a cable from its own Out2; (5) CtrlSeq runs from the 24 output, 6 times as fast as the others; (6) switch ClkGen off and on: everything it drives starts from step 1; (7) mute ClkGen: only the blip goes on.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 4,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 110
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "OnOff",
+      "x": 20,
+      "y": 95,
+      "params": {
+        "on": "on"
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "EventSeq",
+      "x": 20,
+      "y": 160,
+      "params": {
+        "steps": 16
+      },
+      "internalState": {
+        "triggers1": [
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ],
+        "triggers2": [
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          true
+        ]
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "NoteSeqA",
+      "x": 20,
+      "y": 265,
+      "params": {
+        "steps": 8
+      },
+      "internalState": {
+        "pitchValues": [
+          45,
+          57,
+          48,
+          60,
+          52,
+          57,
+          55,
+          48,
+          45,
+          57,
+          48,
+          60,
+          52,
+          57,
+          55,
+          48
+        ],
+        "gatePattern": [
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "CtrlSeq",
+      "x": 20,
+      "y": 400,
+      "params": {
+        "steps": 6
+      },
+      "internalState": {
+        "values": [
+          -20,
+          0,
+          12,
+          24,
+          10,
+          -8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "LFO",
+      "x": 20,
+      "y": 535,
+      "params": {
+        "rate": 3,
+        "waveform": "square"
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "EventSeq",
+      "x": 20,
+      "y": 640,
+      "params": {
+        "steps": 16
+      },
+      "internalState": {
+        "triggers1": [
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "triggers2": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 750,
+      "params": {}
+    },
+    {
+      "id": "mod_10",
+      "type": "PercOsc",
+      "x": 320,
+      "y": 20,
+      "params": {
+        "frequency": 55,
+        "decay": 0.25,
+        "punch": "on",
+        "level": 0.8
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "PercOsc",
+      "x": 320,
+      "y": 150,
+      "params": {
+        "frequency": 420,
+        "decay": 0.06,
+        "click": 0.8,
+        "level": 0.35
+      }
+    },
+    {
+      "id": "mod_12",
+      "type": "OscB",
+      "x": 320,
+      "y": 280,
+      "params": {
+        "waveform": "sawtooth"
+      }
+    },
+    {
+      "id": "mod_13",
+      "type": "FilterE",
+      "x": 320,
+      "y": 440,
+      "params": {
+        "frequency": 700,
+        "resonance": 6,
+        "FreqMod1Atten": 1
+      }
+    },
+    {
+      "id": "mod_14",
+      "type": "ADSREnv",
+      "x": 320,
+      "y": 600,
+      "params": {
+        "attack": 0.005,
+        "decay": 0.15,
+        "sustain": 0.3,
+        "release": 0.12
+      }
+    },
+    {
+      "id": "mod_15",
+      "type": "PercOsc",
+      "x": 620,
+      "y": 20,
+      "params": {
+        "frequency": 900,
+        "decay": 0.05,
+        "click": 0.2,
+        "level": 0.25
+      }
+    },
+    {
+      "id": "mod_16",
+      "type": "Mixer8",
+      "x": 620,
+      "y": 180,
+      "params": {
+        "level1": 0.6,
+        "level2": 0.6,
+        "level3": 0.6,
+        "level4": 0.6
+      }
+    },
+    {
+      "id": "mod_17",
+      "type": "Output",
+      "x": 620,
+      "y": 320,
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_2",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_3",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_4",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_4",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk24",
+      "toId": "mod_5",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_5",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out2",
+      "toId": "mod_7",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Gate",
+      "toId": "mod_1",
+      "toPort": "Reset"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out1",
+      "toId": "mod_10",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out2",
+      "toId": "mod_11",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Note",
+      "toId": "mod_12",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Gate",
+      "toId": "mod_14",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_12",
+      "fromPort": "Out",
+      "toId": "mod_13",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_13",
+      "toPort": "FreqMod1"
+    },
+    {
+      "fromId": "mod_13",
+      "fromPort": "Out",
+      "toId": "mod_14",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out1",
+      "toId": "mod_15",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_14",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_15",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_16",
+      "fromPort": "Out",
+      "toId": "mod_17",
+      "toPort": "InL"
+    }
+  ]
+}

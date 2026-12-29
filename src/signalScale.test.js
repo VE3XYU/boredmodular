@@ -1,5 +1,5 @@
 import AudioEngine from "./AudioEngine";
-import { BLOCK, fakeContext, loadProcessor } from "./testAudio";
+import { clockInto, BLOCK, fakeContext, loadProcessor } from "./testAudio";
 import { E4_FREQ, noteFreq, noteSignal } from "./units";
 
 // One scale for every signal: 1 is 64 units, and at a pitch input one unit is a
@@ -132,10 +132,10 @@ test.each(["LFO", "LFOA", "RandomGen"])("%s sends full level until Amt is turned
 
 test("a CtrlSeq step at 64 sends a full signal", async () => {
   const seq = await engine.createModule("m", "CtrlSeq");
-  seq._values[0] = 64;
-  seq._values[1] = -32;
-  seq.clockTick();
+  engine.restoreInternalState(seq, { values: [64, -32] });
+  const tick = clockInto(engine, seq);
+  tick();
   expect(seq.outputs.Out.level()).toBe(1);
-  seq.clockTick();
+  tick();
   expect(seq.outputs.Out.level()).toBe(-0.5);
 });
