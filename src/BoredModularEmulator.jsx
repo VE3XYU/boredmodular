@@ -5,6 +5,7 @@ import { PITCH_VERSION, migratePitch, migrateStereo } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
+import { moduleName, numberFor, numberModules } from "./moduleNames";
 import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
@@ -613,7 +614,7 @@ const ModuleNode = memo(function ModuleNode({
       }}
       style={{ cursor: "grab" }}
     >
-      <PanelFace layout={layout} color={def.color} />
+      <PanelFace layout={layout} color={def.color} name={moduleName(moduleState)} />
       {panel.graph && <PanelGraph {...panel.graph} params={params} />}
 
       <PanelButton
@@ -632,7 +633,7 @@ const ModuleNode = memo(function ModuleNode({
       >
         <title>Remove module</title>
         <rect x={layout.close.x} y={layout.close.y} width={layout.close.w} height={layout.close.h} fill="transparent" />
-        <text x={layout.close.x + layout.close.w / 2} y={11} textAnchor="middle" fill="#333" fontSize={14} fontWeight={700} fontFamily={FONT} pointerEvents="none">
+        <text x={layout.close.x + layout.close.w / 2} y={layout.close.y + 9} textAnchor="middle" fill="#333" fontSize={14} fontWeight={700} fontFamily={FONT} pointerEvents="none">
           ×
         </text>
       </g>
@@ -994,7 +995,7 @@ export default function BoredModularEmulator() {
           const delta = snapped.pushDown.deltaY;
           next = prev.map((m) => (pushIds.has(m.id) ? { ...m, y: m.y + delta } : m));
         }
-        return [...next, { id, type, x: pos.x, y: pos.y, params }];
+        return [...next, { id, type, num: numberFor(type, prev), x: pos.x, y: pos.y, params }];
       });
     },
     [initAudio]
@@ -1027,7 +1028,7 @@ export default function BoredModularEmulator() {
           pos.y += 25;
           attempts++;
         }
-        return [...prev, { id, type, x: pos.x, y: pos.y, params }];
+        return [...prev, { id, type, num: numberFor(type, prev), x: pos.x, y: pos.y, params }];
       });
     },
     [initAudio]
@@ -1184,7 +1185,7 @@ export default function BoredModularEmulator() {
         // Restore mute before reconnection so the lazy mute-gain (created on the
         // first connect from each port) starts at the right gain value.
         if (m.mute) engineRef.current.setMute(m.id, true);
-        rebuilt.push({ id: m.id, type, ...migratePosition(m, patch.layoutVersion), params, ...(m.mute ? { mute: true } : {}) });
+        rebuilt.push({ id: m.id, type, num: m.num, ...migratePosition(m, patch.layoutVersion), params, ...(m.mute ? { mute: true } : {}) });
       }
       // Update _idCounter
       const maxId = Math.max(...patch.modules.map((m) => parseInt(m.id.split("_")[1]) || 0), 0);
@@ -1227,7 +1228,7 @@ export default function BoredModularEmulator() {
         engineRef.current.restoreInternalState(audioMod, m.internalState);
         if (audioMod && typeof audioMod.resetSeq === "function") audioMod.resetSeq();
       }
-      setModules(rebuilt);
+      setModules(numberModules(rebuilt));
       setConnections(appliedConnections);
     },
     [modules, initAudio]

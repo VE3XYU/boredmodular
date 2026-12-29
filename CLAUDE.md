@@ -23,7 +23,7 @@ Tests cover panel layout (`src/moduleLayout.test.js`, which builds every module 
 
 ## Architecture
 
-The app is split across nine source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
+The app is split across the source files below. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
 
 ```
 src/
@@ -31,6 +31,7 @@ src/
 ├── AudioEngine.js            # AudioEngine class — all _create*() methods, connect/disconnect, setParam
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + CATEGORIES (sidebar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
+├── moduleNames.js            # The number after each module's name: OscA1, OscA2
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── patchMigration.js         # Updates old patches on load: tuning, and the Chorus's single output
@@ -140,6 +141,7 @@ These modules track their pitch and gate targets directly rather than through th
 - **Knob arrows** appear under a hovered knob (manual v3.0, page 27). `stepKnob` decides how far a click goes. They are drawn through a portal into the topmost canvas layer, with a stand-in for the knob's hit area, so cables cannot get between the pointer and the arrows.
 - **Pitch displays** show `frequency` with coarse and fine applied; dragging or typing there sets `frequency`.
 - **Sequencer and piano widgets** take their geometry from `panel.seq` / `panel.piano` and are rendered in `ModuleNode`.
+- **Numbers** — a module's `num` is shown after its title and saved with the patch. Numbers run per printed title, so `Mixer3` and `Mixer8`, both titled Mixer, share them. A freed number is used again. The layout leaves room for two digits.
 - **Saved patches** carry `layoutVersion`. Patches without it are from the 220-wide layout; `migratePosition` rescales them on load. Bump the version if module sizes change again.
 
 ### `setParam` cross-param handling
