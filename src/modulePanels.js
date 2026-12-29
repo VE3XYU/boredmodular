@@ -681,12 +681,11 @@ const PANELS = {
   Chorus: {
     title: "StereoChorus",
     h: 45,
-    // One stereo output here, where the manual has separate L and R jacks.
-    ports: { In: [206, 21], Out: [OUT_X, 21] },
+    ports: { In: [206, 21], L: [OUT_X, 10], R: [OUT_X, 34] },
     knobs: { depth: [112, 26, SMALL], mix: [153, 26, SMALL] },
     mute: [M_BESIDE_OUT, 21],
-    labels: [["Depth", 112, 13], ["Mix", 153, 13]],
-    lines: ["M213 21H223"],
+    labels: [["Depth", 112, 13], ["Mix", 153, 13], ["L", 232, 13], ["R", 232, 38]],
+    lines: ["M213 21H223M235 21H243M243 16V28"],
   },
   Shaper: {
     title: "Shaper",

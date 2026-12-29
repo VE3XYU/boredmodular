@@ -417,7 +417,7 @@ const MODULE_DEFS = {
     category: "effect",
     color: "#48a9bb",
     inputs: ["In"],
-    outputs: ["Out"],
+    outputs: ["L", "R"],
     modInputs: [],
     description: "Stereo chorus effect",
   },

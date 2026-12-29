@@ -27,14 +27,42 @@ class FakeNode {
   disconnect(target) {
     if (target) target.sources.delete(this);
   }
-  input() {
-    return [...this.sources].reduce((sum, s) => sum + s.level(), 0);
+  input(channel) {
+    return [...this.sources].reduce((sum, s) => sum + s.level(channel), 0);
   }
 }
 class FakeGain extends FakeNode {
   gain = new FakeParam(1);
+  level(channel) {
+    return this.input(channel) * this.gain.level();
+  }
+}
+// Channel 0 is left, 1 is right. A mono source has the same level in both.
+class FakeSplitter extends FakeNode {
+  connect(target, output, input) {
+    target.inputs[input].add({ level: () => this.input(output) });
+  }
+}
+class FakeMerger extends FakeNode {
+  inputs = [new Set(), new Set()];
+  level(channel) {
+    return [...this.inputs[channel]].reduce((sum, s) => sum + s.level(), 0);
+  }
+}
+// A steady signal has no delay to hear, so mark it with the delay time instead:
+// that tells one delay line from another.
+class FakeDelay extends FakeNode {
+  delayTime = new FakeParam(0);
+  level(channel) {
+    return this.input(channel) * this.delayTime.value;
+  }
+}
+class FakeOscillator extends FakeNode {
+  frequency = new FakeParam(440);
+  start() {}
+  stop() {}
   level() {
-    return this.input() * this.gain.level();
+    return 0;
   }
 }
 class FakeConstant extends FakeNode {
@@ -83,6 +111,10 @@ beforeEach(() => {
     createGain: () => new FakeGain(),
     createConstantSource: () => new FakeConstant(),
     createWaveShaper: () => new FakeShaper(),
+    createChannelSplitter: () => new FakeSplitter(),
+    createChannelMerger: () => new FakeMerger(),
+    createDelay: () => new FakeDelay(),
+    createOscillator: () => new FakeOscillator(),
   };
   addSource("src", { A: 0.5, B: 0.25, C: -0.5, D: 1 });
 });
@@ -387,4 +419,77 @@ test.each([
   engine.disconnect("cv", "High", "cable", port);
   engine.connect("cv", "Low", "cable", port);
   same(0);
+});
+
+test.each([
+  ["Fade1to2", "In", "Out1"],
+  ["Fade2to1", "In1", "Out"],
+])("a cable into %s is made and can be pulled again", async (type, input, output) => {
+  const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+  await engine.createModule("m", type);
+  engine.setParam("m", "fade", -1);
+  expect(engine.connect("src", "A", "m", input)).toBe(true);
+  expect(out("m", output)).toBe(0.5);
+  engine.disconnect("src", "A", "m", input);
+  expect(out("m", output)).toBe(0);
+  engine.connect("src", "A", "m", input);
+  engine.removeModule("m");
+  expect(engine.connections).toEqual([]);
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
+});
+
+// ─── Stereo ─────────────────────────────────────────────────────────────────
+
+test("StereoChorus has one voice on the left and another on the right, both with the dry signal", async () => {
+  await engine.createModule("m", "Chorus");
+  engine.connect("src", "D", "m", "In");
+  expect(out("m", "L")).toBeCloseTo(0.7 + 0.5 * 0.015);
+  expect(out("m", "R")).toBeCloseTo(0.7 + 0.5 * 0.02);
+  engine.setParam("m", "mix", 0);
+  expect([out("m", "L"), out("m", "R")]).toEqual([0.7, 0.7]);
+});
+
+describe("Output", () => {
+  // Left and right level at the speakers, with the level knob fully up.
+  const heard = () => [0, 1].map((channel) => engine.masterGain.level(channel));
+
+  beforeEach(async () => {
+    engine.masterGain = new FakeGain();
+    await engine.createModule("o", "Output");
+    engine.setParam("o", "level", 1);
+  });
+
+  test("sends L to the left and R to the right", () => {
+    engine.connect("src", "A", "o", "InL");
+    engine.connect("src", "C", "o", "InR");
+    expect(heard()).toEqual([0.5, -0.5]);
+  });
+
+  test.each(["InL", "InR"])("plays a cable in %s alone on both sides", (port) => {
+    engine.connect("src", "A", "o", port);
+    expect(heard()).toEqual([0.5, 0.5]);
+  });
+
+  test("goes back to both sides when one of the two cables is pulled", () => {
+    engine.connect("src", "A", "o", "InL");
+    engine.connect("src", "C", "o", "InR");
+    engine.disconnect("src", "A", "o", "InL");
+    expect(heard()).toEqual([-0.5, -0.5]);
+  });
+
+  test("keeps a panned signal where it is, through one jack or both", () => {
+    engine.modules.get("src").outputs.A.level = (channel) => [0.2, 0.8][channel];
+    engine.connect("src", "A", "o", "InL");
+    expect(heard()).toEqual([0.2, 0.8]);
+    engine.connect("src", "A", "o", "InR");
+    expect(heard()).toEqual([0.2, 0.8]);
+  });
+
+  test("mute silences both sides", () => {
+    engine.connect("src", "A", "o", "InL");
+    engine.connect("src", "C", "o", "InR");
+    engine.setMute("o", true);
+    expect(heard().map(Math.abs)).toEqual([0, 0]);
+  });
 });

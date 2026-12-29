@@ -33,7 +33,7 @@ src/
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
-├── patchMigration.js         # Keeps patches saved before notes added to the tuning in tune
+├── patchMigration.js         # Updates old patches on load: tuning, and the Chorus's single output
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
 └── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app
@@ -51,6 +51,7 @@ src/
   - `params: { name: { value, min, max, audioParam?, options?, label } }` — UI-facing param defs, optionally bound to an `AudioParam`
   - Optional method hooks: `trigger()`/`releaseEnv()` (envelopes), `playNote()`/`releaseNote()` (Keyboard), `clockTick()`/`resetSeq()` (sequencers), `_recalcFreq()` (slave oscs)
 - Final chain: modules → user patches → `Output` → `masterGain` → `analyser` → `ctx.destination`
+- `Output` plays `InL` on the left and `InR` on the right. A cable in only one of them plays on both sides (`_updateSides`), so a mono patch stays in the middle
 
 ### React state (declarative)
 
@@ -145,7 +146,7 @@ These modules track their pitch and gate targets directly rather than through th
 
 `AudioEngine.setParam` sets the `value` and (if present) writes the linked `AudioParam`, then runs module-specific branches for cross-param updates:
 
-- `Chorus`: rate → `_lfo2.frequency`, depth → `_lfoGain2.gain`
+- `Chorus`: rate → `_lfo2.frequency`, depth → `_lfoGain2.gain`, mix → `_wet2.gain`
 - `FilterC`/`FilterE`: sync freq/res across multiple internal filters; FilterE rewires on slope change
 - `XFade`: inverse gain on the other channel
 - `Fade1to2`/`Fade2to1`: one param drives two gains, both 0 at centre
