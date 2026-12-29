@@ -4,9 +4,11 @@ import { MODULE_DEFS, getPortSignalType } from "./moduleDefs";
 import { PanelFace, PanelGraph } from "./PanelControls";
 import { PANELS, formatParam, isWholeParam, resolvePitch, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
+  LABEL_FONT,
   LAYOUT_VERSION,
   MODULE_WIDTH,
   PORT_HIT_SIZE,
+  TITLE_FONT,
   getEditBox,
   getKnobArrowBox,
   getModuleHeight,
@@ -150,6 +152,24 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
       expect([r.name, o.name, hit]).toEqual([r.name, o.name, false]);
     });
   });
+});
+
+test.each(TYPES)("%s: a two-digit number, mute and remove leave the printed labels clear", (type) => {
+  const l = layoutOf(type);
+  const labels = l.panel.labels.map(([text, x, y, anchor = "middle"]) => {
+    const w = text.length * LABEL_FONT * (7 / 16);
+    return { name: text, x: anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x, y: y - 7, w, h: 7 };
+  });
+  const title = { name: "title", x: 4, y: 3, w: (l.panel.title.length + 2) * TITLE_FONT * (7 / 16), h: 9 };
+  // The × itself, smaller than the area that takes the click.
+  const cross = { name: "close", x: l.close.x + l.close.w / 2 - 3, y: l.close.y + 2, w: 6, h: 7 };
+  [title, { name: "mute", ...l.mute }, cross].forEach((r) => {
+    labels.forEach((o) => {
+      const hit = r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h;
+      expect([r.name, o.name, hit]).toEqual([r.name, o.name, false]);
+    });
+  });
+  expect(title.x + title.w).toBeLessThanOrEqual(Math.min(...[l.mute, l.close].filter((r) => r.y < 8).map((r) => r.x), MODULE_WIDTH));
 });
 
 // Jack hit areas are drawn above everything, so one over the box would take the click.

@@ -130,6 +130,7 @@ const PANELS = {
     resets: { fine: 0 },
     lcds: { frequency: [32, 21, 53, 13] },
     buttons: [{ key: "kbt", toggle: ["off", "on"], text: "KBT", x: 228, y: 4, w: 23, h: 13 }],
+    mute: [186, 8], // no room for it beside the title
     labels: [["Slv", 4, 25, "start"], ["Coarse", 104, 10], ["Fine", 135, 10], ["Pitch", 165, 19], ["Pitch", 206, 19]],
   },
   OscA: {
@@ -555,14 +556,14 @@ const PANELS = {
     lines: [inAmpOut(14), "M147 14H160M183 14H192V3H225V10"],
   },
   Mixer3: {
-    title: "Mixer3",
+    title: "Mixer",
     h: 30,
     ports: { In1: [97, 14], In2: [148, 14], In3: [199, 14], Out: [OUT_X, 14] },
     knobs: { level1: [119, 14, ATTEN], level2: [170, 14, ATTEN], level3: [221, 14, ATTEN] },
     labels: [["1", 87, 18], ["2", 138, 18], ["3", 189, 18]],
   },
   Mixer8: {
-    title: "Mixer8",
+    title: "Mixer",
     h: 60,
     ports: {
       ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`In${n}`, [17 + (n - 1) * 27, 22]])),
@@ -730,6 +731,7 @@ const PANELS = {
       ...["bipolar", "negative", "positive"].map((value, i) => ({ key: "range", value, glyph: value, x: 119 + i * 25, y: 7, w: 25, h: 13 })),
     ],
     mute: [11, 21], // the title leaves no room beside it
+    close: [25, 21],
     ...inBoxOut(14),
   },
   RingMod: {

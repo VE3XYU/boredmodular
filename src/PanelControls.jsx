@@ -323,7 +323,7 @@ function Port({ x, y, isOutput, signalType, isConnected }) {
 // Everything on a panel that never changes: body, title, frames, connecting
 // lines, icons and text. Memoized: a module keeps one layout object for life.
 
-const PanelFace = memo(function PanelFace({ layout, color }) {
+const PanelFace = memo(function PanelFace({ layout, color, name }) {
   const { panel, h, stripY, stripH, stripLabels, links } = layout;
   return (
     <g pointerEvents="none">
@@ -368,7 +368,7 @@ const PanelFace = memo(function PanelFace({ layout, color }) {
         <path key={`${x},${y}`} d={`M${x} ${y + 5}V${y - 4}M${x - 1.5} ${y - 2}L${x} ${y - 4}L${x + 1.5} ${y - 2}`} stroke={INK} strokeWidth={1} fill="none" />
       ))}
       <text x={4} y={11} fill={INK} fontSize={TITLE_FONT} fontFamily={FONT}>
-        {panel.title}
+        {name ?? panel.title}
       </text>
       <g fill={INK} fontSize={LABEL_FONT} fontFamily={FONT}>
         {panel.labels.map(([text, x, y, anchor = "middle"]) => (
