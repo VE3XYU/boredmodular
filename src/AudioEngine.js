@@ -7,6 +7,7 @@ import { E4_FREQ, noteSignal } from "./units";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
 const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 36)
+const SLAVE_LIMIT = 16; // a slave goes wherever its master does
 const FILTER_LIMIT = 2; // and 128 for a filter's frequency
 const LFO_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
 
@@ -47,6 +48,11 @@ function _fillPinkBuffer(data) {
     b6 = w * 0.115926;
   }
 }
+
+// A slave's own tuning, which counts from the master at its Mst input. Without
+// one that signal is 0, so it counts from E4.
+const slaveFreq = ({ partials, detune, fine, octShift }) =>
+  E4_FREQ * partials.value * Math.pow(2, detune.value / 12 + fine.value / 1200 + (octShift ? octShift.value : 0));
 
 class AudioEngine {
   constructor() {
@@ -218,8 +224,8 @@ class AudioEngine {
   // creates a GainNode wired outputNode → muteGain → (downstream inputs);
   // subsequent connects from the same port reuse it. setMute() flips every
   // mute gain on the module. Pushed onto _nodes for removeModule cleanup.
-  // Slave/clock/note-source paths return early in connect() and never reach
-  // here, so virtual signals propagate even when muted (documented limitation).
+  // Clock cables return early in connect() and never reach here; ClkGen checks
+  // for mute itself.
   _getOrCreateMuteGain(mod, port, outputNode) {
     // Null prototype: port names originate in patch files, and a plain {}
     // would let "toString" and friends resolve to Object.prototype members.
@@ -276,8 +282,6 @@ class AudioEngine {
       outputs: { Out: gain, Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FmMod: fmGain, Sync: osc, PWMod: pwModGain },
       _nodes: [osc, ...pitch.nodes, gain, fmGain, pwModGain],
-      _slaveTargets: [],
-      _frequency: E4_FREQ,
       ...this._tuning(pitch),
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
@@ -310,8 +314,6 @@ class AudioEngine {
       outputs: { Out: gain, Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FmMod: fmGain },
       _nodes: [osc, ...pitch.nodes, gain, fmGain],
-      _slaveTargets: [],
-      _frequency: E4_FREQ,
       ...this._tuning(pitch),
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
@@ -346,8 +348,6 @@ class AudioEngine {
       outputs: { Out: gain, Slv: pitch.slv },
       inputs: { PitchMod: pitch.node, FMA: fmGain, AM: gain.gain },
       _nodes: [osc, ...pitch.nodes, gain, fmGain],
-      _slaveTargets: [],
-      _frequency: E4_FREQ,
       ...this._tuning(pitch),
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
@@ -407,8 +407,6 @@ class AudioEngine {
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FMA: fmGain, ShapeMod: partialBus.gain },
       _nodes: [output, ...pitch.nodes, fmGain, partialBus,
         ...partials.flatMap(p => [p.osc, p.gain, p.partialFreqSrc, p.partialFmGain])],
-      _slaveTargets: [],
-      _frequency: E4_FREQ,
       ...this._tuning(pitch),
       _partials: partials,
       _partialBus: partialBus,
@@ -726,8 +724,6 @@ class AudioEngine {
       outputs: { Out: output, Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node },
       _nodes: [osc, ...pitch.nodes, ...filters, ...filterGains, output],
-      _slaveTargets: [],
-      _frequency: E4_FREQ,
       ...this._tuning(pitch),
       _filters: filters,
       _formantTable: FORMANT_TABLE,
@@ -773,8 +769,6 @@ class AudioEngine {
       outputs: { Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node },
       _nodes: [...pitch.nodes],
-      _slaveTargets: [], // { moduleId, mod } — slaves connected to Slv output
-      _frequency: E4_FREQ,
       ...this._tuning(pitch),
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
@@ -790,12 +784,14 @@ class AudioEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = waveform;
-    osc.frequency.value = 220;
+    const pitch = this._pitch(E4_FREQ, SLAVE_LIMIT);
+    osc.frequency.value = 0;
+    pitch.hz.connect(osc.frequency);
     gain.gain.value = 0.8;
     osc.connect(gain);
     osc.start();
 
-    const inputs = { Mst: null }; // Virtual input — handled in connect()
+    const inputs = { Mst: pitch.node };
     const modGains = {};
     if (modInputDefs.FMA) {
       const fmGain = this.ctx.createGain();
@@ -834,28 +830,15 @@ class AudioEngine {
       params.octShift = { value: 0, min: -3, max: 3, label: "Oct" };
     }
 
-    const allNodes = [osc, gain, ...Object.values(modGains)].filter(Boolean);
+    const allNodes = [osc, ...pitch.nodes, gain, ...Object.values(modGains)].filter(Boolean);
     const mod = {
       id, type, node: osc, outputNode: gain,
       outputs: { Out: gain },
       inputs,
       _nodes: allNodes,
-      _masterFreq: 0,
-      _masterModId: null,
-      _recalcFreq() {
-        // Free-run base of E4 (329.6 Hz) when no master is patched; tuning knobs still apply.
-        const base = this._masterFreq || 329.6;
-        const p = this.params;
-        const partial = p.partials.value;
-        const det = p.detune.value;
-        const fn = p.fine.value;
-        const octShift = p.octShift ? p.octShift.value : 0;
-        const freq = base * partial * Math.pow(2, det / 12) * Math.pow(2, fn / 1200) * Math.pow(2, octShift);
-        osc.frequency.setValueAtTime(freq, osc.context.currentTime);
-      },
+      ...this._tuning(pitch, slaveFreq),
       params,
     };
-    mod._recalcFreq();
     return mod;
   }
 
@@ -864,14 +847,16 @@ class AudioEngine {
     const osc = new AudioWorkletNode(this.ctx, 'sync-osc-processor', { numberOfInputs: 1 });
     const freqParam = osc.parameters.get('frequency');
     const waveParam = osc.parameters.get('waveform');
-    freqParam.value = 220;
+    const pitch = this._pitch(E4_FREQ, SLAVE_LIMIT);
+    freqParam.value = 0;
+    pitch.hz.connect(freqParam);
     waveParam.value = WAVE_INT[waveform] ?? WAVE_INT.sawtooth;
 
     const gain = this.ctx.createGain();
     gain.gain.value = 0.8;
     osc.connect(gain);
 
-    const inputs = { Mst: null, Sync: osc };
+    const inputs = { Mst: pitch.node, Sync: osc };
     const modGains = {};
     if (modInputDefs.FMA) {
       const fmGain = this.ctx.createGain();
@@ -907,29 +892,15 @@ class AudioEngine {
       params.octShift = { value: 0, min: -3, max: 3, label: "Oct" };
     }
 
-    const allNodes = [osc, gain, ...Object.values(modGains)];
+    const allNodes = [osc, ...pitch.nodes, gain, ...Object.values(modGains)];
     const mod = {
       id, type, node: osc, outputNode: gain,
       outputs: { Out: gain },
       inputs,
       _nodes: allNodes,
-      _masterFreq: 0,
-      _masterModId: null,
-      _freqParam: freqParam,
-      _recalcFreq() {
-        // Free-run base of E4 (329.6 Hz) when no master is patched; tuning knobs still apply.
-        const base = this._masterFreq || 329.6;
-        const p = this.params;
-        const partial = p.partials.value;
-        const det = p.detune.value;
-        const fn = p.fine.value;
-        const octShift = p.octShift ? p.octShift.value : 0;
-        const freq = base * partial * Math.pow(2, det / 12) * Math.pow(2, fn / 1200) * Math.pow(2, octShift);
-        this._freqParam.setValueAtTime(freq, osc.context.currentTime);
-      },
+      ...this._tuning(pitch, slaveFreq),
       params,
     };
-    mod._recalcFreq();
     return mod;
   }
 
@@ -938,7 +909,9 @@ class AudioEngine {
   }
   _createOscSlvB(id) {
     const pulse = new AudioWorkletNode(this.ctx, 'pulse-processor');
-    pulse.parameters.get('frequency').value = 220;
+    const pitch = this._pitch(E4_FREQ, SLAVE_LIMIT);
+    pulse.parameters.get('frequency').value = 0;
+    pitch.hz.connect(pulse.parameters.get('frequency'));
     pulse.parameters.get('pulseWidth').value = 0.5;
     const gain = this.ctx.createGain();
     gain.gain.value = 0.8;
@@ -946,19 +919,9 @@ class AudioEngine {
     const mod = {
       id, type: "OscSlvB", node: pulse, outputNode: gain,
       outputs: { Out: gain },
-      inputs: { Mst: null, PwMod: pulse.parameters.get('pulseWidth') },
-      _nodes: [pulse, gain],
-      _masterFreq: 0,
-      _masterModId: null,
-      _recalcFreq() {
-        // Free-run base of E4 (329.6 Hz) when no master is patched; tuning knobs still apply.
-        const base = this._masterFreq || 329.6;
-        const p = this.params;
-        const freq = base * p.partials.value
-          * Math.pow(2, p.detune.value / 12)
-          * Math.pow(2, p.fine.value / 1200);
-        pulse.parameters.get('frequency').setValueAtTime(freq, pulse.context.currentTime);
-      },
+      inputs: { Mst: pitch.node, PwMod: pulse.parameters.get('pulseWidth') },
+      _nodes: [pulse, ...pitch.nodes, gain],
+      ...this._tuning(pitch, slaveFreq),
       params: {
         partials: { value: 1, min: 0.03125, max: 32, label: "Partials" },
         detune: { value: 0, min: -24, max: 24, label: "Detune" },
@@ -967,7 +930,6 @@ class AudioEngine {
         level: { value: 0.8, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
       },
     };
-    mod._recalcFreq();
     return mod;
   }
   _createOscSlvC(id) {
@@ -994,17 +956,22 @@ class AudioEngine {
     mixInGain.gain.value = 1;
     mixInGain.connect(output);
 
+    const pitch = this._pitch(E4_FREQ, SLAVE_LIMIT);
+
     const oscs = [];
     const gains = [];
-    const freqParams = [];
-    const inputs = { Mst: null, Sync: syncFanOut, MixIn: mixInGain };
+    const ratios = []; // each partial's place above the master
+    const inputs = { Mst: pitch.node, Sync: syncFanOut, MixIn: mixInGain };
     const params = {};
 
     for (let i = 0; i < 6; i++) {
       const n = i + 1;
       const osc = new AudioWorkletNode(this.ctx, 'sync-osc-processor', { numberOfInputs: 1 });
       const fp = osc.parameters.get('frequency');
-      fp.value = 220 * n;
+      const ratio = this._gain(n);
+      fp.value = 0;
+      pitch.hz.connect(ratio);
+      ratio.connect(fp);
       osc.parameters.get('waveform').value = WAVE_INT.sine;
       const g = this.ctx.createGain();
       g.gain.value = i === 0 ? 1 : 0.5 / n;
@@ -1013,7 +980,7 @@ class AudioEngine {
       syncFanOut.connect(osc);
       oscs.push(osc);
       gains.push(g);
-      freqParams.push(fp);
+      ratios.push(ratio);
       inputs[`AM${n}`] = g.gain;
       params[`tune${n}`] = { value: n, min: 0.03125, max: 32, label: `Tune${n}` };
       params[`fine${n}`] = { value: 0, min: -50, max: 50, label: `Fine${n}` };
@@ -1024,30 +991,15 @@ class AudioEngine {
       id, type: "OscSineBank", node: oscs[0], outputNode: output,
       outputs: { Out: output },
       inputs,
-      _nodes: [...oscs, ...gains, output, syncFanOut, mixInGain],
+      _nodes: [...pitch.nodes, ...oscs, ...ratios, ...gains, output, syncFanOut, mixInGain],
       _oscs: oscs,
-      _freqParams: freqParams,
-      _masterFreq: 0,
-      _masterModId: null,
-      _recalcFreq() {
-        // Free-run base of E4 (329.6 Hz) when no master is patched; per-partial tuning still applies.
-        const base = this._masterFreq || 329.6;
-        const p = this.params;
-        const now = oscs[0].context.currentTime;
-        for (let i = 0; i < 6; i++) {
-          const n = i + 1;
-          const tune = p[`tune${n}`].value;
-          const fine = p[`fine${n}`].value;
-          const freq = base * tune * Math.pow(2, fine / 1200);
-          freqParams[i].setValueAtTime(freq, now);
-        }
-      },
+      _ratios: ratios,
+      ...this._tuning(pitch, () => E4_FREQ),
       params: {
         ...params,
         masterLevel: { value: 0.6, min: 0, max: 1, audioParam: output.gain, label: "MstLvl" },
       },
     };
-    mod._recalcFreq();
     return mod;
   }
 
@@ -1075,10 +1027,7 @@ class AudioEngine {
   }
 
   _retune(mod) {
-    const freq = mod._baseFreq(mod.params);
-    mod._pitch.base.setValueAtTime(freq, this.ctx.currentTime);
-    mod._frequency = freq;
-    this._propagateToSlaves(mod);
+    mod._pitch.base.setValueAtTime(mod._baseFreq(mod.params), this.ctx.currentTime);
   }
 
   // A modulation input for knobs without a pitch: a full signal moves them
@@ -1087,17 +1036,6 @@ class AudioEngine {
     const depth = this._gain(travel);
     params.forEach((p) => depth.connect(p));
     return depth;
-  }
-
-  _propagateToSlaves(masterMod) {
-    if (!masterMod._slaveTargets) return;
-    masterMod._slaveTargets.forEach(({ moduleId }) => {
-      const slaveMod = this.modules.get(moduleId);
-      if (slaveMod) {
-        slaveMod._masterFreq = masterMod._frequency;
-        if (slaveMod._recalcFreq) slaveMod._recalcFreq();
-      }
-    });
   }
 
   // ── Filters ──────────────────────────────────────────────────────────────
@@ -2726,16 +2664,8 @@ class AudioEngine {
     const inputNode = Object.prototype.hasOwnProperty.call(toMod.inputs, toPort)
       ? toMod.inputs[toPort] : undefined;
 
-    // Master/Slave connection: Slv output -> Mst input (virtual, no audio)
-    if (fromPort === "Slv" && toPort === "Mst" && toMod._recalcFreq) {
-      if (!fromMod._slaveTargets) fromMod._slaveTargets = [];
-      fromMod._slaveTargets.push({ moduleId: toId });
-      toMod._masterModId = fromId;
-      toMod._masterFreq = fromMod._frequency || fromMod.params.frequency?.value || 220;
-      toMod._recalcFreq();
-      this.connections.push({ fromId, fromPort, toId, toPort });
-      return true;
-    }
+    // Grey cables carry a pitch that only another module's Mst input can read.
+    if ((fromPort === "Slv") !== (toPort === "Mst")) return false;
 
     // Clock subscriber: clock output -> sequencer Clk input
     if (toPort === "Clk" && toMod.clockTick) {
@@ -2756,8 +2686,9 @@ class AudioEngine {
     if (!outputNode || !inputNode) return false;
 
     try {
-      const muteGain = this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
-      muteGain.connect(inputNode);
+      // Mute stops a module's sound, not the pitch its slaves follow.
+      const source = fromPort === "Slv" ? outputNode : this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
+      source.connect(inputNode);
       this.connections.push({ fromId, fromPort, toId, toPort });
       this._updateIdle(toMod);
       this._updateSides(toMod);
@@ -2785,20 +2716,6 @@ class AudioEngine {
     const fromMod = this.modules.get(fromId);
     const toMod = this.modules.get(toId);
     if (!fromMod || !toMod) return;
-
-    // Master/Slave disconnect
-    if (fromPort === "Slv" && toPort === "Mst" && fromMod._slaveTargets) {
-      fromMod._slaveTargets = fromMod._slaveTargets.filter(s => s.moduleId !== toId);
-      if (toMod._masterModId === fromId) {
-        toMod._masterModId = null;
-        toMod._masterFreq = 0;
-        toMod._recalcFreq();
-      }
-      this.connections = this.connections.filter(
-        (c) => !(c.fromId === fromId && c.fromPort === fromPort && c.toId === toId && c.toPort === toPort)
-      );
-      return;
-    }
 
     // Clock subscriber disconnect
     if (toPort === "Clk" && fromMod._clockSubscribers) {
@@ -2867,20 +2784,6 @@ class AudioEngine {
     if (mod.type === "ClkGen" && mod._timerId) {
       clearTimeout(mod._timerId);
       mod._active = false;
-    }
-    // Clean up master->slave references
-    if (mod._slaveTargets) {
-      mod._slaveTargets.forEach(({ moduleId }) => {
-        const slave = this.modules.get(moduleId);
-        if (slave) { slave._masterModId = null; slave._masterFreq = 0; slave._recalcFreq(); }
-      });
-    }
-    // Clean up slave->master references
-    if (mod._masterModId) {
-      const master = this.modules.get(mod._masterModId);
-      if (master && master._slaveTargets) {
-        master._slaveTargets = master._slaveTargets.filter(s => s.moduleId !== id);
-      }
     }
     // Stop and disconnect all internal nodes
     const nodes = mod._nodes || [mod.node, mod.outputNode].filter(Boolean);
@@ -3139,14 +3042,11 @@ class AudioEngine {
         mod.node.parameters.get("waveform").setValueAtTime(w, this.ctx.currentTime);
       }
     }
-    // Slave oscillators: recalc on partial/detune/fine/octShift change
-    const isSlaveType = mod.type?.startsWith("OscSlv") || mod.type === "OscSineBank";
-    if (isSlaveType && (paramName === "partials" || paramName === "detune" || paramName === "fine" || paramName === "octShift")) {
-      if (mod._recalcFreq) mod._recalcFreq();
-    }
-    // OscSineBank: recalc on tune/fine changes
-    if (mod.type === "OscSineBank" && (paramName.startsWith("tune") || paramName.startsWith("fine"))) {
-      if (mod._recalcFreq) mod._recalcFreq();
+    // OscSineBank: where each partial sits above the master
+    const partial = mod.type === "OscSineBank" && /^(?:tune|fine)(\d)$/.exec(paramName);
+    if (partial) {
+      const [tune, fine] = ["tune", "fine"].map((k) => mod.params[k + partial[1]].value);
+      mod._ratios[partial[1] - 1].gain.setValueAtTime(tune * Math.pow(2, fine / 1200), this.ctx.currentTime);
     }
     // OscSlvA waveform string -> integer for sync-osc-processor
     if (mod.type === "OscSlvA" && paramName === "waveform") {

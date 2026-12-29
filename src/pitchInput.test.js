@@ -163,6 +163,89 @@ test("PercOsc's fine knob is in cents", async () => {
   expect(native(drum)).toBeCloseTo(hz(69.5), 2);
 });
 
+describe("a slave", () => {
+  const slaveFreq = (id = "slv") => {
+    const m = engine.modules.get(id);
+    return (m.node.frequency || m.node.parameters.get("frequency")).level();
+  };
+  beforeEach(() => engine.createModule("mst", "MasterOsc"));
+
+  test.each(["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSlvFM"])("%s follows a signal at its master's pitch input", async (type) => {
+    await engine.createModule("slv", type);
+    addSignal("lfo", 12 / 64);
+    engine.connect("mst", "Slv", "slv", "Mst");
+    engine.connect("lfo", "Out", "mst", "Pitch1");
+    expect(slaveFreq()).toBeCloseTo(hz(76), 2);
+  });
+
+  test("follows the master's coarse knob while a note is held", async () => {
+    await engine.createModule("slv", "OscSlvC");
+    const seq = await addSeq("seq", [57]);
+    engine.connect("mst", "Slv", "slv", "Mst");
+    engine.connect("seq", "Note", "mst", "Pitch1");
+    seq.clockTick();
+    engine.setParam("mst", "coarse", -12);
+    expect(slaveFreq()).toBeCloseTo(hz(45), 2);
+  });
+
+  test("keeps its own partials, detune and fine on top", async () => {
+    await engine.createModule("slv", "OscSlvC");
+    engine.connect("mst", "Slv", "slv", "Mst");
+    engine.setParam("slv", "partials", 2);
+    engine.setParam("slv", "detune", 7);
+    engine.setParam("slv", "fine", 50);
+    expect(slaveFreq()).toBeCloseTo(hz(64 + 12 + 7.5), 2);
+  });
+
+  test("OscSineBank keeps each partial's ratio", async () => {
+    const bank = await engine.createModule("bank", "OscSineBank");
+    engine.setParam("mst", "frequency", 110);
+    engine.connect("mst", "Slv", "bank", "Mst");
+    const freqs = () => bank._oscs.map((o) => o.parameters.get("frequency").level());
+    freqs().forEach((f, i) => expect(f).toBeCloseTo(110 * (i + 1), 2));
+    engine.setParam("bank", "tune2", 3);
+    engine.setParam("bank", "fine2", 50);
+    expect(freqs()[1]).toBeCloseTo(330 * 2 ** (0.5 / 12), 2);
+  });
+
+  test("rests at E4 without a master, and goes back there when its master is removed", async () => {
+    await engine.createModule("slv", "OscSlvC");
+    expect(slaveFreq()).toBeCloseTo(E4, 2);
+    engine.setParam("mst", "frequency", 110);
+    engine.connect("mst", "Slv", "slv", "Mst");
+    expect(slaveFreq()).toBeCloseTo(110, 2);
+    engine.removeModule("mst");
+    expect(slaveFreq()).toBeCloseTo(E4, 2);
+  });
+
+  test("does not move when its master is muted", async () => {
+    await engine.createModule("slv", "OscSlvC");
+    engine.setParam("mst", "frequency", 110);
+    engine.setMute("mst", true);
+    engine.connect("mst", "Slv", "slv", "Mst");
+    expect(slaveFreq()).toBeCloseTo(110, 2);
+    engine.setMute("mst", false);
+    engine.setMute("mst", true);
+    expect(slaveFreq()).toBeCloseTo(110, 2);
+  });
+
+  test("lets go when the cable is pulled", async () => {
+    await engine.createModule("slv", "OscSlvC");
+    engine.setParam("mst", "frequency", 110);
+    engine.connect("mst", "Slv", "slv", "Mst");
+    engine.disconnect("mst", "Slv", "slv", "Mst");
+    expect(slaveFreq()).toBeCloseTo(E4, 2);
+  });
+
+  test("only takes a grey cable, and a grey cable fits nothing else", async () => {
+    await engine.createModule("slv", "OscSlvC");
+    await engine.createModule("osc", "OscB");
+    expect(engine.connect("osc", "Out", "slv", "Mst")).toBe(false);
+    expect(engine.connect("mst", "Slv", "osc", "Pitch1")).toBe(false);
+    expect(engine.connections).toEqual([]);
+  });
+});
+
 describe("patches saved before notes added to the tuning", () => {
   const old = {
     modules: [
