@@ -23,7 +23,7 @@ Tests cover panel layout (`src/moduleLayout.test.js`, which builds every module 
 
 ## Architecture
 
-The app is split across ten source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
+The app is split across the source files below. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
 
 ```
 src/

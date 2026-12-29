@@ -1999,7 +1999,7 @@ export default function BoredModularEmulator() {
 
       </div>
 
-      {/* Magnify the canvas */}
+      {/* Zoom the canvas */}
       <div
         style={{
           position: "fixed",
