@@ -6,7 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Browser-based modular synthesizer — a spiritual homage to the patch-cord modular tradition, not a clone of any specific hardware. Users drop modules on an SVG canvas, patch them with virtual cables (output → input), tweak params, and hear the result through the Web Audio API. The goal is usable sound design — accurate workflow and sonic character, not cycle-accurate DSP.
 
-**Spec is the source of truth for module shape.** The PDF (`sourcemats/Bored Modular English User Manual - module reference only.pdf`) and derived `sourcemats/BORED_MODULAR_DESIGN.md` are canonical for what each module should do — params, ranges, IO, behavior. The "homage, not clone" framing above scopes narrowly to *implementation-level* fidelity (Web Audio approximations, AudioWorklet optional, DSP graph freedom) — not to feature/parameter/IO divergence. See `sourcemats/MODULE_PLAYBOOK.md` §2 for the audit methodology and disposition rules that codify this.
+**The goal is all 109 modules in the manual.** `docs/ROADMAP.md` says what exists, what is next, and which gaps are known. It is the only planning document: update it in the same PR as the work.
+
+**The manual is the source of truth for module shape** — params, ranges, IO, behaviour, panel. "Homage, not a clone" covers only how the audio is produced inside a module (Web Audio approximations are fine), never features. In order of authority:
+
+1. The two PDFs in `sourcemats/`: the full v3.0 manual, which also covers signals, cables, curves and headroom, and the module-reference excerpt. They are git-ignored, so they exist only in the main checkout, not in worktrees.
+2. `sourcemats/BORED_MODULAR_DESIGN.md` (each module's params and ports) and `sourcemats/MODULE_LAYOUTS.md` (panels in words), both written from the PDFs.
+
+Where a module differs from the manual, that is a gap to fix, unless the roadmap's "Decided" list says otherwise. An extra control is fine if it replaces nothing in the manual.
 
 Built with Create React App, React 18, no extra runtime deps. The published name is "bored modular".
 
@@ -19,7 +26,7 @@ npm run build    # production build to build/
 CI=true npm test # layout and signal-level tests (single run)
 ```
 
-Tests cover panel layout (`src/moduleLayout.test.js`, which builds every module against a stubbed AudioContext) and steady signal levels through gain, offset and switch modules (`src/AudioEngine.test.js`, on a small stand-in for Web Audio). Everything else about audio is still verified in the browser. No lint script and no typecheck. Node ≥ 16.
+Tests sit beside the source as `src/*.test.js`: panel layout (every module, built against a stubbed AudioContext), signal levels, pitch, patch migration, zoom, numbering, toolbar, knob arrows and the featured demo. They run on a small stand-in for Web Audio, so sound itself is still checked in the browser. No lint script and no typecheck. Node ≥ 16. Every push to `main` deploys the live site, and the deploy does not run the tests.
 
 ## Architecture
 
@@ -77,11 +84,11 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 6. A `PANELS` entry (`modulePanels.js`). Without one the module still works: everything lands in the strip
 7. Its place in `TOOLBAR_GROUPS` (`moduleDefs.js`) and an icon in `ICONS` (`ModuleToolbar.jsx`). The toolbar follows the manual's ten groups, the sidebar our own `CATEGORIES`
 
-For module fidelity work — auditing existing modules against the spec corpus, classifying divergences, applying fixes, recording dispositions — see `sourcemats/MODULE_PLAYBOOK.md`. It carries the audit methodology, the divergence rationale rule (when `keep-as-divergence` is justified vs. when the divergence is a defect to fix or defer), batch sizing guidance, patch-load safety rules, and the per-batch retrospective log. The playbook references CLAUDE.md back for the module-system mechanics this section covers.
+**Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
 ### Modules (56 total, by category)
 
-The manual has 109. `docs/plans/2026-12-26-001-feat-module-coverage-plan.md` lists the ones still missing.
+The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
 - **Oscillators** (16): `OscA`, `OscB`, `OscC`, `MasterOsc`, `SpectralOsc`, `FormantOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `PercOsc`, `DrumSynth`
 - **Filters** (3): `Filter`, `FilterC` (3-output LP/BP/HP), `FilterE` (12/24 dB slope)
@@ -112,9 +119,9 @@ Slave oscillators (`OscSlvA`–`E`, `OscSlvFM`, `OscSineBank`) take pitch from a
 
 `ClkGen` drives sequencers (`EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`) via subscriber lists, not audio:
 
-- ClkGen schedules `setTimeout` ticks at 24 PPQN; on quarter notes (`Clk4`) it calls every `_clockSubscribers[].clockTick()`, on bar boundaries (`Sync`) it calls every `_resetSubscribers[].resetSeq()`.
+- ClkGen schedules `setTimeout` ticks at 24 per beat. Every 6th tick (`Clk4`, four per beat) it calls every `_clockSubscribers[].clockTick()`; every 24th (`Sync`, once per beat) it calls every `_resetSubscribers[].resetSeq()`.
 - Sequencer `Clk` and `Rst` inputs are virtual (`null`); `connect()` recognises them and pushes onto the clock module's subscriber list.
-- The sequencer's own `Clk24`/`Clk4`/`Sync` are `ConstantSourceNode`s that pulse 0→1→0 — useful as audio-rate triggers if patched into envelope mod inputs, but the clock-tick logic above is the primary mechanism.
+- ClkGen's outputs are also `ConstantSourceNode`s that pulse 0→1→0, but nothing detects an edge on a cable: patched anywhere other than a sequencer's `Clk` or `Rst`, a clock triggers nothing (see the roadmap).
 
 ### Note-source pattern (Keyboard, NoteSeqA, NoteSeqB)
 
