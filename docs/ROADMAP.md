@@ -1,6 +1,17 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual.** 53 exist. Each one matches the manual's panel, controls, ranges and ports. Only the audio processing inside a module may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 53 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+
+**One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
+
+## Going beyond the original
+
+The manual is the least a module does, not the most. Its limits often came from the processing power of the time, such as a Delay of only 2.65 ms, and we don't have those limits. We can extend modules and add new ones, with these rules:
+
+- **Keep the original inside.** Every manual control, port and range stays available, and some setting of the extras makes the module behave as the manual describes. An imported patch would use that setting.
+- **Extend or add, don't replace.** Go past a range or add a control in the strip. If the result would be a different module, make it a new one, as with our long `Delay`.
+- **Keep additions recognizable as ours**, listed under Coverage and not counted in the 109.
+- **Agree on each extension with Matthew first.** This is room to grow, not a reason to add things unasked.
 
 This is the only planning document. If it disagrees with something older in the git history, this file wins. Update it in the same PR as the work it describes.
 
@@ -44,15 +55,27 @@ The design has to settle:
 - one unit for pitch and modulation. Cables carry raw Web Audio values today, so an LFO at a Pitch input shifts in Hz, not semitones
 - master and slave links outside the oscillators: `Slv` on the LFOs and ClkGen, `Mst` on RandomGen and the slave LFOs
 
+## Later: opening `.pch` files
+
+Needs its own design. What we know it depends on:
+
+- all the modules a patch uses, with their manual ports and controls
+- the signal design above, since patches rely on gates and pitch passing through modules
+- a table from the file's modules, ports and control values to ours, and a clear message for anything we can't load
+- several voices at once, and probably morph groups. The app plays one voice today
+
+The file format has not been researched yet.
+
 ## Gaps in modules we already have
 
 Checked against the code on 2026-12-29. A gap is work to do, not a decision to differ.
 
-**Controls and inputs that do nothing**
+**Controls and inputs that do nothing, or not what they should**
 
 - `KBT` on MasterOsc, OscB, OscC, SpectralOsc and FormantOsc. It is missing from OscA, LFOA and FilterE. OscC and FormantOsc show a knob where the manual has a button.
 - LFOA: the `Rst` input, the Phase knob and the Random waveform. `SlvOut` carries audio, not a slave rate.
 - FilterC: `FreqMod` and `ResMod` reach only the LP output.
+- ShortDelay: the dry signal is always mixed into `Out`, so no setting gives the manual's plain delay.
 - FilterE: `FreqMod2` does nothing at 12 dB. At 24 dB each frequency input moves only one of the two filters, and `ResMod` only the first.
 - ADSREnv: the Log curve sounds the same as Linear.
 
@@ -83,10 +106,10 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 ## Decided: we differ here on purpose
 
-Do not file these as gaps.
+Do not file these as gaps. Opening `.pch` files may reopen some of them.
 
 - Extra controls the manual lacks, such as `level` on oscillators, `frequency` in Hz, modulation depth knobs, feedback and mix on ShortDelay, and a curve per ADSREnv segment. They sit in the strip under the panel.
 - Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127.
 - `Output` has no bus selector, because a browser has one output.
-- No Mono button on LFOs while the app plays one voice.
+- No Mono button on LFOs for now, while the app plays one voice.
 - Summed modulation is not limited to ±64 units, except at pitch inputs.

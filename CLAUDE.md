@@ -6,14 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Browser-based modular synthesizer — a spiritual homage to the patch-cord modular tradition, not a clone of any specific hardware. Users drop modules on an SVG canvas, patch them with virtual cables (output → input), tweak params, and hear the result through the Web Audio API. The goal is usable sound design — accurate workflow and sonic character, not cycle-accurate DSP.
 
-**The goal is all 109 modules in the manual.** `docs/ROADMAP.md` says what exists, what is next, and which gaps are known. It is the only planning document: update it in the same PR as the work.
+**The goal is all 109 modules in the manual, with room to extend them and add our own.** One day the app should also open the original's `.pch` patches and sound approximately similar. `docs/ROADMAP.md` says what exists, what is next, and which gaps are known. It is the only planning document: update it in the same PR as the work.
 
-**The manual is the source of truth for module shape** — params, ranges, IO, behaviour, panel. "Homage, not a clone" covers only how the audio is produced inside a module (Web Audio approximations are fine), never features. In order of authority:
+**The manual is the source of truth for module shape** — params, ranges, IO, behaviour, panel. "Homage, not a clone" covers only how the audio is produced inside a module (Web Audio approximations are fine), never a missing or changed feature. In order of authority:
 
 1. The two PDFs in `sourcemats/`: the full v3.0 manual, which also covers signals, cables, curves and headroom, and the module-reference excerpt. They are git-ignored, so they exist only in the main checkout, not in worktrees.
 2. `sourcemats/BORED_MODULAR_DESIGN.md` (each module's params and ports) and `sourcemats/MODULE_LAYOUTS.md` (panels in words), both written from the PDFs.
 
-Where a module differs from the manual, that is a gap to fix, unless the roadmap's "Decided" list says otherwise. An extra control is fine if it replaces nothing in the manual.
+Where a module differs from the manual, that is a gap to fix, unless the roadmap's "Decided" list says otherwise. The manual is the least a module does, not the most: longer ranges, extra controls and new modules are welcome once Matthew agrees to them, as long as some setting still gives the original behaviour (roadmap, "Going beyond the original").
 
 Built with Create React App, React 18, no extra runtime deps. The published name is "bored modular".
 
