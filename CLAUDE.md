@@ -88,7 +88,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (62 total, by category)
+### Modules (72 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
@@ -97,6 +97,7 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 - **Modulators** (10): `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `PortamentoA`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
 - **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
+- **Logic** (10): `PosEdgeDelay`, `NegEdgeDelay`, `Pulse`, `LogicDelay`, `LogicInv`, `LogicProc`, `CompareLev`, `CompareAB`, `ClkDiv`, `ClkDivFix`
 - **I/O** (2): `Keyboard` (playable), `Output`
 
 ### Port semantics
@@ -125,6 +126,7 @@ A module starts on what arrives at its own inputs: above 0 is high, and going fr
 - `_triggered(name, jacks, outputs)` makes a processor that watches its inputs sample by sample. Return its `held` param as `_held`: the space bar raises it on every module (`triggerEnvelopes`).
 - **`envelope-processor.js`** sends an ADSR level, which drives the gain ADSREnv's audio passes through. A restart continues from the current level, and `Retrig` works only while a gate is high.
 - **`hit-processor.js`** makes the falling levels of PercOsc and DrumSynth, up to six. `_hits(targets, shape)` works out `[from, to, seconds]` for each from the params, and `setParam` refreshes them.
+- **`logic-processor.js`** serves all ten Logic modules; `_logic(id, type, inputs, outputs)` makes one, and its `kind` is the module's type.
 - **Every key starts its note:** when one is still held, `playNote` drops the gate for 5 ms (`GATE_DROP`).
 
 ### Clock and sequencers

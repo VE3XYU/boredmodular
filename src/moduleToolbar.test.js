@@ -13,8 +13,8 @@ test("every module is in one group of the toolbar, once", () => {
   expect(TOOLBAR_GROUPS.flatMap(typesOf).sort()).toEqual([...TYPES].sort());
 });
 
-test("the groups follow the manual's order, leaving out Logic while it has no modules", () => {
-  expect(TOOLBAR_GROUPS.map((g) => g.label)).toEqual(["In/Out", "Osc", "LFO", "Env", "Filter", "Mixer", "Audio", "Ctrl", "Seq"]);
+test("the groups follow the manual's order", () => {
+  expect(TOOLBAR_GROUPS.map((g) => g.label)).toEqual(["In/Out", "Osc", "LFO", "Env", "Filter", "Mixer", "Audio", "Ctrl", "Logic", "Seq"]);
   TOOLBAR_GROUPS.forEach((g) => g.sets.forEach((set) => expect(set.length).toBeGreaterThan(0)));
 });
 

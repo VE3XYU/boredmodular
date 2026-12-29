@@ -68,6 +68,9 @@ The manual gives no figure for the last row, so that is our call.
 - **Rst** on a sequencer: takes effect at the next clock (p. 180). If both rise on the same sample, that clock plays step 1.
 - **Rst** on an LFO and **Reset** on ClkGen act at once. ClkGen then sends `Sync`.
 
+- **Clock dividers** send their first pulse on the first clock after a start or a reset, and then every Nth, so divided clocks stay together with the beat. A pulse is high for half its period. The manual is unclear about the first pulse and silent about the length, so both are our call.
+- **LogicInv, CompareAB, and CompareLev at 0 or below** are high with nothing patched in, because no signal is 0.
+
 ### Grey cables
 
 - `Slv` carries the master's pitch on the note scale, after all its pitch modulation. So an LFO on the master moves its slaves too. FM does not travel to them.
