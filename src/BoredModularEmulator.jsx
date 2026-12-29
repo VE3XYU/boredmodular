@@ -1995,7 +1995,7 @@ export default function BoredModularEmulator() {
         )}
       </svg>
 
-      {/* Zoom the canvas */}
+      {/* Magnify the canvas */}
       <div
         style={{
           position: "fixed",
