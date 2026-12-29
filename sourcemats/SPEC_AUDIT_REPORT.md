@@ -811,6 +811,7 @@ Spec: `BORED_MODULAR_DESIGN.md:830-836`, `MODULE_LAYOUTS.md:457-459`.
 PDF: p.72.
 
 - **Verified** — 0/AM/RM knob (12 o'clock = max AM, past = ring modulation), Mod Depth Mod input (Blue, Type I), Mod input (Red, modulator signal), In (Red, carrier), Out (Red Bipolar). All match.
+- **Corrected 2026-12-28** — the manual's picture (v3.0, p.164) shows the Mod Depth jack red, and its text gives no colour. The spec now says red.
 
 ## 7.15 Digitizer
 

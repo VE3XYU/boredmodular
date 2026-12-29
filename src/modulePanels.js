@@ -24,6 +24,7 @@
 // manual shows but the engine lacks are left as blank space, not drawn dead.
 
 import { bipolarPosition, unipolarValue } from "./moduleDefs";
+import { QUANTIZER_OFF } from "./shaping";
 
 const LARGE = 14;
 const SMALL = 10;
@@ -51,6 +52,18 @@ const inBoxOut = (y) => ({
   frames: [{ x: 220, y: y - 5, w: 11, h: 11, solid: true }],
 });
 const inAmpOut = (y) => `M213 ${y}H220M220 ${y - 6}V${y + 6}L231 ${y}ZM231 ${y}H238`;
+
+// Clip, Overdrive and WaveWrapper share one panel: a modulation input, a large
+// knob and the transfer curve it sets.
+const transferPanel = (title, kind, knob, label, port) => ({
+  title,
+  h: 45,
+  ports: { [port]: [71, 28], In: [206, 33], Out: [OUT_X, 33] },
+  knobs: { [`${port}Atten`]: [93, 28, ATTEN], [knob]: [129, 26, LARGE] },
+  labels: [[label, 129, 10]],
+  graph: { kind, x: 155, y: 3, w: 39, h: 39 },
+  ...inBoxOut(33),
+});
 
 // Curved marks either side of a fade knob.
 const fadeSweep = [
@@ -684,6 +697,51 @@ const PANELS = {
     })),
     ...inBoxOut(14),
   },
+  Clip: {
+    ...transferPanel("Clip", "clip", "clip", "Clip", "ClipMod"),
+    buttons: [{ key: "sym", toggle: ["off", "on"], text: "Sym", x: 31, y: 21, w: 24, h: 13 }],
+  },
+  Overdrive: transferPanel("Overdrive", "overdrive", "overdrive", "Overdrive", "DriveMod"),
+  WaveWrapper: transferPanel("WaveWrapper", "wrap", "wrap", "Wrap", "WrapMod"),
+  Quantizer: {
+    title: "Quantizer",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    lcds: { bits: [140, 9, 30, 13] },
+    arrows: [{ key: "bits", dir: "v", x: 173, y: 6, w: 10, h: 20 }],
+    labels: [["Bits", 135, 19, "end"]],
+    ...inBoxOut(14),
+  },
+  Diode: {
+    title: "Diode",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    buttons: [["bypass", "sine"], ["half", "halfWave"], ["full", "fullWave"]].map(([value, glyph], i) => ({
+      key: "mode", value, glyph, x: 105 + i * 25, y: 8, w: 25, h: 13,
+    })),
+    ...inBoxOut(14),
+  },
+  InvLevShift: {
+    title: "InvLevShift",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    buttons: [
+      { key: "inv", toggle: ["off", "on"], text: "Inv", x: 88, y: 7, w: 23, h: 13 },
+      ...["bipolar", "negative", "positive"].map((value, i) => ({ key: "range", value, glyph: value, x: 119 + i * 25, y: 7, w: 25, h: 13 })),
+    ],
+    mute: [11, 21], // the title leaves no room beside it
+    ...inBoxOut(14),
+  },
+  RingMod: {
+    title: "RingMod",
+    h: 45,
+    ports: { DepthMod: [99, 28], Mod: [225, 10], In: [206, 33], Out: [OUT_X, 33] },
+    knobs: { DepthModAtten: [121, 28, ATTEN], depth: [162, 28, SMALL] },
+    resets: { depth: 0.5 },
+    labels: [["Mod depth", 111, 16], ["AM", 162, 10], ["0", 146, 39], ["RM", 181, 39], ["Mod", 216, 14, "end"]],
+    lines: ["M225 16V24M213 33H215M230 33H238M220 33A5 5 0 1 1 230 33A5 5 0 1 1 220 33M222.5 30.5L227.5 35.5M227.5 30.5L222.5 35.5"],
+    fills: ["M222 23H228L225 28Z", "M215 30L220 33L215 36Z"],
+  },
 
   // ── I/O ──
   Keyboard: {
@@ -757,6 +815,7 @@ const FORMATS = {
   bpm: (v) => `${Math.round(v)} BPM`,
   whole: (v) => String(Math.round(v)),
   octaves: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} Oct`,
+  bits: (v) => (v < QUANTIZER_OFF ? String(Math.round(v)) : "Off"),
 };
 
 const DRUM_FORMATS = {
@@ -765,7 +824,7 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", bits: "bits", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
 
 function formatName(type, key) {
@@ -780,7 +839,7 @@ function formatName(type, key) {
 const formatParam = (type, key, value) => FORMATS[formatName(type, key)](value);
 
 // Shown without decimals, so a drag or a typed value must not leave a fraction.
-const isWholeParam = (key) => ["whole", "octaves"].includes(FORMAT_BY_KEY[key]);
+const isWholeParam = (key) => ["whole", "octaves", "bits"].includes(FORMAT_BY_KEY[key]);
 
 // ─── Knob arrows ────────────────────────────────────────────────────────────
 
@@ -834,6 +893,11 @@ const GLYPHS = {
   exp1: "M-6 4C-4 0 3 1 6 -4",
   exp2: "M-6 4C-6 -2 6 2 6 -4",
   unipolar: "M-6 0Q-3 -7 0 0T6 0M-6 4H6",
+  halfWave: "M-6 0C-4.5 -5.5 -1.5 -5.5 0 0H6",
+  fullWave: "M-6 2C-4.5 -4.5 -1.5 -4.5 0 2C1.5 -4.5 4.5 -4.5 6 2",
+  bipolar: "M-6 0Q-3 -7 0 0T6 0M-6 0H6",
+  negative: "M-6 0Q-3 -6 0 0T6 0M-6 -3.5H6",
+  positive: "M-6 0Q-3 -6 0 0T6 0M-6 3.5H6",
 };
 
 export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, resolvePitch, shownValue, stepKnob, stepRatio, storedValue };

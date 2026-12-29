@@ -430,6 +430,69 @@ const MODULE_DEFS = {
     modInputs: [],
     description: "Waveshaper with drive control",
   },
+  Clip: {
+    label: "Clip",
+    category: "effect",
+    color: "#4a78bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["ClipMod"],
+    description: "Hard clipping of the peaks above a limit",
+  },
+  Overdrive: {
+    label: "OvrDrv",
+    category: "effect",
+    color: "#4a70bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["DriveMod"],
+    description: "Warm distortion",
+  },
+  WaveWrapper: {
+    label: "Wrap",
+    category: "effect",
+    color: "#4a68bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["WrapMod"],
+    description: "Folds the peaks back instead of clipping them",
+  },
+  Quantizer: {
+    label: "Quant",
+    category: "effect",
+    color: "#4a60bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Bit reducer, 12 bits down to 1",
+  },
+  Diode: {
+    label: "Diode",
+    category: "effect",
+    color: "#5260bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Half- or full-wave rectifier",
+  },
+  InvLevShift: {
+    label: "InvLS",
+    category: "effect",
+    color: "#5a60bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Inverts a signal or shifts it to one polarity",
+  },
+  RingMod: {
+    label: "RngMod",
+    category: "effect",
+    color: "#6260bb",
+    inputs: ["In", "Mod"],
+    outputs: ["Out"],
+    modInputs: ["DepthMod"],
+    description: "From dry through amplitude to ring modulation",
+  },
   // ── I/O ──
   Keyboard: {
     label: "Keys",
@@ -456,7 +519,7 @@ const CATEGORIES = [
   { key: "filter", label: "Filters", modules: ["Filter", "FilterC", "FilterE"] },
   { key: "modulator", label: "Modulators", modules: ["Envelope", "ADSREnv", "LFO", "LFOA", "ClkGen", "RandomGen", "PortamentoA", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
   { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner", "Fade1to2", "Fade2to1", "LevMult", "LevAdd", "OnOff", "Switch4to1", "Switch1to4"] },
-  { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper"] },
+  { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper", "Clip", "Overdrive", "WaveWrapper", "Quantizer", "Diode", "InvLevShift", "RingMod"] },
   { key: "io", label: "I/O", modules: ["Keyboard", "Output"] },
 ];
 
@@ -484,6 +547,9 @@ const PORT_SIGNAL_TYPE_OVERRIDES = {
   GainControl: { Ctrl: "audio" },
   XFade: { FadeMod: "audio" },
   Panner: { PanMod: "audio" },
+  Clip: { ClipMod: "audio" },
+  WaveWrapper: { WrapMod: "audio" },
+  RingMod: { DepthMod: "audio" },
   // Module outputs that the default-by-name fallback assumes are audio but the
   // spec marks as control or logic. Without these, every cable from these
   // modules renders red instead of blue / yellow.
@@ -564,6 +630,10 @@ const PORT_ATTENUATOR_TYPES = {
   Panner: { PanMod: "I" },
   // Effects
   ShortDelay: { TimeMod: "I" },
+  Clip: { ClipMod: "I" },
+  Overdrive: { DriveMod: "I" },
+  WaveWrapper: { WrapMod: "I" },
+  RingMod: { DepthMod: "I" },
 };
 
 function getModInputAttenuatorType(moduleType, portName) {

@@ -1,8 +1,8 @@
 import AudioEngine from "./AudioEngine";
 
 // What the mixer modules do to a signal. The stand-in below works out the
-// steady level at a node from its sources: enough for gains, offsets and
-// switches, where a constant going in must give a known constant coming out.
+// steady level at a node from its sources: enough for gains, offsets, switches
+// and waveshapers, where a constant going in must give a known constant out.
 // Levels are the engine's: 1 here is +64 units in the manual.
 class FakeParam {
   constructor(value) {
@@ -45,6 +45,19 @@ class FakeConstant extends FakeNode {
     return this.offset.level();
   }
 }
+// Reads the curve the way the Web Audio spec does: the table spans -1..1, holds
+// its end values beyond that, and is joined by straight lines in between.
+class FakeShaper extends FakeNode {
+  curve = null;
+  level() {
+    const x = this.input();
+    if (!this.curve) return x;
+    const last = this.curve.length - 1;
+    const at = Math.max(0, Math.min(last, ((x + 1) / 2) * last));
+    const i = Math.min(last - 1, Math.floor(at));
+    return this.curve[i] + (at - i) * (this.curve[i + 1] - this.curve[i]);
+  }
+}
 
 let engine;
 
@@ -69,6 +82,7 @@ beforeEach(() => {
     currentTime: 0,
     createGain: () => new FakeGain(),
     createConstantSource: () => new FakeConstant(),
+    createWaveShaper: () => new FakeShaper(),
   };
   addSource("src", { A: 0.5, B: 0.25, C: -0.5, D: 1 });
 });
@@ -207,4 +221,170 @@ test("mute silences every output of a 1-4Switch", async () => {
   engine.setMute("m", true);
   engine.setParam("m", "select", "2");
   expect(out("to")).toBe(0);
+});
+
+// ─── Audio modifiers ────────────────────────────────────────────────────────
+
+// What a module makes of a list of steady input levels.
+function shape(id, levels) {
+  const src = `level for ${id}`;
+  if (!engine.modules.has(src)) {
+    addSource(src, { Out: 0 });
+    engine.connect(src, "Out", id, "In");
+  }
+  return levels.map((v) => {
+    engine.modules.get(src).outputs.Out.offset.value = v;
+    return out(id);
+  });
+}
+const expectLevels = (actual, expected) => {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((v, i) => expect(v).toBeCloseTo(expected[i], 4));
+};
+
+test("Clip cuts only positive peaks until Sym is pressed", async () => {
+  await engine.createModule("m", "Clip");
+  engine.setParam("m", "clip", 0.25);
+  expectLevels(shape("m", [-1, -0.5, 0, 0.2, 0.5, 1]), [-1, -0.5, 0, 0.2, 0.25, 0.25]);
+  engine.setParam("m", "sym", "on");
+  expectLevels(shape("m", [-1, -0.5, -0.2, 0, 0.2, 0.5, 1]), [-0.25, -0.25, -0.2, 0, 0.2, 0.25, 0.25]);
+});
+
+test("the Clip knob is the limit itself: fully up leaves a full-scale signal whole", async () => {
+  await engine.createModule("m", "Clip");
+  engine.setParam("m", "sym", "on");
+  engine.setParam("m", "clip", 1);
+  expectLevels(shape("m", [-1, -0.7, 0.7, 1]), [-1, -0.7, 0.7, 1]);
+  engine.setParam("m", "clip", 0);
+  expectLevels(shape("m", [-1, 1]), [0, 0]);
+});
+
+test("an option a patch file got wrong does not silence a module", async () => {
+  await engine.createModule("clip", "Clip");
+  engine.setParam("clip", "sym", "maybe");
+  expectLevels(shape("clip", [0.25]), [0.25]);
+  await engine.createModule("diode", "Diode");
+  engine.setParam("diode", "mode", "toString");
+  expectLevels(shape("diode", [0.25]), [0.25]);
+  await engine.createModule("shift", "InvLevShift");
+  engine.setParam("shift", "range", "toString");
+  expectLevels(shape("shift", [0.25]), [0.25]);
+});
+
+// Traced from the manual's graph, which is drawn with the knob at 12 o'clock.
+test("Overdrive is clean at 0 and follows the manual's graph at 12 o'clock", async () => {
+  await engine.createModule("m", "Overdrive");
+  const at12 = shape("m", [-1, -0.6, 0, 0.11, 0.22, 0.33, 0.6, 1]);
+  [-1, -1, 0, 0.3, 0.58, 0.8, 1, 1].forEach((v, i) => expect(Math.abs(at12[i] - v)).toBeLessThan(0.04));
+  engine.setParam("m", "overdrive", 0);
+  expectLevels(shape("m", [-1, -0.6, 0, 0.3, 1]), [-1, -0.6, 0, 0.3, 1]);
+  engine.setParam("m", "overdrive", 1);
+  expectLevels(shape("m", [-1, -0.1, 0, 0.1, 1]), [-1, -1, 0, 1, 1]);
+});
+
+test("WaveWrapper folds back what passes full scale", async () => {
+  await engine.createModule("m", "WaveWrapper");
+  engine.setParam("m", "wrap", 0);
+  expectLevels(shape("m", [-1, -0.4, 0, 0.4, 1]), [-1, -0.4, 0, 0.4, 1]);
+  engine.setParam("m", "wrap", 1 / 16); // amplifies by 2
+  expectLevels(shape("m", [-1, -0.75, -0.5, 0.5, 0.75, 1]), [0, -0.5, -1, 1, 0.5, 0]);
+  engine.setParam("m", "wrap", 0.5); // by 9, as in the manual's graph
+  expectLevels(shape("m", [1 / 9, 2 / 9, 3 / 9, 5 / 9, 7 / 9, 1]), [1, 0, -1, 1, -1, 1]);
+});
+
+test("Quantizer drops to the step below, on a scale of 2 to the power of its bits", async () => {
+  await engine.createModule("m", "Quantizer");
+  const levels = [-1, -0.3, -0.1, 0, 0.1, 0.3, 0.99];
+  expectLevels(shape("m", levels), levels);
+  engine.setParam("m", "bits", 3);
+  expectLevels(shape("m", levels), [-1, -0.5, -0.25, 0, 0, 0.25, 0.75]);
+  engine.setParam("m", "bits", 1);
+  expectLevels(shape("m", levels), [-1, -1, -1, 0, 0, 0, 0]);
+  engine.setParam("m", "bits", 13);
+  expectLevels(shape("m", levels), levels);
+});
+
+test("a Quantizer keeps one shaper however often its bits change", async () => {
+  const mod = await engine.createModule("m", "Quantizer");
+  const before = mod._nodes.length;
+  [12, 5, 5, 13, 1].forEach((bits) => engine.setParam("m", "bits", bits));
+  expect(mod._nodes).toHaveLength(before);
+  expect(mod.inputs.In).toBe(mod.node);
+  expect(out("m")).toBe(0);
+});
+
+test.each([
+  ["bypass", [-0.8, 0, 0.6]],
+  ["half", [0, 0, 0.6]],
+  ["full", [0.8, 0, 0.6]],
+])("Diode on %s turns -0.8, 0 and 0.6 into %s", async (mode, expected) => {
+  await engine.createModule("m", "Diode");
+  engine.setParam("m", "mode", mode);
+  expectLevels(shape("m", [-0.8, 0, 0.6]), expected);
+});
+
+test.each([
+  ["bipolar", "off", [-1, 0, 0.5]],
+  ["bipolar", "on", [1, 0, -0.5]],
+  ["negative", "off", [-1, -0.5, -0.25]],
+  ["negative", "on", [0, -0.5, -0.75]],
+  ["positive", "off", [0, 0.5, 0.75]],
+  ["positive", "on", [1, 0.5, 0.25]],
+])("InvLevShift on %s with Inv %s turns -1, 0 and 0.5 into %s", async (range, inv, expected) => {
+  await engine.createModule("m", "InvLevShift");
+  engine.setParam("m", "range", range);
+  engine.setParam("m", "inv", inv);
+  expectLevels(shape("m", [-1, 0, 0.5]), expected);
+});
+
+test("a new InvLevShift gives a positive signal, as the manual pictures it", async () => {
+  await engine.createModule("m", "InvLevShift");
+  expectLevels(shape("m", [-1, 0, 1]), [0, 0.5, 1]);
+});
+
+// [knob, output with the modulator at -1, 0 and 1], for a carrier of 0.8
+test.each([
+  [0, [0.8, 0.8, 0.8]], // carrier untouched
+  [0.5, [0, 0.4, 0.8]], // deepest AM: the modulator just closes it
+  [1, [-0.8, 0, 0.8]], // RM: the product alone
+])("RingMod at %s", async (depth, expected) => {
+  await engine.createModule("m", "RingMod");
+  engine.setParam("m", "depth", depth);
+  addSource("mod", { Out: 0 });
+  engine.connect("mod", "Out", "m", "Mod");
+  const levels = [-1, 0, 1].map((v) => {
+    engine.modules.get("mod").outputs.Out.offset.value = v;
+    return shape("m", [0.8])[0];
+  });
+  expectLevels(levels, expected);
+});
+
+// The knob sets the starting amount; a modulator adds to it through its
+// attenuator, and together they stay inside the knob's travel.
+test.each([
+  ["Clip", "clip", "ClipMod"],
+  ["Overdrive", "overdrive", "DriveMod"],
+  ["WaveWrapper", "wrap", "WrapMod"],
+  ["RingMod", "depth", "DepthMod"],
+])("%s: a modulator moves the amount like its knob does", async (type, key, port) => {
+  await engine.createModule("knob", type);
+  await engine.createModule("cable", type);
+  addSource("cv", { Quarter: 0.25, High: 5, Low: -5 });
+  const same = (at) => {
+    engine.setParam("knob", key, at);
+    expect(shape("cable", [0.3])[0]).toBeCloseTo(shape("knob", [0.3])[0], 6);
+  };
+  engine.setParam("cable", key, 0.5);
+  engine.connect("cv", "Quarter", "cable", port);
+  same(0.75);
+  engine.setParam("cable", `${port}Atten`, 0.4);
+  same(0.6);
+  engine.setParam("cable", `${port}Atten`, 0);
+  same(0.5);
+  engine.setParam("cable", `${port}Atten`, 1);
+  engine.connect("cv", "High", "cable", port);
+  same(1);
+  engine.disconnect("cv", "High", "cable", port);
+  engine.connect("cv", "Low", "cable", port);
+  same(0);
 });

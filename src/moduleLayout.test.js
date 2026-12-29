@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import AudioEngine from "./AudioEngine";
 import { MODULE_DEFS, getPortSignalType } from "./moduleDefs";
-import { PanelFace } from "./PanelControls";
+import { PanelFace, PanelGraph } from "./PanelControls";
 import { PANELS, formatParam, isWholeParam, resolvePitch, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
@@ -178,6 +178,8 @@ test.each([
   ["FilterE", "ResMod", "ResModAtten"],
   ["LFOA", "RateMod", "RateModAtten"],
   ["Mixer3", "In2", "level2"],
+  ["Clip", "ClipMod", "ClipModAtten"],
+  ["RingMod", "DepthMod", "DepthModAtten"],
 ])("%s.%s sits just left of its %s knob", (type, port, key) => {
   const m = states[type];
   const jack = getPortPosition(m, port, false);
@@ -195,8 +197,15 @@ test.each([
   ["GainControl", "Ctrl"],
   ["XFade", "FadeMod"],
   ["Panner", "PanMod"],
+  ["Clip", "ClipMod"],
+  ["WaveWrapper", "WrapMod"],
+  ["RingMod", "DepthMod"],
 ])("%s.%s is an audio-coloured jack", (type, port) => {
   expect(getPortSignalType(port, "modInput", type)).toBe("audio");
+});
+
+test("Overdrive's modulation jack is the blue one", () => {
+  expect(getPortSignalType("DriveMod", "modInput", "Overdrive")).toBe("control");
 });
 
 test("a jack is linked to the attenuator beside it", () => {
@@ -326,6 +335,46 @@ test("an unknown port still anchors to the module", () => {
   expect(p.y).toBeLessThan(m.y + getModuleHeight("Filter", m.params));
   expect(warn).toHaveBeenCalled();
   warn.mockRestore();
+});
+
+test("a Quantizer reads Off above 12 bits", () => {
+  expect(formatParam("Quantizer", "bits", states.Quantizer.params.bits.value)).toBe("Off");
+  expect([12, 7, 1].map((v) => formatParam("Quantizer", "bits", v))).toEqual(["12", "7", "1"]);
+  expect([states.Quantizer.params.bits.min, isWholeParam("bits")]).toEqual([1, true]);
+});
+
+// ─── Transfer graphs ────────────────────────────────────────────────────────
+
+// The graph's line in units: input -1..1 across, output -1..1 up.
+function graphPoints(type, values) {
+  const params = { ...states[type].params };
+  Object.entries(values).forEach(([key, value]) => (params[key] = { ...params[key], value }));
+  const { graph } = PANELS[type];
+  const svg = renderToStaticMarkup(<PanelGraph {...graph} params={params} />);
+  const line = svg.match(/<path d="M([^"]*)" stroke="#8df59a"/)[1];
+  return line.split("L").map((pt) => {
+    const [px, py] = pt.split(" ").map(Number);
+    return [((px - graph.x - 1) / (graph.w - 2)) * 2 - 1, 1 - ((py - graph.y - 1) / (graph.h - 2)) * 2];
+  });
+}
+const heightAt = (points, x) => {
+  const i = Math.max(1, points.findIndex((p) => p[0] >= x - 1e-9));
+  const [[x0, y0], [x1, y1]] = [points[i - 1], points[i]];
+  return y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+};
+
+test.each([
+  ["Clip", { clip: 0.5 }, [[-1, -1], [-0.5, -0.5], [0.25, 0.25], [0.5, 0.5], [1, 0.5]]],
+  ["Clip", { clip: 0.5, sym: "on" }, [[-1, -0.5], [-0.25, -0.25], [1, 0.5]]],
+  ["Overdrive", { overdrive: 0 }, [[-1, -1], [0.5, 0.5], [1, 1]]],
+  ["Overdrive", { overdrive: 1 }, [[-1, -1], [-0.2, -1], [0, 0], [0.2, 1]]],
+  ["WaveWrapper", { wrap: 0 }, [[-1, -1], [0.5, 0.5], [1, 1]]],
+  ["WaveWrapper", { wrap: 0.5 }, [[-1, -1], [-1 / 9, -1], [0, 0], [1 / 9, 1], [3 / 9, -1], [1, 1]]],
+])("%s with %j draws its transfer curve", (type, values, expected) => {
+  const points = graphPoints(type, values);
+  expect(points[0][0]).toBeCloseTo(-1, 1);
+  expect(points[points.length - 1][0]).toBeCloseTo(1, 1);
+  expected.forEach(([x, y]) => expect([x, Math.abs(heightAt(points, x) - y) < 0.06]).toEqual([x, true]));
 });
 
 // ─── Arrows under a hovered knob (manual v3.0, page 27) ─────────────────────
