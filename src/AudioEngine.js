@@ -16,6 +16,7 @@ const CLOCK_START = 0.05; // seconds until a loaded patch starts, so its clocks 
 const EVENT_LENGTH = 0.02;
 const NOTE_LENGTH = 0.06;
 const SILENCE = 0.0001; // where a drum's decay ends
+const LOGIC_MODES = ["and", "or", "xor"]; // in logic-processor's order
 const CURVE_INT = { lin: 0, log: 1, exp: 2 }; // envelope-processor
 const LFO_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
 
@@ -115,6 +116,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/hit-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/clock-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/sequencer-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/logic-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -176,6 +178,16 @@ class AudioEngine {
       case "Diode": mod = this._createDiode(id); break;
       case "InvLevShift": mod = this._createInvLevShift(id); break;
       case "RingMod": mod = this._createRingMod(id); break;
+      case "PosEdgeDelay":
+      case "NegEdgeDelay":
+      case "Pulse":
+      case "LogicDelay": mod = this._createLogicTimer(id, type); break;
+      case "LogicInv": mod = this._logic(id, type, ["In"]); break;
+      case "LogicProc": mod = this._createLogicProc(id); break;
+      case "CompareLev": mod = this._createCompareLev(id); break;
+      case "CompareAB": mod = this._logic(id, type, ["A", "B"]); break;
+      case "ClkDiv": mod = this._createClkDiv(id); break;
+      case "ClkDivFix": mod = this._logic(id, type, ["Clk", "Rst"], ["Out8", "OutT8", "Out16"]); break;
       case "Keyboard": mod = this._createKeyboard(id); break;
       case "DrumSynth": mod = this._createDrumSynth(id); break;
       case "FormantOsc": mod = this._createFormantOsc(id); break;
@@ -1634,6 +1646,47 @@ class AudioEngine {
 
   // ── Level ────────────────────────────────────────────────────────────────
 
+  // ── Logic ────────────────────────────────────────────────────────────────
+
+  // One processor does all ten (see logic-processor.js); `type` picks which.
+  _logic(id, type, inputs, outputs = ["Out"]) {
+    const { node, jacks } = this._triggered("logic-processor", inputs.length, outputs.length, { kind: type });
+    const outs = this._split(node, outputs.length);
+    return {
+      id, type, node, outputNode: outs[0],
+      outputs: Object.fromEntries(outputs.map((name, k) => [name, outs[k]])),
+      inputs: Object.fromEntries(inputs.map((name, k) => [name, jacks[k]])),
+      _nodes: [node, ...jacks, ...outs],
+      params: {},
+    };
+  }
+
+  // The knob is at 12 o'clock at 138 ms (manual p. 175), so it turns by ratio.
+  _createLogicTimer(id, type) {
+    const mod = this._logic(id, type, ["In"]);
+    mod.params.time = { value: 0.138, min: 0.001, max: 18, taper: "log", audioParam: mod.node.parameters.get("time"), label: "Time" };
+    return mod;
+  }
+
+  _createLogicProc(id) {
+    const mod = this._logic(id, "LogicProc", ["In1", "In2"]);
+    mod._logicMode = mod.node.parameters.get("mode");
+    mod.params.mode = { value: "and", options: LOGIC_MODES, label: "Mode" };
+    return mod;
+  }
+
+  _createCompareLev(id) {
+    const mod = this._logic(id, "CompareLev", ["A"]);
+    mod.params.limit = { value: 0, min: -64, max: 64, audioParam: mod.node.parameters.get("limit"), label: "Level" };
+    return mod;
+  }
+
+  _createClkDiv(id) {
+    const mod = this._logic(id, "ClkDiv", ["Clk", "Rst"]);
+    mod.params.divider = { value: 1, min: 1, max: 128, audioParam: mod.node.parameters.get("divider"), label: "Divider" };
+    return mod;
+  }
+
   _createAmplifier(id) {
     const gain = this.ctx.createGain();
     gain.gain.value = 0.8;
@@ -2781,6 +2834,9 @@ class AudioEngine {
     if (mod._rows) this._sendPattern(mod); // the panel sets `steps` again after an edit
     if (mod.type === "ClkGen" && paramName === "active") {
       this._setClock(mod, value === "on" ? 1 : 0);
+    }
+    if (mod._logicMode && paramName === "mode") {
+      mod._logicMode.setValueAtTime(Math.max(0, LOGIC_MODES.indexOf(value)), this.ctx.currentTime);
     }
     if (mod._curves && Object.prototype.hasOwnProperty.call(mod._curves, paramName)) {
       mod._curves[paramName].setValueAtTime(CURVE_INT[value] ?? CURVE_INT.lin, this.ctx.currentTime);

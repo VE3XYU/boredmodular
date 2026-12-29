@@ -557,6 +557,96 @@ const MODULE_DEFS = {
     modInputs: [],
     description: "Keyboard - Play notes with keys",
   },
+  PosEdgeDelay: {
+    label: "PosEdgeDelay",
+    category: "logic",
+    color: "#a94",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Delays the start of a gate",
+  },
+  NegEdgeDelay: {
+    label: "NegEdgeDelay",
+    category: "logic",
+    color: "#a94",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Delays the end of a gate",
+  },
+  Pulse: {
+    label: "Pulse",
+    category: "logic",
+    color: "#a94",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Turns the start of a gate into a pulse of a set length",
+  },
+  LogicDelay: {
+    label: "LogicDelay",
+    category: "logic",
+    color: "#a94",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Delays a whole gate",
+  },
+  LogicInv: {
+    label: "LogicInv",
+    category: "logic",
+    color: "#a94",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "High while the input is low",
+  },
+  LogicProc: {
+    label: "LogicProc",
+    category: "logic",
+    color: "#a94",
+    inputs: ["In1", "In2"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Combines two gates: AND, OR or XOR",
+  },
+  CompareLev: {
+    label: "CompareLev",
+    category: "logic",
+    color: "#a94",
+    inputs: ["A"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "High while a signal is at or above a set level",
+  },
+  CompareAB: {
+    label: "CompareAB",
+    category: "logic",
+    color: "#a94",
+    inputs: ["A", "B"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "High while signal A is at or above signal B",
+  },
+  ClkDiv: {
+    label: "ClkDiv",
+    category: "logic",
+    color: "#a94",
+    inputs: ["Clk", "Rst"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Divides a clock by 1 to 128",
+  },
+  ClkDivFix: {
+    label: "ClkDivFix",
+    category: "logic",
+    color: "#a94",
+    inputs: ["Clk", "Rst"],
+    outputs: ["Out8", "OutT8", "Out16"],
+    modInputs: [],
+    description: "Divides 24 pulses a beat into 8ths, 8th triplets and 16ths",
+  },
   Output: {
     label: "Out",
     category: "io",
@@ -574,11 +664,12 @@ const CATEGORIES = [
   { key: "modulator", label: "Modulators", modules: ["ADSREnv", "LFO", "LFOA", "ClkGen", "RandomGen", "PortamentoA", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
   { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner", "Fade1to2", "Fade2to1", "LevMult", "LevAdd", "OnOff", "Switch4to1", "Switch1to4"] },
   { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper", "Clip", "Overdrive", "WaveWrapper", "Quantizer", "Diode", "InvLevShift", "RingMod"] },
+  { key: "logic", label: "Logic", modules: ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay", "LogicInv", "LogicProc", "CompareLev", "CompareAB", "ClkDiv", "ClkDivFix"] },
   { key: "io", label: "I/O", modules: ["Keyboard", "Output"] },
 ];
 
 // The toolbar's tabs: the manual's module groups in its order, each split into
-// sets with a line between them. Logic joins once it has a module. Delay
+// sets with a line between them. Delay
 // is our own, so it comes last in the group it suits.
 const TOOLBAR_GROUPS = [
   { key: "io", label: "In/Out", sets: [["Keyboard"], ["Output"]] },
@@ -589,6 +680,7 @@ const TOOLBAR_GROUPS = [
   { key: "mixer", label: "Mixer", sets: [["Mixer3", "Mixer8"], ["GainControl", "XFade", "Panner", "Fade1to2", "Fade2to1"], ["LevMult", "LevAdd"], ["OnOff", "Switch4to1", "Switch1to4"], ["Amplifier"]] },
   { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "Diode", "Chorus"], ["InvLevShift"], ["Shaper"], ["RingMod"], ["Delay"]] },
   { key: "ctrl", label: "Ctrl", sets: [["PortamentoA"]] },
+  { key: "logic", label: "Logic", sets: [["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay"], ["LogicInv", "LogicProc"], ["CompareLev", "CompareAB"], ["ClkDiv", "ClkDivFix"]] },
   { key: "seq", label: "Seq", sets: [["EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"]] },
 ];
 
@@ -630,6 +722,17 @@ const PORT_SIGNAL_TYPE_OVERRIDES = {
   // PortamentoA processes pitch CV, not audio — both its input and output are
   // blue per §8.3.
   PortamentoA: { In: "control", Out: "control" },
+  // Logic: yellow, but for the levels that are compared.
+  PosEdgeDelay: { In: "logic", Out: "logic" },
+  NegEdgeDelay: { In: "logic", Out: "logic" },
+  Pulse: { In: "logic", Out: "logic" },
+  LogicDelay: { In: "logic", Out: "logic" },
+  LogicInv: { In: "logic", Out: "logic" },
+  LogicProc: { In1: "logic", In2: "logic", Out: "logic" },
+  CompareLev: { A: "control", Out: "logic" },
+  CompareAB: { A: "control", B: "control", Out: "logic" },
+  ClkDiv: { Out: "logic" },
+  ClkDivFix: { Out8: "logic", OutT8: "logic", Out16: "logic" },
 };
 
 // kind: "output" | "input" | "modInput"

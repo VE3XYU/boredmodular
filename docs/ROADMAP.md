@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 61 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 71 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-1. **What waited on signals between modules:** Logic, most of Control Modifier, the LFO and Envelope groups.
+1. **What waited on signals between modules:** most of Control Modifier, the LFO and Envelope groups.
 2. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
@@ -44,9 +44,9 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 6 Mixer | 13 of 13 | none |
 | 7 Audio Modifier | 10 of 15 | Sample&Hold, Phaser, Compressor, Expander, Digitizer |
 | 8 Control Modifier | 1 of 10 | Constant, Smooth, PortamentoB, NoteScaler, NoteQuant, KeyQuant, PartialGen, ControlMixer, NoteVelScal |
-| 9 Logic | 0 of 10 | PosEdgeDelay, NegEdgeDelay, Pulse, LogicDelay, LogicInv, LogicProc, CompareLev, CompareAB, ClkDiv, ClkDivFix |
+| 9 Logic | 10 of 10 | none |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **61 of 109** | **48** |
+| **Total** | **71 of 109** | **38** |
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has a module of its own, not counted: `Delay` (a long echo). It once had a `Filter` and an `Envelope` too; old patches open with FilterE and ADSREnv in their place.
 

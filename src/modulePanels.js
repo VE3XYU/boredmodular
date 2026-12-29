@@ -98,6 +98,22 @@ const bankEnd = bypassRow(93);
 const bankLabel = (freq) => (freq < 1000 ? String(freq) : (freq / 1000).toFixed(1));
 const allBands = (value) => Object.fromEntries(BANK_FREQS.map((_, i) => [`band${i + 1}`, value]));
 
+// For a long title, which leaves no room beside it.
+const BELOW_TITLE = { mute: [11, 21], close: [25, 21] };
+
+// The four Logic modules with a time knob. Between the jacks: the gate that
+// comes in, drawn grey, and the one that goes out.
+const timerPanel = (title, glyph, incoming) => ({
+  title,
+  h: 30,
+  ports: { In: [206, 14], Out: [OUT_X, 14] },
+  knobs: { time: [167, 14, SMALL] },
+  lcds: { time: [107, 8, 46, 13] },
+  lines: [incoming],
+  glyphs: [{ glyph, x: 217, y: 9, w: 16, h: 10, bare: true }],
+  ...BELOW_TITLE,
+});
+
 const selectButtons = (y) =>
   ["1", "2", "3", "4"].map((value, i) => ({ key: "select", value, text: value, x: 172 + i * 20, y, w: 20, h: 14 }));
 
@@ -831,8 +847,7 @@ const PANELS = {
       { key: "inv", toggle: ["off", "on"], text: "Inv", x: 88, y: 7, w: 23, h: 13 },
       ...["bipolar", "negative", "positive"].map((value, i) => ({ key: "range", value, glyph: value, x: 119 + i * 25, y: 7, w: 25, h: 13 })),
     ],
-    mute: [11, 21], // the title leaves no room beside it
-    close: [25, 21],
+    ...BELOW_TITLE,
     ...inBoxOut(14),
   },
   RingMod: {
@@ -844,6 +859,57 @@ const PANELS = {
     labels: [["Mod depth", 111, 16], ["AM", 162, 10], ["0", 146, 39], ["RM", 181, 39], ["Mod", 216, 14, "end"]],
     lines: ["M225 16V24M213 33H215M230 33H238M220 33A5 5 0 1 1 230 33A5 5 0 1 1 220 33M222.5 30.5L227.5 35.5M227.5 30.5L222.5 35.5"],
     fills: ["M222 23H228L225 28Z", "M215 30L220 33L215 36Z"],
+  },
+
+  // ── Logic ──
+  PosEdgeDelay: timerPanel("PosEdgeDelay", "posEdgeDelay", "M221.5 19V9.5H225"),
+  NegEdgeDelay: timerPanel("NegEdgeDelay", "negEdgeDelay", "M226.5 10V19.5H230"),
+  Pulse: timerPanel("Pulse", "pulse", "M226 9.5H229.5V19"),
+  LogicDelay: timerPanel("LogicDelay", "logicDelay", "M219.5 19V9.5H223.5V19"),
+  LogicInv: {
+    title: "LogicInv",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    lines: ["M183 19.5H185.5V9.5H190.5V19.5H198M221 9.5H223.5V19.5H228.5V9.5H236"],
+  },
+  LogicProc: {
+    title: "LogicProc",
+    h: 30,
+    ...BELOW_TITLE,
+    ports: { In1: [186, 14], In2: [206, 14], Out: [OUT_X, 14] },
+    buttons: ["and", "or", "xor"].map((value, i) => ({ key: "mode", value, text: value.toUpperCase(), x: 90 + i * 27, y: 8, w: 27, h: 13 })),
+    lines: ["M186.5 8V5.5H221.5V11.5H225.5M206.5 21V23.5H216.5V17.5H225.5M225.5 9.5H229Q233 10 233 14.5T229 19.5H225.5ZM233 14.5H238"],
+  },
+  CompareLev: {
+    title: "CompareLev",
+    h: 30,
+    ports: { A: [196, 14], Out: [OUT_X, 14] },
+    knobs: { limit: [156, 14, SMALL] },
+    lcds: { limit: [104, 8, 40, 13] },
+    labels: [["A", 184, 18], ["A>=C", 236, 18, "end"]],
+  },
+  CompareAB: {
+    title: "CompareAB",
+    h: 30,
+    ports: { A: [166, 14], B: [196, 14], Out: [OUT_X, 14] },
+    labels: [["A", 153, 18], ["B", 184, 18], ["A>=B", 236, 18, "end"]],
+  },
+  ClkDiv: {
+    title: "ClkDiv",
+    h: 30,
+    ports: { Clk: [119, 14], Rst: [160, 14], Out: [OUT_X, 14] },
+    lcds: { divider: [180, 13, 26, 13] },
+    arrows: [{ key: "divider", dir: "v", x: 213, y: 7, w: 10, h: 20 }],
+    labels: [["Clock", 107, 18, "end"], ["Rst", 148, 18, "end"], ["Divider", 193, 10]],
+    edges: [[110, 14, "both"], [151, 14]],
+  },
+  ClkDivFix: {
+    title: "ClkDivFix",
+    h: 30,
+    ...BELOW_TITLE,
+    ports: { Clk: [124, 14], Rst: [161, 14], Out8: [188, 14], OutT8: [217, 14], Out16: [OUT_X, 14] },
+    labels: [["Midi cl", 112, 18, "end"], ["Rst", 149, 18, "end"], ["8", 178, 18], ["T8", 208, 18, "end"], ["16", 236, 18, "end"]],
+    edges: [[115, 14], [152, 14]],
   },
 
   // ── I/O ──
@@ -912,6 +978,7 @@ function stepRatio(value, dir) {
 }
 
 const FORMATS = {
+  millisOrSeconds: (v) => (v < 0.01 ? `${(v * 1000).toFixed(1)}ms` : v < 0.9995 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(v < 9.995 ? 2 : 1)}s`),
   plain: (v) => (Math.abs(v) < 10 ? v.toFixed(2) : Math.abs(v) < 100 ? v.toFixed(1) : String(Math.round(v))),
   hz: (v) => (v < 10 ? `${v.toFixed(2)}Hz` : v < 1000 ? `${v.toFixed(1)}Hz` : `${(v / 1000).toFixed(2)}kHz`),
   seconds: (v) => (v < 0.01 ? `${(v * 1000).toFixed(1)}m` : v < 1 ? `${Math.round(v * 1000)}m` : `${v.toFixed(2)}s`),
@@ -940,8 +1007,10 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
+
+const LOGIC_TIMERS = ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay"];
 
 function formatName(type, key) {
   let format = FORMAT_BY_KEY[key] || "plain";
@@ -950,6 +1019,7 @@ function formatName(type, key) {
   if (key === "kbt" && (type === "FilterD" || type === "FilterF")) format = "tracking";
   if (key === "rate") format = "hz";
   if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
+  if (key === "time" && LOGIC_TIMERS.includes(type)) format = "millisOrSeconds";
   if (type === "Amplifier" && key === "level") format = "gain";
   return format;
 }
@@ -963,7 +1033,7 @@ const isTypedParam = (key) => FORMAT_BY_KEY[key] !== "vowel"; // vowels have nam
 // ─── Knob arrows ────────────────────────────────────────────────────────────
 
 const SEMITONE = Math.pow(2, 1 / 12);
-const BY_RATIO = ["hz", "seconds", "ratio"];
+const BY_RATIO = ["hz", "seconds", "millisOrSeconds", "ratio"];
 const DRAG_STEPS = 140; // a knob's travel in pixels
 
 // Where one click on a knob's arrows takes it. Tuning moves by a semitone or a
@@ -995,6 +1065,10 @@ function stepKnob(type, key, params, dir) {
 // Stroked paths centred on (0, 0), about 12 wide and 8 tall.
 
 const GLYPHS = {
+  posEdgeDelay: "M-8 5.5H0.5V-4.5H4.5V5.5H8",
+  negEdgeDelay: "M-7 5.5H-4.5V-4.5H5.5V5.5H9",
+  pulse: "M-7 5.5H-3.5V-4.5H0.5V5.5H9",
+  logicDelay: "M-8 5.5H2.5V-4.5H6.5V5.5H8",
   sine: "M-6 0C-4.5 -5.5 -1.5 -5.5 0 0S4.5 5.5 6 0",
   triangle: "M-6 3L0 -3L6 3",
   sawtooth: "M-6 3L5 -3V3",

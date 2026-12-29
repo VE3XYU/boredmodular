@@ -1,0 +1,603 @@
+{
+  "_readme": "All ten Logic modules, driven by one clock at 24 pulses a beat. As soon as it loads you should hear a kick on every beat, a bass line in 16ths, and a high triplet line that comes and goes. Check: (1) kick, bass and triplets start together and stay together: both sequences last one bar; (2) set ClkDiv from 24 to 12: the kick doubles; (3) CompareLev lets the triplets through while a slow LFO is above 0: turn it up and they play for less of the time, all the way down and they never stop; (4) LogicProc combines that with the triplet gates: AND plays them in phrases, XOR keeps them going all the time; (5) each triplet is followed by a click 150 ms later: turn the time on LogicDelay (Pulse then sets the click's gate length, which a click does not show); (6) hold a key (A to K): the note starts half a second late (PosEdgeDelay) and goes on for a second after you let go (NegEdgeDelay). A quick tap plays nothing; (7) CompareAB and LogicInv play a tick each time one slow LFO drops below another, every few seconds.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 4,
+  "modules": [
+    {
+      "id": "clk",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 100
+      }
+    },
+    {
+      "id": "fix",
+      "type": "ClkDivFix",
+      "x": 20,
+      "y": 80,
+      "params": {}
+    },
+    {
+      "id": "div",
+      "type": "ClkDiv",
+      "x": 20,
+      "y": 125,
+      "params": {
+        "divider": 24
+      }
+    },
+    {
+      "id": "s16",
+      "type": "NoteSeqA",
+      "x": 20,
+      "y": 170,
+      "params": {
+        "steps": 16
+      },
+      "internalState": {
+        "pitchValues": [
+          45,
+          45,
+          57,
+          45,
+          48,
+          45,
+          57,
+          60,
+          45,
+          45,
+          57,
+          45,
+          52,
+          50,
+          48,
+          43
+        ],
+        "gatePattern": [
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "sT8",
+      "type": "NoteSeqA",
+      "x": 20,
+      "y": 310,
+      "params": {
+        "steps": 12
+      },
+      "internalState": {
+        "pitchValues": [
+          69,
+          72,
+          76,
+          72,
+          76,
+          81,
+          69,
+          72,
+          76,
+          79,
+          76,
+          72,
+          69,
+          69,
+          69,
+          69
+        ],
+        "gatePattern": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "kbd",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 450,
+      "params": {}
+    },
+    {
+      "id": "neg",
+      "type": "NegEdgeDelay",
+      "x": 20,
+      "y": 550,
+      "params": {
+        "time": 1
+      }
+    },
+    {
+      "id": "lfo",
+      "type": "LFO",
+      "x": 20,
+      "y": 600,
+      "params": {
+        "rate": 0.25,
+        "waveform": "triangle"
+      }
+    },
+    {
+      "id": "lev",
+      "type": "CompareLev",
+      "x": 20,
+      "y": 710,
+      "params": {
+        "limit": 0
+      }
+    },
+    {
+      "id": "proc",
+      "type": "LogicProc",
+      "x": 320,
+      "y": 20,
+      "params": {
+        "mode": "and"
+      }
+    },
+    {
+      "id": "dly",
+      "type": "LogicDelay",
+      "x": 320,
+      "y": 65,
+      "params": {
+        "time": 0.15
+      }
+    },
+    {
+      "id": "pul",
+      "type": "Pulse",
+      "x": 320,
+      "y": 110,
+      "params": {
+        "time": 0.05
+      }
+    },
+    {
+      "id": "inv",
+      "type": "LogicInv",
+      "x": 320,
+      "y": 155,
+      "params": {}
+    },
+    {
+      "id": "pos",
+      "type": "PosEdgeDelay",
+      "x": 320,
+      "y": 200,
+      "params": {
+        "time": 0.5
+      }
+    },
+    {
+      "id": "ab",
+      "type": "CompareAB",
+      "x": 320,
+      "y": 245,
+      "params": {}
+    },
+    {
+      "id": "lfo2",
+      "type": "LFO",
+      "x": 320,
+      "y": 290,
+      "params": {
+        "rate": 0.1,
+        "waveform": "sine"
+      }
+    },
+    {
+      "id": "kick",
+      "type": "PercOsc",
+      "x": 620,
+      "y": 20,
+      "params": {
+        "frequency": 55,
+        "decay": 0.25,
+        "punch": "on",
+        "level": 0.8
+      }
+    },
+    {
+      "id": "bass",
+      "type": "OscB",
+      "x": 320,
+      "y": 400,
+      "params": {
+        "waveform": "sawtooth"
+      }
+    },
+    {
+      "id": "benv",
+      "type": "ADSREnv",
+      "x": 320,
+      "y": 560,
+      "params": {
+        "attack": 0.003,
+        "decay": 0.12,
+        "sustain": 0.3,
+        "release": 0.08
+      }
+    },
+    {
+      "id": "trip",
+      "type": "OscC",
+      "x": 620,
+      "y": 150,
+      "params": {}
+    },
+    {
+      "id": "tenv",
+      "type": "ADSREnv",
+      "x": 620,
+      "y": 290,
+      "params": {
+        "attack": 0.003,
+        "decay": 0.08,
+        "sustain": 0.1,
+        "release": 0.08
+      }
+    },
+    {
+      "id": "echo",
+      "type": "PercOsc",
+      "x": 620,
+      "y": 390,
+      "params": {
+        "frequency": 900,
+        "decay": 0.05,
+        "click": 0.2,
+        "level": 0.3
+      }
+    },
+    {
+      "id": "pad",
+      "type": "OscA",
+      "x": 920,
+      "y": 20,
+      "params": {
+        "waveform": "triangle"
+      }
+    },
+    {
+      "id": "penv",
+      "type": "ADSREnv",
+      "x": 920,
+      "y": 190,
+      "params": {
+        "attack": 0.02,
+        "decay": 0.2,
+        "sustain": 0.7,
+        "release": 0.1
+      }
+    },
+    {
+      "id": "hat",
+      "type": "PercOsc",
+      "x": 920,
+      "y": 290,
+      "params": {
+        "frequency": 2500,
+        "decay": 0.03,
+        "click": 0.6,
+        "level": 0.2
+      }
+    },
+    {
+      "id": "mix",
+      "type": "Mixer8",
+      "x": 620,
+      "y": 520,
+      "params": {
+        "level1": 0.5,
+        "level2": 0.5,
+        "level3": 0.5,
+        "level4": 0.5,
+        "level5": 0.5,
+        "level6": 0.5,
+        "level7": 0.5,
+        "level8": 0.5
+      }
+    },
+    {
+      "id": "out",
+      "type": "Output",
+      "x": 620,
+      "y": 650,
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "clk",
+      "fromPort": "Clk24",
+      "toId": "fix",
+      "toPort": "Clk",
+      "color": "#f55"
+    },
+    {
+      "fromId": "clk",
+      "fromPort": "Sync",
+      "toId": "fix",
+      "toPort": "Rst",
+      "color": "#fc0"
+    },
+    {
+      "fromId": "clk",
+      "fromPort": "Clk24",
+      "toId": "div",
+      "toPort": "Clk",
+      "color": "#4cf"
+    },
+    {
+      "fromId": "clk",
+      "fromPort": "Sync",
+      "toId": "div",
+      "toPort": "Rst",
+      "color": "#8e6"
+    },
+    {
+      "fromId": "fix",
+      "fromPort": "Out16",
+      "toId": "s16",
+      "toPort": "Clk",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "clk",
+      "fromPort": "Sync",
+      "toId": "s16",
+      "toPort": "Rst",
+      "color": "#fa6"
+    },
+    {
+      "fromId": "fix",
+      "fromPort": "OutT8",
+      "toId": "sT8",
+      "toPort": "Clk",
+      "color": "#f55"
+    },
+    {
+      "fromId": "clk",
+      "fromPort": "Sync",
+      "toId": "sT8",
+      "toPort": "Rst",
+      "color": "#fc0"
+    },
+    {
+      "fromId": "div",
+      "fromPort": "Out",
+      "toId": "kick",
+      "toPort": "Trig",
+      "color": "#4cf"
+    },
+    {
+      "fromId": "s16",
+      "fromPort": "Note",
+      "toId": "bass",
+      "toPort": "Pitch1",
+      "color": "#8e6"
+    },
+    {
+      "fromId": "s16",
+      "fromPort": "Gate",
+      "toId": "benv",
+      "toPort": "Gate",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "bass",
+      "fromPort": "Out",
+      "toId": "benv",
+      "toPort": "In",
+      "color": "#fa6"
+    },
+    {
+      "fromId": "sT8",
+      "fromPort": "Note",
+      "toId": "trip",
+      "toPort": "PitchMod",
+      "color": "#f55"
+    },
+    {
+      "fromId": "lfo",
+      "fromPort": "Out",
+      "toId": "lev",
+      "toPort": "A",
+      "color": "#fc0"
+    },
+    {
+      "fromId": "lev",
+      "fromPort": "Out",
+      "toId": "proc",
+      "toPort": "In1",
+      "color": "#4cf"
+    },
+    {
+      "fromId": "sT8",
+      "fromPort": "Gate",
+      "toId": "proc",
+      "toPort": "In2",
+      "color": "#8e6"
+    },
+    {
+      "fromId": "proc",
+      "fromPort": "Out",
+      "toId": "tenv",
+      "toPort": "Gate",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "trip",
+      "fromPort": "Out",
+      "toId": "tenv",
+      "toPort": "In",
+      "color": "#fa6"
+    },
+    {
+      "fromId": "proc",
+      "fromPort": "Out",
+      "toId": "dly",
+      "toPort": "In",
+      "color": "#f55"
+    },
+    {
+      "fromId": "dly",
+      "fromPort": "Out",
+      "toId": "pul",
+      "toPort": "In",
+      "color": "#fc0"
+    },
+    {
+      "fromId": "pul",
+      "fromPort": "Out",
+      "toId": "echo",
+      "toPort": "Trig",
+      "color": "#4cf"
+    },
+    {
+      "fromId": "kbd",
+      "fromPort": "Note",
+      "toId": "pad",
+      "toPort": "Pitch1",
+      "color": "#8e6"
+    },
+    {
+      "fromId": "kbd",
+      "fromPort": "Gate",
+      "toId": "pos",
+      "toPort": "In",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "pos",
+      "fromPort": "Out",
+      "toId": "neg",
+      "toPort": "In",
+      "color": "#fa6"
+    },
+    {
+      "fromId": "neg",
+      "fromPort": "Out",
+      "toId": "penv",
+      "toPort": "Gate",
+      "color": "#f55"
+    },
+    {
+      "fromId": "pad",
+      "fromPort": "Out",
+      "toId": "penv",
+      "toPort": "In",
+      "color": "#fc0"
+    },
+    {
+      "fromId": "lfo",
+      "fromPort": "Out",
+      "toId": "ab",
+      "toPort": "A",
+      "color": "#4cf"
+    },
+    {
+      "fromId": "lfo2",
+      "fromPort": "Out",
+      "toId": "ab",
+      "toPort": "B",
+      "color": "#8e6"
+    },
+    {
+      "fromId": "ab",
+      "fromPort": "Out",
+      "toId": "inv",
+      "toPort": "In",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "inv",
+      "fromPort": "Out",
+      "toId": "hat",
+      "toPort": "Trig",
+      "color": "#fa6"
+    },
+    {
+      "fromId": "kick",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In1",
+      "color": "#f55"
+    },
+    {
+      "fromId": "benv",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In2",
+      "color": "#fc0"
+    },
+    {
+      "fromId": "tenv",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In3",
+      "color": "#4cf"
+    },
+    {
+      "fromId": "echo",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In4",
+      "color": "#8e6"
+    },
+    {
+      "fromId": "penv",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In5",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "hat",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In6",
+      "color": "#fa6"
+    },
+    {
+      "fromId": "mix",
+      "fromPort": "Out",
+      "toId": "out",
+      "toPort": "InL",
+      "color": "#f55"
+    }
+  ]
+}

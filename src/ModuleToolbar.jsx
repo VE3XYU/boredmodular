@@ -98,6 +98,17 @@ const ICONS = {
 
   PortamentoA: [{ d: "M-10 7H-5C1 7 -1 -7 5 -7H10" }, { d: "M-5 7V-7H4", color: BLUE, dash: true }],
 
+  PosEdgeDelay: [{ d: "M-6 7V-7H0", color: BLUE }, { d: "M-11 7H0V-7H6V7H11" }],
+  NegEdgeDelay: [{ d: "M0 -7V7H6", color: BLUE }, { d: "M-11 7H-6V-7H6V7H11" }],
+  Pulse: [{ d: "M0 -7H6V7", color: BLUE }, { d: "M-11 7H-6V-7H0V7H11" }],
+  LogicDelay: [{ d: "M-8 7V-7H-3V7", color: BLUE }, { d: "M-11 7H2V-7H7V7H11" }],
+  LogicInv: [{ d: "M-7 -7V7L5 0Z" }, { d: circle(7, 0, 2) }, { d: "M-11 0H-7M9 0H11" }],
+  LogicProc: [{ d: "M-5 -7H0C9 -7 9 7 0 7H-5ZM-11 -4H-5M-11 4H-5M7 0H11" }],
+  CompareLev: [{ d: "M-10 6C-6 6 -5 -8 0 -8S6 6 10 6" }, { d: "M-11 0H11", color: BLUE, dash: true }],
+  CompareAB: [{ t: "A", x: -7, y: 5, s: 13 }, { d: "M-2 -5L3 -2L-2 1M-2 4H3" }, { t: "B", x: 8, y: 5, s: 13 }],
+  ClkDiv: [{ d: "M-10 -3V-9H-6V-3H-2V-9H2V-3H6V-9H10V-3" }, { d: "M-10 8V2H-2V8H6V2H10", color: BLUE }],
+  ClkDivFix: [{ t: "8", x: -7, y: -1, s: 12 }, { t: "T8", x: 5, y: -1, s: 12 }, { t: "16", x: 0, y: 10, s: 12 }],
+
   EventSeq: [...steps([1, 0, 1, 0], -6), ...steps([0, 1, 1, 0], 2)],
   CtrlSeq: [bars([6, 14, 9, 16])],
   NoteSeqA: notes([4, -1, -6, 1], "A"),

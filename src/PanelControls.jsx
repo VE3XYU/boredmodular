@@ -407,9 +407,9 @@ const PanelFace = memo(function PanelFace({ layout, color, name }) {
           <path d={GLYPHS[g.glyph]} transform={`translate(${g.x + g.w / 2} ${g.y + g.h / 2})`} stroke={INK} strokeWidth={1.1} fill="none" />
         </g>
       ))}
-      {/* Small arrow beside inputs that act on a rising edge */}
-      {panel.edges.map(([x, y]) => (
-        <path key={`${x},${y}`} d={`M${x} ${y + 5}V${y - 4}M${x - 1.5} ${y - 2}L${x} ${y - 4}L${x + 1.5} ${y - 2}`} stroke={INK} strokeWidth={1} fill="none" />
+      {/* Small arrow beside inputs that act on a rising edge, or on both */}
+      {panel.edges.map(([x, y, both]) => (
+        <path key={`${x},${y}`} d={`M${x} ${y + 5}V${y - 4}M${x - 1.5} ${y - 2}L${x} ${y - 4}L${x + 1.5} ${y - 2}${both ? `M${x - 1.5} ${y + 3}L${x} ${y + 5}L${x + 1.5} ${y + 3}` : ""}`} stroke={INK} strokeWidth={1} fill="none" />
       ))}
       <text x={4} y={11} fill={INK} fontSize={TITLE_FONT} fontFamily={FONT}>
         {name ?? panel.title}
