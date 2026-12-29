@@ -36,6 +36,7 @@ src/
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── patchMigration.js         # Updates old patches on load: tuning, and the Chorus's single output
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
+├── ModuleToolbar.jsx         # The strip along the top: group tabs, and an icon per module
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
 └── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app
 ```
@@ -74,6 +75,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 4. `case "<Type>":` in `AudioEngine.createModule()` switch
 5. If the module needs cross-param updates, add a branch in `setParam`
 6. A `PANELS` entry (`modulePanels.js`). Without one the module still works: everything lands in the strip
+7. Its place in `TOOLBAR_GROUPS` (`moduleDefs.js`) and an icon in `ICONS` (`ModuleToolbar.jsx`). The toolbar follows the manual's ten groups, the sidebar our own `CATEGORIES`
 
 For module fidelity work — auditing existing modules against the spec corpus, classifying divergences, applying fixes, recording dispositions — see `sourcemats/MODULE_PLAYBOOK.md`. It carries the audit methodology, the divergence rationale rule (when `keep-as-divergence` is justified vs. when the divergence is a defect to fix or defer), batch sizing guidance, patch-load safety rules, and the per-batch retrospective log. The playbook references CLAUDE.md back for the module-system mechanics this section covers.
 

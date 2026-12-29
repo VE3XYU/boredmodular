@@ -523,6 +523,21 @@ const CATEGORIES = [
   { key: "io", label: "I/O", modules: ["Keyboard", "Output"] },
 ];
 
+// The toolbar's tabs: the manual's module groups in its order, each split into
+// sets with a line between them. Logic joins once it has a module. Envelope,
+// Filter and Delay are our own, so they come last in the group they suit.
+const TOOLBAR_GROUPS = [
+  { key: "io", label: "In/Out", sets: [["Keyboard"], ["Output"]] },
+  { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
+  { key: "lfo", label: "LFO", sets: [["LFOA", "LFO"], ["ClkGen"], ["RandomGen"]] },
+  { key: "env", label: "Env", sets: [["ADSREnv"], ["Envelope"]] },
+  { key: "filter", label: "Filter", sets: [["FilterC"], ["FilterE"], ["Filter"]] },
+  { key: "mixer", label: "Mixer", sets: [["Mixer3", "Mixer8"], ["GainControl", "XFade", "Panner", "Fade1to2", "Fade2to1"], ["LevMult", "LevAdd"], ["OnOff", "Switch4to1", "Switch1to4"], ["Amplifier"]] },
+  { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "Diode", "Chorus"], ["InvLevShift"], ["Shaper"], ["RingMod"], ["Delay"]] },
+  { key: "ctrl", label: "Ctrl", sets: [["PortamentoA"]] },
+  { key: "seq", label: "Seq", sets: [["EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"]] },
+];
+
 // ─── Signal-type taxonomy (4 classes, per BORED_MODULAR_DESIGN.md) ──────────
 // Colours match the spec's connector-colour scheme: audio=red, control=blue,
 // logic=yellow, slave=grey. Replaces the previous direction-based scheme
@@ -678,6 +693,7 @@ const SEQ_TYPES = new Set(["EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"]);
 export {
   MODULE_DEFS,
   CATEGORIES,
+  TOOLBAR_GROUPS,
   SEQ_TYPES,
   SIGNAL_TYPE_COLORS,
   PORT_SIGNAL_TYPE_OVERRIDES,
