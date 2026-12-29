@@ -15,7 +15,7 @@
     },
     {
       "id": "mod_2",
-      "type": "Filter",
+      "type": "FilterE",
       "x": 20,
       "y": 150,
       "params": {

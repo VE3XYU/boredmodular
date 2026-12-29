@@ -41,7 +41,8 @@ src/
 ├── moduleNames.js            # The number after each module's name: OscA1, OscA2
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
-├── patchMigration.js         # Updates old patches on load: tuning, and the Chorus's single output
+├── patchMigration.js         # Updates old patches on load: tuning, the Chorus's single output, and our old Filter
+├── filterCurves.js            # FilterBank bands, and what an equalizer does to a frequency; engine and graphs share it
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── ModuleToolbar.jsx         # The strip along the top: group tabs, and an icon per module
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
@@ -86,12 +87,12 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (56 total, by category)
+### Modules (61 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
 - **Oscillators** (16): `OscA`, `OscB`, `OscC`, `MasterOsc`, `SpectralOsc`, `FormantOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `PercOsc`, `DrumSynth`
-- **Filters** (3): `Filter`, `FilterC` (3-output LP/BP/HP), `FilterE` (12/24 dB slope)
+- **Filters** (8): `FilterA`/`FilterB` (6 dB lowpass/highpass), `FilterC` and `FilterD` (3-output LP/BP/HP, static and dynamic), `FilterE` (12/24 dB slope), `FilterBank` (14 bands), `EqMid`, `EqShelving`
 - **Modulators** (11): `Envelope`, `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `PortamentoA`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
 - **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
@@ -133,6 +134,8 @@ These modules track their pitch and gate targets directly rather than through th
 - `Gate` output is a real audio-rate `ConstantSourceNode` (0/1), but additionally tracks `_gateTargetEnvelopes[]`: any envelope module connected to it gets `trigger()`/`releaseEnv()` calls on note on/off.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
 
+**Keyboard tracking (KBT)** on `FilterD` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which has every module with `_recalcCutoff` move its frequency a semitone per key from E4, scaled by `kbt`. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
+
 ### Coordinate system (important when changing layout)
 
 - `moduleState.x/y` are **canvas-space** (the world inside the SVG `<g data-canvas>`, which is panned and zoomed by `view`, `{ x, y, zoom }`)
@@ -148,6 +151,8 @@ These modules track their pitch and gate targets directly rather than through th
 - **Extras go in the strip.** Ports and params the panel does not place are laid out automatically in a darker strip under it. That is where controls the original does not have live (`level` on oscillators, for example).
 - **No dead controls.** Something the manual shows but the engine lacks is left as blank space until it works.
 - **Knob arrows** appear under a hovered knob (manual v3.0, page 27). `stepKnob` decides how far a click goes. They are drawn through a portal into the topmost canvas layer, with a stand-in for the knob's hit area, so cables cannot get between the pointer and the arrows.
+- **Sliders, presets, light**: `sliders` turn like knobs, `presets` are buttons that set several params at once, and `light` shows `peakLevel()` from the engine module.
+- **Taper**: a param with `taper: "log"` turns by ratio (`knobPosition`, `knobValue`). New frequency knobs should have it.
 - **Pitch displays** show `frequency` with coarse and fine applied; dragging or typing there sets `frequency`.
 - **Sequencer and piano widgets** take their geometry from `panel.seq` / `panel.piano` and are rendered in `ModuleNode`.
 - **Numbers** — a module's `num` is shown after its title and saved with the patch. Numbers run per printed title, so `Mixer3` and `Mixer8`, both titled Mixer, share them. A freed number is used again. The layout leaves room for two digits.
@@ -159,6 +164,10 @@ These modules track their pitch and gate targets directly rather than through th
 
 - `Chorus`: rate → `_lfo2.frequency`, depth → `_lfoGain2.gain`, mix → `_wet2.gain`
 - `FilterC`/`FilterE`: sync freq/res across multiple internal filters; FilterE rewires on slope change
+- `FilterD`: frequency and kbt → `_recalcCutoff`, resonance → all three filters
+- `FilterBank`: each `band` → its gain, every other one upside down so that all bands together are flat
+- `EqMid`: bandwidth → Q; `EqShelving`: `band` → filter type
+- `bypass` on any module with `_bypass`: swaps the wet and dry gains
 - `XFade`: inverse gain on the other channel
 - `Fade1to2`/`Fade2to1`: one param drives two gains, both 0 at centre
 - `LevMult`/`LevAdd`: `gain`/`offset` hold the knob position on the bipolar scale; `unipolar` changes how it is read (`unipolarValue`)

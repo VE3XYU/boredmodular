@@ -33,7 +33,7 @@
     },
     {
       "id": "mod_3",
-      "type": "Filter",
+      "type": "FilterE",
       "x": 340,
       "y": 520,
       "params": {

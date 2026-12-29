@@ -3,9 +3,10 @@
 // graph, jack, and the printed face behind them. Positions come from
 // moduleLayout.js; nothing here knows about module types.
 
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import { SIGNAL_TYPE_COLORS } from "./moduleDefs";
-import { GLYPHS } from "./modulePanels";
+import { eqGainDb } from "./filterCurves";
+import { GLYPHS, knobPosition, knobValue } from "./modulePanels";
 import { clipLine, overdriveLine, wrapLine } from "./shaping";
 import { LABEL_FONT, MODULE_WIDTH, PORT_SIZE, STRIP_FONT, TITLE_FONT } from "./moduleLayout";
 
@@ -16,21 +17,24 @@ const GROOVE = "#5c5c5c";
 const stop = (e) => e.stopPropagation();
 
 // Vertical drag shared by knobs and displays; shift is fine mode.
-function startValueDrag(e, { min, max, value, onChange, onEnd }) {
+// `travel` is how many pixels take a control from one end to the other.
+function startValueDrag(e, { min, max, value, taper, travel = 140, onChange, onEnd }) {
   e.stopPropagation();
   e.preventDefault();
   const range = max - min;
+  const from = knobPosition({ min, max, value, taper });
   const roundVal = (val) => {
+    if (taper === "log") return Number(val.toPrecision(4));
     if (range > 100) return Math.round(val);
     if (range > 10) return Math.round(val * 10) / 10;
     return Math.round(val * 1000) / 1000;
   };
   const startClientY = e.clientY;
-  const DRAG_RANGE_PX = 140;
   const move = (me) => {
     const fine = me.shiftKey ? 0.2 : 1;
-    const deltaRatio = ((startClientY - me.clientY) / DRAG_RANGE_PX) * fine;
-    onChange(roundVal(Math.max(min, Math.min(max, value + deltaRatio * range))));
+    const deltaRatio = ((startClientY - me.clientY) / travel) * fine;
+    const next = taper === "log" ? knobValue({ min, max, taper }, from + deltaRatio) : value + deltaRatio * range;
+    onChange(Math.max(min, Math.min(max, roundVal(Math.max(min, Math.min(max, next))))));
   };
   const up = () => {
     window.removeEventListener("mousemove", move);
@@ -46,9 +50,7 @@ const MIN_ANGLE = -135;
 const MAX_ANGLE = 135;
 
 function SvgKnob({ x, y, r, name, param, color, ...handlers }) {
-  const { min, max, value } = param;
-  const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
-  const angle = MIN_ANGLE + pct * (MAX_ANGLE - MIN_ANGLE);
+  const angle = MIN_ANGLE + knobPosition(param) * (MAX_ANGLE - MIN_ANGLE);
   const at = (deg, radius) => {
     const rad = (deg * Math.PI) / 180;
     return [x + Math.sin(rad) * radius, y - Math.cos(rad) * radius];
@@ -76,6 +78,20 @@ function SvgKnob({ x, y, r, name, param, color, ...handlers }) {
         fill="none"
       />
       <line x1={ix} y1={iy} x2={ox} y2={oy} stroke="#eee" strokeWidth={1.75} strokeLinecap="round" />
+    </g>
+  );
+}
+
+const THUMB_H = 5;
+
+function PanelSlider({ x, y, w, h, name, param, color, ...handlers }) {
+  const top = y + (h - THUMB_H) * (1 - knobPosition(param));
+  return (
+    <g data-slider={name} {...handlers} style={{ cursor: "ns-resize" }}>
+      <rect x={x} y={y} width={w} height={h} fill="#1a1a1e" stroke="#333" strokeWidth={0.5} />
+      <rect x={x + 1} y={top + THUMB_H} width={w - 2} height={Math.max(0, y + h - top - THUMB_H - 0.5)} fill={color} opacity={0.35} />
+      <rect x={x + 0.5} y={top} width={w - 1} height={THUMB_H} fill="#c4c4c4" stroke="#444" strokeWidth={0.5} />
+      <path d={`M${x + 1.5} ${top + THUMB_H / 2}h${w - 3}`} stroke={INK} strokeWidth={1} />
     </g>
   );
 }
@@ -260,6 +276,12 @@ function filterCurve({ frequency, resonance, filterType, slope }) {
   });
 }
 
+// 0 dB runs across the middle.
+function eqCurve(params) {
+  const values = Object.fromEntries(Object.entries(params).map(([key, p]) => [key, p.value]));
+  return sample((t) => 0.5 + eqGainDb(values, 20 * Math.pow(1000, t)) / 40);
+}
+
 const RANDOM_STEPS = [0.6, 0.2, 0.85, 0.45, 0.1, 0.7, 0.95, 0.3];
 const WAVES = {
   sine: (t) => 0.5 + 0.5 * Math.sin(2 * Math.PI * t),
@@ -280,7 +302,7 @@ const TRANSFERS = {
 const transferCurve = (kind) => (params) => TRANSFERS[kind](params).map(([x, y]) => [(x + 1) / 2, (y + 1) / 2]);
 
 const CURVES = {
-  envelope: envelopeCurve, filter: filterCurve, lfo: lfoCurve,
+  envelope: envelopeCurve, filter: filterCurve, eq: eqCurve, lfo: lfoCurve,
   ...Object.fromEntries(Object.keys(TRANSFERS).map((kind) => [kind, transferCurve(kind)])),
 };
 
@@ -290,10 +312,27 @@ function PanelGraph({ kind, x, y, w, h, params }) {
     <g pointerEvents="none">
       <rect x={x} y={y} width={w} height={h} fill="#0b5a3c" stroke="#063" strokeWidth={0.5} />
       {TRANSFERS[kind] && <path d={`M${x} ${y + h / 2}h${w}M${x + w / 2} ${y}v${h}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
-      {kind === "filter" && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
+      {kind === "eq" && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
+      {(kind === "filter" || kind === "eq") && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
       <path d={`M${pts.join("L")}`} stroke="#8df59a" strokeWidth={1} fill="none" />
     </g>
   );
+}
+
+// ─── Output light ───────────────────────────────────────────────────────────
+
+// The original holds four sources at full level before it distorts (manual
+// v3.0, page 29). Green up to half of that, yellow close to it, red beyond.
+const HEADROOM = 4;
+const lightColor = (peak) => (peak > HEADROOM ? "#f22" : peak >= HEADROOM / 2 ? "#fd0" : "#1c1");
+
+function LevelLight({ x, y, readLevel }) {
+  const [color, setColor] = useState(lightColor(0));
+  useEffect(() => {
+    const id = setInterval(() => setColor(lightColor(readLevel())), 66);
+    return () => clearInterval(id);
+  }, [readLevel]);
+  return <circle data-light cx={x} cy={y} r={3} fill={color} stroke="#222" strokeWidth={0.75} pointerEvents="none" />;
 }
 
 // ─── Jacks ──────────────────────────────────────────────────────────────────
@@ -392,14 +431,17 @@ export {
   ArrowPair,
   FONT,
   LcdDisplay,
+  LevelLight,
   PanelButton,
   PanelFace,
   PanelGraph,
   PanelSelect,
+  PanelSlider,
   ParamNumericInput,
   Port,
   ResetMark,
   SvgKnob,
   ValueBubble,
+  lightColor,
   startValueDrag,
 };

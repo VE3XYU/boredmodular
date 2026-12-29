@@ -60,9 +60,14 @@ const ICONS = {
   ADSREnv: [{ d: "M-10 8L-6 -8L-2 -1H4L10 8" }, { d: "M-10 8H10" }],
   Envelope: [{ d: "M-10 8L-6 -8L-2 -1H4L10 8Z", fill: true, color: "#6c6c6c" }, { d: "M-10 8L-6 -8L-2 -1H4L10 8" }],
 
+  FilterA: [{ d: "M-10 -7H-3L10 -2" }, { t: "s6", x: -3, y: 8, s: 12 }],
+  FilterB: [{ d: "M10 -7H3L-10 -2" }, { t: "s6", x: 3, y: 8, s: 12 }],
   FilterC: lowpass("s12"),
+  FilterD: lowpass("12"),
   FilterE: lowpass("24"),
-  Filter: [{ d: "M-10 -4H0C4 -4 4 -9 6 -4L10 8" }],
+  FilterBank: [bars([15, 9, 12, 6])],
+  EqMid: [{ d: "M-10 -3H-6L-1 -9L4 -3H8" }, { t: "EQ", x: 2, y: 8, s: 12 }],
+  EqShelving: [{ d: "M-10 -8L-2 -2H10M-10 -2H-2L7 -9" }, { t: "EQ", x: 2, y: 8, s: 12 }],
 
   Mixer3: mixer("3"),
   Mixer8: mixer("8"),

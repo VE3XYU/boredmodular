@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 53 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 59 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,7 +17,7 @@ This is the only planning document. If it disagrees with something older in the 
 
 ## Next
 
-1. **Filters and EQ (8):** FilterA, FilterB, FilterD, FilterF, EqMid, EqShelving, FilterBank, VocalFilter. `Filter` is our own module, closest to FilterD. Decide what happens to it when FilterD arrives.
+1. **The last two filters:** FilterF and VocalFilter. FilterF needs its own audio processor, because the browser's filters have no 18 dB slope and never self-oscillate.
 2. **Signals between modules:** a design, before any code (see below).
 3. **Everything that waits on that design:** Logic, most of Control Modifier, the LFO and Envelope groups.
 4. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
@@ -25,6 +25,13 @@ This is the only planning document. If it disagrees with something older in the 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
 Not decided: when to remove the side menu. It stays while the top toolbar settles.
+
+## For Matthew to look into
+
+The manual does not give these, so the values are our choice until Matthew has looked into them:
+
+- **FilterBank sliders:** how far down a slider goes, and its curve. Ours run from full level to silence in a straight line. The width of the bands is ours too.
+- **VocalFilter vowels (when it is built):** the frequencies of A, E, I, O, U, Y, AA, AE and OE. We plan to use published vowel measurements.
 
 ## Coverage
 
@@ -34,15 +41,15 @@ Not decided: when to remove the side menu. It stays while the top toolbar settle
 | 2 Oscillator | 16 of 16 | none |
 | 3 LFO | 4 of 14 | LFOB, LFOSlvA, LFOSlvB, LFOSlvC, LFOSlvD, LFOSlvE, ClkRndGen, RndStepGen, RndPulsGen, PatternGen |
 | 4 Envelope | 1 of 6 | AD-Env, Mod-Env, AHD-Env, Multi-Env, EnvFollower |
-| 5 Filter | 2 of 11 | FilterA, FilterB, FilterD, FilterF, VocalFilter, Vocoder, FilterBank, EqMid, EqShelving |
+| 5 Filter | 8 of 11 | FilterF, VocalFilter, Vocoder |
 | 6 Mixer | 13 of 13 | none |
 | 7 Audio Modifier | 10 of 15 | Sample&Hold, Phaser, Compressor, Expander, Digitizer |
 | 8 Control Modifier | 1 of 10 | Constant, Smooth, PortamentoB, NoteScaler, NoteQuant, KeyQuant, PartialGen, ControlMixer, NoteVelScal |
 | 9 Logic | 0 of 10 | PosEdgeDelay, NegEdgeDelay, Pulse, LogicDelay, LogicInv, LogicProc, CompareLev, CompareAB, ClkDiv, ClkDivFix |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **53 of 109** | **56** |
+| **Total** | **59 of 109** | **50** |
 
-`LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has three modules of its own, not counted: `Envelope`, `Filter` and `Delay` (a long echo).
+`LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has two modules of its own, not counted: `Envelope` and `Delay` (a long echo). It once had a `Filter` too; old patches open with FilterE in its place.
 
 ## Design needed: signals between modules
 
@@ -91,6 +98,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 **Ranges and behaviour**
 
+- Frequency knobs on FilterC, FilterE and the oscillators turn in equal steps of Hz. The manual pictures 330 Hz near 12 o'clock, so they should turn by ratio, as on the newer filters (`taper: "log"`).
 - OscB coarse is ±60 and SpectralOsc coarse is ±24; both should be ±64. SpectralOsc fine is ±100 cents and should be ±50.
 - LFO and LFOA run from 0.05 to 40 Hz; the manual says 699 seconds per cycle to 392 Hz.
 - Envelope times stop at 4 seconds (8 for release); the manual says 0.5 ms to 45 seconds.

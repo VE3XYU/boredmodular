@@ -13,6 +13,9 @@
 //   lcds     paramKey -> [x, y, w, h]
 //   buttons  { key, value } picks one option; { key, toggle: [off, on] } flips
 //   arrows   { key, dir: "h" | "v" } step a param down / up
+//   sliders  paramKey -> [x, y, w, h]; turned like a knob, by dragging or arrows
+//   presets  { text, values } sets several params at once
+//   light    [x, y] shows the module's output level
 //   mute     centre of the M button (default: after the title)
 //   labels   [text, x, baseline, anchor]; anchor is middle unless given
 //   attenFirst   attenuators sit left of their jacks instead of right
@@ -24,6 +27,7 @@
 // manual shows but the engine lacks are left as blank space, not drawn dead.
 
 import { bipolarPosition, unipolarValue } from "./moduleDefs";
+import { BANK_FREQS } from "./filterCurves";
 import { QUANTIZER_OFF } from "./shaping";
 
 const LARGE = 14;
@@ -70,6 +74,28 @@ const fadeSweep = [
   "M108 6Q101 8 101 15V21Q101 22 103 22Q106 22 106 19Q104 17 105 12Q106 9 108 7.5Z",
   "M129 6Q136 8 136 15V21Q136 22 134 22Q131 22 131 19Q133 17 132 12Q131 9 129 7.5Z",
 ];
+
+// FilterA and FilterB differ only in the slope drawn between the jacks.
+const onePolePanel = (title, slope) => ({
+  title,
+  h: 30,
+  ports: { In: [206, 14], Out: [OUT_X, 14] },
+  knobs: { frequency: [174, 14, SMALL] },
+  lcds: { frequency: [111, 8, 48, 13] },
+  labels: [["6dB", 225, 10]],
+  lines: [slope],
+});
+
+// The right-hand end of a module with a B button: input, bypass, output.
+const bypassRow = (y) => ({
+  ports: { In: [206, y], Out: [OUT_X, y] },
+  button: { key: "bypass", toggle: ["off", "on"], text: "B", x: 221, y: y - 6, w: 14, h: 13 },
+  line: `M213 ${y}H221M235 ${y}H238`,
+});
+const eqEnd = bypassRow(47);
+const bankEnd = bypassRow(93);
+const bankLabel = (freq) => (freq < 1000 ? String(freq) : (freq / 1000).toFixed(1));
+const allBands = (value) => Object.fromEntries(BANK_FREQS.map((_, i) => [`band${i + 1}`, value]));
 
 const selectButtons = (y) =>
   ["1", "2", "3", "4"].map((value, i) => ({ key: "select", value, text: value, x: 172 + i * 20, y, w: 20, h: 14 }));
@@ -357,25 +383,8 @@ const PANELS = {
   },
 
   // ── Filters ──
-  // No exact counterpart in the manual; the FilterE panel minus what it lacks.
-  Filter: {
-    title: "Filter",
-    h: 90,
-    ports: { FreqMod: [14, 47], ResMod: [154, 73], In: [206, 79], Out: [OUT_X, 79] },
-    knobs: { FreqModAtten: [36, 48, ATTEN], frequency: [69, 49, LARGE], resonance: [167, 45, LARGE], ResModAtten: [176, 74, ATTEN] },
-    lcds: { frequency: [46, 20, 46, 13], resonance: [155, 16, 23, 13] },
-    buttons: [
-      { key: "filterType", value: "notch", text: "BR", x: 115, y: 21, w: 20, h: 13 },
-      { key: "filterType", value: "highpass", text: "HP", x: 115, y: 35, w: 20, h: 13 },
-      { key: "filterType", value: "bandpass", text: "BP", x: 115, y: 49, w: 20, h: 13 },
-      { key: "filterType", value: "lowpass", text: "LP", x: 115, y: 64, w: 20, h: 13 },
-    ],
-    mute: [M_BESIDE_OUT, 79],
-    labels: [["Freq", 24, 29, "start"], ["Res", 166, 13]],
-    frames: [{ x: 4, y: 16, w: 108, h: 69 }, { x: 138, y: 3, w: 54, h: 83 }],
-    lines: ["M213 79H223"],
-    graph: { kind: "filter", x: 196, y: 4, w: 54, h: 34 },
-  },
+  FilterA: onePolePanel("FilterA", "M218.5 12V23.5H232C229 18 224 13 218.5 13"),
+  FilterB: onePolePanel("FilterB", "M232.5 12V23.5H219C222 18 227 13 232.5 13"),
   FilterC: {
     title: "FilterC",
     h: 60,
@@ -389,6 +398,20 @@ const PANELS = {
     ],
     frames: [{ x: 5, y: 18, w: 92, h: 38 }],
     lines: ["M213 34H221M221 19H217V49H221"],
+  },
+  FilterD: {
+    title: "FilterD",
+    h: 75,
+    ports: { FreqMod: [26, 55], In: [206, 47], HP: [OUT_X, 30], BP: [OUT_X, 47], LP: [OUT_X, 63] },
+    knobs: { FreqModAtten: [48, 56, ATTEN], frequency: [84, 48, LARGE], kbt: [119, 44, SMALL], resonance: [168, 55, LARGE] },
+    resets: { kbt: 1 },
+    lcds: { frequency: [10, 29, 46, 13], resonance: [157, 25, 23, 13] },
+    labels: [
+      ["12db multimode filter", 158, 10], ["Freq", 33, 25], ["KBT", 119, 26], ["Resonance", 168, 22],
+      ["HP", 235, 34, "end"], ["BP", 235, 51, "end"], ["LP", 235, 67, "end"],
+    ],
+    frames: [{ x: 5, y: 15, w: 132, h: 55 }],
+    lines: ["M213 47H221M221 30H217V63H221"],
   },
   FilterE: {
     title: "FilterE",
@@ -413,6 +436,51 @@ const PANELS = {
     frames: [{ x: 4, y: 16, w: 108, h: 69 }, { x: 138, y: 3, w: 54, h: 83 }],
     lines: ["M213 79H223"],
     graph: { kind: "filter", x: 196, y: 4, w: 54, h: 34 },
+  },
+
+  FilterBank: {
+    title: "Filter Bank",
+    h: 105,
+    ports: bankEnd.ports,
+    sliders: Object.fromEntries(BANK_FREQS.map((_, i) => [`band${i + 1}`, [13 + i * 17, 25, 11, 47]])),
+    presets: [
+      { text: "Min", values: allBands(0), x: 107, y: 87, w: 21, h: 14 },
+      { text: "Max", values: allBands(1), x: 135, y: 87, w: 21, h: 14 },
+    ],
+    buttons: [bankEnd.button],
+    labels: [...BANK_FREQS.map((freq, i) => [bankLabel(freq), 18.5 + i * 17, 23]), ["Presets", 101, 97, "end"]],
+    frames: [{ x: 8, y: 14, w: 242, h: 64 }],
+    lines: [bankEnd.line],
+  },
+  EqMid: {
+    title: "EqMid",
+    h: 60,
+    ports: eqEnd.ports,
+    knobs: { frequency: [21, 36, LARGE], eqGain: [111, 41, SMALL], bandwidth: [154, 41, SMALL], InAtten: [184, 46, ATTEN] },
+    attenFirst: true,
+    lcds: { frequency: [41, 30, 44, 13], eqGain: [92, 14, 38, 13], bandwidth: [136, 14, 38, 13] },
+    buttons: [eqEnd.button],
+    light: [OUT_X, 36],
+    labels: [["Freq", 62, 28], ["Gain", 112, 12], ["BW", 156, 12]],
+    lines: [eqEnd.line],
+    graph: { kind: "eq", x: 195, y: 2, w: 55, h: 30 },
+  },
+  EqShelving: {
+    title: "EqShelving",
+    h: 60,
+    ports: eqEnd.ports,
+    knobs: { frequency: [20, 37, LARGE], eqGain: [124, 42, SMALL], InAtten: [184, 46, ATTEN] },
+    attenFirst: true,
+    lcds: { frequency: [41, 31, 44, 13], eqGain: [101, 15, 45, 13] },
+    buttons: [
+      { key: "band", value: "hi", text: "Hi", x: 160, y: 5, w: 20, h: 14 },
+      { key: "band", value: "lo", text: "Lo", x: 160, y: 19, w: 20, h: 14 },
+      eqEnd.button,
+    ],
+    light: [OUT_X, 36],
+    labels: [["Freq", 62, 28], ["Gain", 123, 12]],
+    lines: [eqEnd.line],
+    graph: { kind: "eq", x: 195, y: 2, w: 55, h: 30 },
   },
 
   // ── Modulators ──
@@ -767,6 +835,14 @@ const PANELS = {
 
 // ─── Values ─────────────────────────────────────────────────────────────────
 
+// How far a knob is turned, 0 to 1, and the value there. With a log taper equal
+// turns are equal ratios, as the ear hears frequency.
+function knobPosition({ min, max, value, taper }) {
+  const at = taper === "log" ? Math.log(value / min) / Math.log(max / min) : (value - min) / (max - min);
+  return Math.max(0, Math.min(1, at));
+}
+const knobValue = ({ min, max, taper }, at) => (taper === "log" ? min * Math.pow(max / min, at) : min + at * (max - min));
+
 const valueOf = (params, key) => (params[key] ? params[key].value : 0);
 
 // Coarse is in semitones, fine in cents.
@@ -817,6 +893,9 @@ const FORMATS = {
   whole: (v) => String(Math.round(v)),
   octaves: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} Oct`,
   bits: (v) => (v < QUANTIZER_OFF ? String(Math.round(v)) : "Off"),
+  dB: (v) => `${v.toFixed(1)}dB`,
+  octaveWidth: (v) => `${v.toFixed(2)}Oct`,
+  tracking: (v) => (v < 0.005 ? "Off" : Math.abs(v - 1) < 0.005 ? "Key" : `x${v.toFixed(2)}`),
 };
 
 const DRUM_FORMATS = {
@@ -825,12 +904,13 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", bits: "bits", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
 
 function formatName(type, key) {
   let format = FORMAT_BY_KEY[key] || "plain";
   if (/^tune\d$/.test(key)) format = "ratio";
+  if (key === "kbt" && type === "FilterD") format = "tracking";
   if (key === "rate") format = "hz";
   if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
   if (type === "Amplifier" && key === "level") format = "gain";
@@ -853,12 +933,13 @@ const DRAG_STEPS = 140; // a knob's travel in pixels
 // manual's resolution), the rest by a round amount. Times and frequencies never
 // move further than a pixel of dragging would.
 function stepKnob(type, key, params, dir) {
-  const { min, max, value } = params[key];
+  const { min, max, value, taper } = params[key];
   const span = max - min;
   const clamp = (v) => Math.max(min, Math.min(max, v));
   if (/^tune\d$/.test(key)) return clamp(value * Math.pow(SEMITONE, dir));
   if (BY_RATIO.includes(formatName(type, key))) {
     const next = value * Math.pow(max / min, dir / 127);
+    if (taper === "log") return clamp(next);
     const limit = span / DRAG_STEPS;
     return clamp(value + Math.max(-limit, Math.min(limit, next - value)));
   }
@@ -901,4 +982,4 @@ const GLYPHS = {
   positive: "M-6 0Q-3 -6 0 0T6 0M-6 3.5H6",
 };
 
-export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, resolvePitch, shownValue, stepKnob, stepRatio, storedValue };
+export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, knobPosition, knobValue, resolvePitch, shownValue, stepKnob, stepRatio, storedValue };

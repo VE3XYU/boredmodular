@@ -49,14 +49,14 @@
     },
     {
       "id": "mod_5",
-      "type": "Filter",
+      "type": "FilterE",
       "x": 640,
       "y": 320,
       "params": {
         "frequency": 600,
         "resonance": 8,
         "filterType": "lowpass",
-        "FreqModAtten": 1,
+        "FreqMod1Atten": 1,
         "ResModAtten": 0
       }
     },
@@ -101,7 +101,7 @@
       "fromId": "mod_3",
       "fromPort": "Out",
       "toId": "mod_5",
-      "toPort": "FreqMod",
+      "toPort": "FreqMod1",
       "color": "#f44"
     },
     {

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import AudioEngine from "./AudioEngine";
 import { MODULE_DEFS, getPortSignalType } from "./moduleDefs";
-import { PanelFace, PanelGraph } from "./PanelControls";
-import { PANELS, formatParam, isWholeParam, resolvePitch, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
+import { PanelFace, PanelGraph, lightColor } from "./PanelControls";
+import { PANELS, formatParam, isWholeParam, knobPosition, resolvePitch, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LABEL_FONT,
   LAYOUT_VERSION,
@@ -15,6 +15,7 @@ import {
   getModuleLayout,
   getPortPosition,
   migratePosition,
+  sliderAsKnob,
 } from "./moduleLayout";
 
 // Layout depends on each module's real param keys, which only exist once the
@@ -86,10 +87,10 @@ test.each(TYPES)("%s: the printed panel draws", (type) => {
 });
 
 test.each(TYPES)("%s: the panel names only real ports and params", (type) => {
-  const { ports = {}, knobs = {}, lcds = {}, buttons = [], arrows = [] } = PANELS[type];
+  const { ports = {}, knobs = {}, lcds = {}, sliders = {}, buttons = [], arrows = [], presets = [] } = PANELS[type];
   const real = new Set(portsOf(type).map((p) => p.name));
   Object.keys(ports).forEach((p) => expect([p, real.has(p)]).toEqual([p, true]));
-  const keys = [...Object.keys(knobs), ...Object.keys(lcds), ...buttons.map((b) => b.key), ...arrows.map((a) => a.key)];
+  const keys = [...Object.keys(knobs), ...Object.keys(lcds), ...Object.keys(sliders), ...buttons.map((b) => b.key), ...arrows.map((a) => a.key), ...presets.flatMap((p) => Object.keys(p.values))];
   keys.forEach((k) => expect([k, k in states[type].params]).toEqual([k, true]));
   buttons.forEach((b) => {
     const { options } = states[type].params[b.key];
@@ -101,7 +102,7 @@ test.each(TYPES)("%s: every param can be reached and every option chosen", (type
   const l = layoutOf(type);
   Object.entries(states[type].params).forEach(([key, p]) => {
     if (!p.options) {
-      expect([key, l.knobs.has(key) || l.lcds.has(key)]).toEqual([key, true]);
+      expect([key, l.knobs.has(key) || l.lcds.has(key) || l.sliders.has(key)]).toEqual([key, true]);
       return;
     }
     if (l.selects.has(key)) return;
@@ -123,6 +124,9 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
     ...l.panel.arrows.map((a) => ({ name: `arrows ${a.key}`, ...a })),
     ...[...l.lcds].map(([key, r]) => ({ name: `lcd ${key}`, ...r })),
     ...[...l.selects].map(([key, r]) => ({ name: `select ${key}`, ...r })),
+    ...[...l.sliders].map(([key, r]) => ({ name: `slider ${key}`, ...r })),
+    ...l.panel.presets.map((p) => ({ name: `preset ${p.text}`, ...p })),
+    ...(l.panel.light ? [{ name: "light", x: l.panel.light[0] - 3, y: l.panel.light[1] - 3, w: 6, h: 6 }] : []),
     { name: "mute", ...l.mute },
     { name: "close", ...l.close },
   ];
@@ -176,7 +180,7 @@ test.each(TYPES)("%s: a two-digit number, mute and remove leave the printed labe
 test.each(TYPES)("%s: the typed-value box is clear of every jack", (type) => {
   const m = states[type];
   const l = layoutOf(type);
-  [...l.knobs.keys(), ...l.lcds.keys()].forEach((key) => {
+  [...l.knobs.keys(), ...l.lcds.keys(), ...l.sliders.keys()].forEach((key) => {
     const box = getEditBox(l, key);
     expect([key, inside(box, l.h)]).toEqual([key, true]);
     portsOf(type).forEach(({ name, isOutput }) => {
@@ -199,6 +203,7 @@ test.each([
   ["LFOA", "RateMod", "RateModAtten"],
   ["Mixer3", "In2", "level2"],
   ["Clip", "ClipMod", "ClipModAtten"],
+  ["FilterD", "FreqMod", "FreqModAtten"],
   ["RingMod", "DepthMod", "DepthModAtten"],
 ])("%s.%s sits just left of its %s knob", (type, port, key) => {
   const m = states[type];
@@ -306,7 +311,6 @@ const OLD_HEIGHTS = {
   OscSineBank: 432,
   SpectralOsc: 314,
   PercOsc: 240,
-  Filter: 200,
   FilterC: 200,
   FilterE: 272,
   Envelope: 128,
@@ -349,10 +353,10 @@ test("a patch saved with the current layout keeps its positions", () => {
 
 test("an unknown port still anchors to the module", () => {
   const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-  const m = states.Filter;
+  const m = states.FilterE;
   const p = getPortPosition(m, "Gone", false);
   expect(p.x).toBe(m.x + MODULE_WIDTH / 2);
-  expect(p.y).toBeLessThan(m.y + getModuleHeight("Filter", m.params));
+  expect(p.y).toBeLessThan(m.y + getModuleHeight("FilterE", m.params));
   expect(warn).toHaveBeenCalled();
   warn.mockRestore();
 });
@@ -420,12 +424,14 @@ test.each(TYPES)("%s: an arrow click moves every knob, by about a hundredth of i
     // These count in semitones, cents or whole numbers, however wide the range.
     const byUnit = /^(coarse|detune|fine\d?|tune\d|gain|offset)$/.test(key);
     [0.1, 0.5, 0.9].forEach((at) => {
+      const { taper } = params[key];
       const value = min + (max - min) * at;
+      const travel = (v) => knobPosition({ min, max, taper, value: v });
       const from = { ...params, [key]: { ...params[key], value } };
       const up = stepKnob(type, key, from, 1);
       const down = stepKnob(type, key, from, -1);
       expect([key, up > value, down < value]).toEqual([key, true, true]);
-      if (!byUnit) expect(Math.max(up - value, value - down)).toBeLessThanOrEqual((max - min) / 98 + 1e-9);
+      if (!byUnit) expect(Math.max(travel(up) - travel(value), travel(value) - travel(down))).toBeLessThanOrEqual(1 / 98 + 1e-9);
     });
   });
 });
@@ -438,8 +444,8 @@ test("arrow steps are the units a control counts in", () => {
   expect(step("OscA", "fine", 0, 1)).toBe(1); // a cent
   expect(step("OscA", "level", 0.56, 1)).toBe(0.57);
   expect(step("OscA", "level", 0.853, -1)).toBe(0.85);
-  expect(step("Filter", "frequency", 440, 1)).toBeCloseTo(466.2, 0); // a semitone
-  expect(step("Filter", "frequency", 10000, 1) - 10000).toBeCloseTo((15800 - 10) / 140); // no more than a pixel of dragging
+  expect(step("FilterE", "frequency", 440, 1)).toBeCloseTo(466.2, 0); // a semitone
+  expect(step("FilterE", "frequency", 10000, 1) - 10000).toBeCloseTo((15800 - 10) / 140); // no more than a pixel of dragging
   expect(step("OscSineBank", "tune1", 1, 1)).toBeCloseTo(Math.pow(2, 1 / 12)); // a semitone
   // Uni mode reads 0..127 over the same travel: one step is one of those.
   const uni = { unipolar: { value: "on" } };
@@ -456,4 +462,36 @@ test("arrow steps stop at the ends of the range", () => {
       expect([type, key, stepKnob(type, key, at(max), 1), stepKnob(type, key, at(min), -1)]).toEqual([type, key, max, min]);
     });
   });
+});
+
+// ─── The Filter group's own controls ────────────────────────────────────────
+
+test("the equalizers' input knob sits left of its jack and is linked to it", () => {
+  ["EqMid", "EqShelving"].forEach((type) => expect(layoutOf(type).links).toHaveLength(1));
+});
+
+test("FilterD's keyboard tracking reads Off, Key or a factor", () => {
+  expect([0, 1, 1.5].map((v) => formatParam("FilterD", "kbt", v))).toEqual(["Off", "Key", "x1.50"]);
+});
+
+test("an equalizer's displays read in dB and octaves", () => {
+  expect(formatParam("EqMid", "eqGain", -18)).toBe("-18.0dB");
+  expect(formatParam("EqMid", "bandwidth", 1)).toBe("1.00Oct");
+});
+
+test("a slider's arrows touch it and cover no jack or button", () => {
+  const l = layoutOf("FilterBank");
+  expect(l.sliders.size).toBe(14);
+  l.sliders.forEach((s) => {
+    const box = getKnobArrowBox(sliderAsKnob(s));
+    expect(box.y).toBeLessThan(s.y + s.h);
+    expect(box.y + box.h).toBeLessThan(Math.min(...[...l.panel.buttons, ...l.panel.presets].map((b) => b.y)));
+    l.ports.forEach((j) => expect(rectHitsCircle(box, j, PORT_HIT_SIZE)).toBe(false));
+  });
+});
+
+test("the output light is green, yellow near the headroom and red past it", () => {
+  const [normal, near, over] = [1, 3, 4.1].map(lightColor);
+  expect(new Set([normal, near, over]).size).toBe(3);
+  expect(lightColor(0)).toBe(normal);
 });

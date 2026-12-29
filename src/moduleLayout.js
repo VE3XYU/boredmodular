@@ -37,6 +37,7 @@ function layoutStrip(def, params, panel, top) {
     ...Object.keys(panel.knobs || {}),
     ...Object.keys(panel.lcds || {}),
     ...Object.keys(panel.scrolls || {}),
+    ...Object.keys(panel.sliders || {}),
     ...(panel.buttons || []).map((b) => b.key),
   ]);
   const placedPorts = panel.ports || {};
@@ -96,7 +97,7 @@ const EMPTY_PANEL = { title: "", h: 30 };
 //   h        full height, strip included
 //   ports    portName -> { x, y }
 //   knobs    paramKey -> { x, y, r }
-//   lcds, selects   paramKey -> { x, y, w, h }
+//   lcds, selects, sliders   paramKey -> { x, y, w, h }
 //   links    bars drawn between a jack and its attenuator
 const _bySnapshot = new WeakMap();
 const _byShape = new Map();
@@ -117,7 +118,7 @@ function getModuleLayout(type, params) {
 function buildLayout(type, params) {
   const def = MODULE_DEFS[type];
   const source = PANELS[type] || EMPTY_PANEL;
-  const panel = { buttons: [], arrows: [], labels: [], frames: [], lines: [], fills: [], glyphs: [], edges: [], ...source };
+  const panel = { buttons: [], arrows: [], labels: [], frames: [], lines: [], fills: [], glyphs: [], edges: [], presets: [], ...source };
   const strip = layoutStrip(def, params, panel, panel.h);
 
   const ports = new Map(strip.jacks);
@@ -126,6 +127,7 @@ function buildLayout(type, params) {
   Object.entries(panel.knobs || {}).forEach(([key, [x, y, r]]) => knobs.set(key, { x, y, r }));
   const lcds = new Map();
   Object.entries({ ...panel.lcds, ...panel.scrolls }).forEach(([key, [x, y, w, h]]) => lcds.set(key, { x, y, w, h }));
+  const sliders = new Map(Object.entries(panel.sliders || {}).map(([key, [x, y, w, h]]) => [key, { x, y, w, h }]));
 
   // The manual joins a jack to its attenuator with a short bar.
   const links = [];
@@ -154,7 +156,7 @@ function buildLayout(type, params) {
 
   return {
     panel, h: panel.h + strip.h, stripY: panel.h, stripH: strip.h, stripLabels: strip.labels,
-    ports, knobs, lcds, links, selects: strip.selects, mute, close,
+    ports, knobs, lcds, sliders, links, selects: strip.selects, mute, close,
   };
 }
 
@@ -177,6 +179,9 @@ function getPortPosition(moduleState, portName, isOutput) {
   return { x: moduleState.x + MODULE_WIDTH / 2, y: moduleState.y + layout.h / 2 };
 }
 
+// A knob standing at the foot of a slider: where its arrows go.
+const sliderAsKnob = ({ x, y, w, h }) => ({ x: x + w / 2, y: y + h - w / 2, r: w / 2 });
+
 const EDIT_W = 36;
 const EDIT_W_TIGHT = 30;
 const EDIT_H = 15;
@@ -187,7 +192,7 @@ const EDIT_H = 15;
 function getEditBox(layout, key) {
   const lcd = !layout.panel.scrolls?.[key] && layout.lcds.get(key);
   if (lcd) return { ...lcd };
-  const k = layout.knobs.get(key) || layout.lcds.get(key);
+  const k = layout.knobs.get(key) || layout.lcds.get(key) || sliderAsKnob(layout.sliders.get(key));
   const jacks = [...layout.ports.values()];
   const clear = (b) =>
     b.x >= 1 && b.y >= 1 && b.x + b.w <= MODULE_WIDTH - 1 && b.y + b.h <= layout.h - 1 &&
@@ -239,4 +244,5 @@ export {
   getModuleLayout,
   getPortPosition,
   migratePosition,
+  sliderAsKnob,
 };

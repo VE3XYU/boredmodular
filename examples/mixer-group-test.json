@@ -119,7 +119,7 @@
     },
     {
       "id": "mod_14",
-      "type": "Filter",
+      "type": "FilterE",
       "x": 590,
       "y": 225,
       "params": {

@@ -1,7 +1,7 @@
 import { migrateStereo } from "./patchMigration";
 
 const patch = (...cables) => ({
-  modules: [{ id: "c", type: "Chorus" }, { id: "f", type: "Filter" }, { id: "o", type: "Output" }],
+  modules: [{ id: "c", type: "Chorus" }, { id: "f", type: "FilterC" }, { id: "o", type: "Output" }],
   connections: cables.map(([fromId, fromPort, toId, toPort]) => ({ fromId, fromPort, toId, toPort })),
 });
 const cables = (p) => p.connections.map((c) => [c.fromId, c.fromPort, c.toId, c.toPort]);
