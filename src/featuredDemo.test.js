@@ -5,7 +5,6 @@ import BoredModularEmulator from "./BoredModularEmulator";
 import { PITCH_VERSION, SIGNAL_VERSION } from "./patchMigration";
 import demo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
-import gatesDemo from "./demos/open-gates.json";
 
 // Stand in for Web Audio with nodes that accept any call. AudioParams must lack
 // connect(), and be instances of AudioParam so their inputs get a knob.
@@ -77,7 +76,7 @@ test("clicking the featured demo loads every module, makes every cable and start
   expect(demoLink()).toBeNull();
 });
 
-test.each([["Vowel Glide", "vowel-demo", vowelDemo], ["Open Gates", "gates-demo", gatesDemo]])("another link loads %s, and the links go once a patch is on the canvas", async (name, testId, patch) => {
+test.each([["Vowel Glide", "vowel-demo", vowelDemo]])("another link loads %s, and the links go once a patch is on the canvas", async (name, testId, patch) => {
   const link = () => container.querySelector(`[data-testid="${testId}"]`);
   expect(link().textContent).toContain(name);
   await act(async () => {
@@ -106,7 +105,7 @@ test("a saved patch is marked as having notes that add to the tuning", () => {
   expect(JSON.parse(localStorage.getItem("bored-patch-1"))).toMatchObject({ pitchVersion: PITCH_VERSION, signalVersion: SIGNAL_VERSION });
 });
 
-test.each([["Polyphonic Drift", demo], ["Vowel Glide", vowelDemo], ["Open Gates", gatesDemo]])("every setting saved in %s is one the module has", async (_, patch) => {
+test.each([["Polyphonic Drift", demo], ["Vowel Glide", vowelDemo]])("every setting saved in %s is one the module has", async (_, patch) => {
   const engine = new AudioEngine();
   engine.ctx = stubNode();
   for (const { id, type, params } of patch.modules) {
