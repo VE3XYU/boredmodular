@@ -2009,8 +2009,8 @@ class AudioEngine {
       outputs: {},
       inputs: { InL: jacks[0].jack, InR: jacks[1].jack },
       _nodes: [...jacks.flatMap((j) => [j.jack, j.splitter]), whole, sides, merger, gain, outputMuteGain],
-      _whole: whole,
-      _sides: sides,
+      _outputWhole: whole,
+      _outputSides: sides,
       _outputMuteGain: outputMuteGain,
       params: {
         level: { value: 0.5, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
@@ -2019,11 +2019,11 @@ class AudioEngine {
   }
 
   _updateSides(mod) {
-    if (!mod._sides) return;
+    if (mod.type !== "Output") return;
     const used = (port) => this.connections.some((c) => c.toId === mod.id && c.toPort === port);
     const both = used("InL") && used("InR");
-    mod._whole.gain.setValueAtTime(both ? 0 : 1, this.ctx.currentTime);
-    mod._sides.gain.setValueAtTime(both ? 1 : 0, this.ctx.currentTime);
+    mod._outputWhole.gain.setValueAtTime(both ? 0 : 1, this.ctx.currentTime);
+    mod._outputSides.gain.setValueAtTime(both ? 1 : 0, this.ctx.currentTime);
   }
 
   _createDelay(id) {

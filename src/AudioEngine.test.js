@@ -421,6 +421,24 @@ test.each([
   same(0);
 });
 
+test.each([
+  ["Fade1to2", "In", "Out1"],
+  ["Fade2to1", "In1", "Out"],
+])("a cable into %s is made and can be pulled again", async (type, input, output) => {
+  const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+  await engine.createModule("m", type);
+  engine.setParam("m", "fade", -1);
+  expect(engine.connect("src", "A", "m", input)).toBe(true);
+  expect(out("m", output)).toBe(0.5);
+  engine.disconnect("src", "A", "m", input);
+  expect(out("m", output)).toBe(0);
+  engine.connect("src", "A", "m", input);
+  engine.removeModule("m");
+  expect(engine.connections).toEqual([]);
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
+});
+
 // ─── Stereo ─────────────────────────────────────────────────────────────────
 
 test("StereoChorus has one voice on the left and another on the right, both with the dry signal", async () => {
