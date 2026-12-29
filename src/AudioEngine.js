@@ -9,6 +9,7 @@ import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGa
 const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 36)
 const SLAVE_LIMIT = 16; // a slave goes wherever its master does
 const FILTER_LIMIT = 2; // and 128 for a filter's frequency
+const LOOP_DELAY = 128; // samples, the shortest that lets a loop of cables sound
 const LFO_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
 
 // sync-osc-processor waveform encoding
@@ -2688,8 +2689,11 @@ class AudioEngine {
     try {
       // Mute stops a module's sound, not the pitch its slaves follow.
       const source = fromPort === "Slv" ? outputNode : this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
-      source.connect(inputNode);
-      this.connections.push({ fromId, fromPort, toId, toPort });
+      const cable = { fromId, fromPort, toId, toPort };
+      if (this._reaches(toId, fromId)) cable.delay = this._loopDelay();
+      if (cable.delay) source.connect(cable.delay).connect(inputNode);
+      else source.connect(inputNode);
+      this.connections.push(cable);
       this._updateIdle(toMod);
       this._updateSides(toMod);
 
@@ -2746,8 +2750,12 @@ class AudioEngine {
     // The per-port mute gain owns the downstream edges, so disconnect against it
     // (not the raw outputNode) when one exists.
     const sourceNode = fromMod._muteGains?.[fromPort] || outputNode;
+    const delay = this.connections.find(
+      (c) => c.fromId === fromId && c.fromPort === fromPort && c.toId === toId && c.toPort === toPort
+    )?.delay;
     try {
-      sourceNode.disconnect(inputNode);
+      sourceNode.disconnect(delay || inputNode);
+      if (delay) delay.disconnect(inputNode);
     } catch (e) {
       if (e.name !== "InvalidAccessError") {
         console.error("AudioEngine.disconnect: unexpected error", e);
@@ -2757,6 +2765,8 @@ class AudioEngine {
     this.connections = this.connections.filter(
       (c) => !(c.fromId === fromId && c.fromPort === fromPort && c.toId === toId && c.toPort === toPort)
     );
+
+    this._openLoops();
 
     this._updateIdle(toMod);
     this._updateSides(toMod);
@@ -2772,6 +2782,38 @@ class AudioEngine {
       if (fromPort === "Out1") fromMod._gateTargetEnvelopes1 = fromMod._gateTargetEnvelopes1.filter(eid => eid !== toId);
       if (fromPort === "Out2") fromMod._gateTargetEnvelopes2 = fromMod._gateTargetEnvelopes2.filter(eid => eid !== toId);
     }
+  }
+
+  // Whether a signal leaving one module can arrive at another, along the cables.
+  _reaches(fromId, toId) {
+    const seen = new Set([fromId]);
+    for (const id of seen) { // grows while it runs
+      if (id === toId) return true;
+      this.connections.forEach((c) => { if (c.fromId === id) seen.add(c.toId); });
+    }
+    return false;
+  }
+
+  // Web Audio silences a loop that has no delay in it, so the cable that closes
+  // one goes through a short delay.
+  _loopDelay() {
+    const delay = this.ctx.createDelay(1);
+    delay.delayTime.value = LOOP_DELAY / this.ctx.sampleRate;
+    return delay;
+  }
+
+  // Give cables that are no longer part of a loop their direct connection back.
+  _openLoops() {
+    this.connections.forEach((c) => {
+      if (!c.delay || this._reaches(c.toId, c.fromId)) return;
+      const from = this.modules.get(c.fromId);
+      const input = this.modules.get(c.toId).inputs[c.toPort];
+      const source = from._muteGains?.[c.fromPort] || from.outputs[c.fromPort];
+      source.disconnect(c.delay);
+      c.delay.disconnect(input);
+      source.connect(input);
+      delete c.delay;
+    });
   }
 
   removeModule(id) {
