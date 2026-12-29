@@ -13,7 +13,7 @@ Four signal classes, each tied 1:1 to a connector colour. See "Connector Colors"
 - **Slave (Gray):** Specialized high-resolution pitch/frequency control signals used between master and slave modules. Slave oscillators track 1:1 with master pitch; slave LFOs track 5 octaves below master pitch. Sampled at **24 kHz**.
 
 ### Connector Colors
-Inputs are rendered as circles and outputs as squares (canonical convention; the current implementation uses circles for both — see SPEC_AUDIT_REPORT.md). Colour identifies signal type; sampling rate listed alongside.
+Inputs are rendered as circles and outputs as squares. Colour identifies signal type; sampling rate listed alongside.
 
 - **Red:** Audio signals (Bipolar). **96 kHz** sampling.
 - **Blue:** Control signals (Unipolar or Bipolar). **24 kHz** sampling.
@@ -31,8 +31,6 @@ Inputs are rendered as circles and outputs as squares (canonical convention; the
 Modulation inputs come in two bandwidth classes:
 - **Audio-rate modulation inputs:** run at the full **96 kHz** audio bandwidth (e.g. `OscA.FMA`, `FilterF.FreqMod`).
 - **Control-rate modulation inputs:** run at **24 kHz** (most filters' frequency/resonance mod inputs, and most non-audio-FM mod inputs).
-
-Per-module bandwidth tagging is deferred to a future audit batch.
 
 ### Modulation Input Attenuator Types
 - **Type I (Linear):** Range 0-127. 0 = off, 64 = half, 127 = full. Used for pulse-width and general-purpose modulation.

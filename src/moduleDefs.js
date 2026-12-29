@@ -541,7 +541,7 @@ const TOOLBAR_GROUPS = [
 // ─── Signal-type taxonomy (4 classes, per BORED_MODULAR_DESIGN.md) ──────────
 // Colours match the spec's connector-colour scheme: audio=red, control=blue,
 // logic=yellow, slave=grey. Replaces the previous direction-based scheme
-// (output=red / audio-in=blue / mod-in=yellow). Closes IMPL_AUDIT_REPORT S1.
+// (output=red / audio-in=blue / mod-in=yellow).
 
 const SIGNAL_TYPE_COLORS = {
   audio: "#f44",
@@ -613,8 +613,8 @@ function getPortColor(portName, kind, moduleType) {
 //   - "II"  Exponential (finer control at low end).  Used for pitch, FM
 //   - "III" Bipolar     (0=off, 64=unaffected, 127=2×). Used for filter freq
 // Ports absent from a module's entry have no attenuator: either fixed 1:1 (AM
-// modulation, Amp inputs), or logic (Trig/Gate/Clk/Rst). Spec line refs in the
-// per-module audit (sourcemats/SPEC_AUDIT_REPORT.md §S2). ─────────────────────
+// modulation, Amp inputs), or logic (Trig/Gate/Clk/Rst).
+// ─────────────────────────────────────────────────────────────────────────────
 
 const PORT_ATTENUATOR_TYPES = {
   // Oscillators
