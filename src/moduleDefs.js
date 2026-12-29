@@ -193,6 +193,24 @@ const MODULE_DEFS = {
     modInputs: ["FreqMod1", "FreqMod2", "ResMod"],
     description: "Dynamic filter with slope select",
   },
+  FilterF: {
+    label: "FiltF",
+    category: "filter",
+    color: "#2ca",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["FreqMod1", "FreqMod2"],
+    description: "Classic analog lowpass, 12, 18 or 24 dB",
+  },
+  VocalFilter: {
+    label: "Vocal",
+    category: "filter",
+    color: "#3ab",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["FreqMod", "VowelMod"],
+    description: "Turns one vowel into another",
+  },
   FilterBank: {
     label: "FBank",
     category: "filter",
@@ -561,7 +579,7 @@ const MODULE_DEFS = {
 
 const CATEGORIES = [
   { key: "oscillator", label: "Oscillators", modules: ["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc", "OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM", "Noise", "PercOsc", "DrumSynth"] },
-  { key: "filter", label: "Filters", modules: ["FilterA", "FilterB", "FilterC", "FilterD", "FilterE", "FilterBank", "EqMid", "EqShelving"] },
+  { key: "filter", label: "Filters", modules: ["FilterA", "FilterB", "FilterC", "FilterD", "FilterE", "FilterF", "VocalFilter", "FilterBank", "EqMid", "EqShelving"] },
   { key: "modulator", label: "Modulators", modules: ["Envelope", "ADSREnv", "LFO", "LFOA", "ClkGen", "RandomGen", "PortamentoA", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
   { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner", "Fade1to2", "Fade2to1", "LevMult", "LevAdd", "OnOff", "Switch4to1", "Switch1to4"] },
   { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper", "Clip", "Overdrive", "WaveWrapper", "Quantizer", "Diode", "InvLevShift", "RingMod"] },
@@ -576,7 +594,7 @@ const TOOLBAR_GROUPS = [
   { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
   { key: "lfo", label: "LFO", sets: [["LFOA", "LFO"], ["ClkGen"], ["RandomGen"]] },
   { key: "env", label: "Env", sets: [["ADSREnv"], ["Envelope"]] },
-  { key: "filter", label: "Filter", sets: [["FilterA", "FilterB", "FilterC"], ["FilterD", "FilterE"], ["FilterBank"], ["EqMid", "EqShelving"]] },
+  { key: "filter", label: "Filter", sets: [["FilterA", "FilterB", "FilterC"], ["FilterD", "FilterE", "FilterF"], ["VocalFilter", "FilterBank"], ["EqMid", "EqShelving"]] },
   { key: "mixer", label: "Mixer", sets: [["Mixer3", "Mixer8"], ["GainControl", "XFade", "Panner", "Fade1to2", "Fade2to1"], ["LevMult", "LevAdd"], ["OnOff", "Switch4to1", "Switch1to4"], ["Amplifier"]] },
   { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "Diode", "Chorus"], ["InvLevShift"], ["Shaper"], ["RingMod"], ["Delay"]] },
   { key: "ctrl", label: "Ctrl", sets: [["PortamentoA"]] },
@@ -682,6 +700,8 @@ const PORT_ATTENUATOR_TYPES = {
   FilterC: { FreqMod: "III", ResMod: "I" },
   FilterD: { FreqMod: "III" },
   FilterE: { FreqMod1: "III", FreqMod2: "III", ResMod: "I" },
+  FilterF: { FreqMod1: "III", FreqMod2: "III" },
+  VocalFilter: { FreqMod: "II", VowelMod: "I" },
   // Modulators (Gate/Retrig/Rst are logic, no attenuators)
   LFOA: { RateMod: "II" },
   // Level

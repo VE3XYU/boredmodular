@@ -2,7 +2,7 @@
 // Web Audio API based modular synthesis engine
 
 import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
-import { BANK_FREQS, BANK_Q, bandwidthToQ } from "./filterCurves";
+import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } from "./filterCurves";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
 // Note-to-frequency conversion
@@ -20,6 +20,7 @@ const WAVE_INT = { sine: 0, sawtooth: 1, square: 2, triangle: 3 };
 
 const BEND_RANGE = 8; // times full level (see _bend)
 const DIODE_MIX = { bypass: [1, 0], half: [0.5, 0.5], full: [0, 1] }; // [signal, absolute value]
+const LADDER_POLES = { "12dB": 2, "18dB": 3, "24dB": 4 };
 const LEVEL_SHIFT = { bipolar: 0, negative: -0.5, positive: 0.5 }; // 32 units either way
 
 // Gain-compensation (GComp) makeup for a resonant lowpass/highpass biquad.
@@ -98,6 +99,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/pulse-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/sync-osc-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/one-pole-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/ladder-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -110,7 +112,7 @@ class AudioEngine {
 
   async createModule(id, type) {
     if (!this.ctx) this.init();
-    if (type === 'OscSlvB' || type === 'OscA' || type === 'OscSlvA' || type === 'OscSlvFM' || type === 'OscSineBank' || type === 'FilterA' || type === 'FilterB') {
+    if (type === 'OscSlvB' || type === 'OscA' || type === 'OscSlvA' || type === 'OscSlvFM' || type === 'OscSineBank' || type === 'FilterA' || type === 'FilterB' || type === 'FilterF') {
       await this._workletReady;
     }
     let mod;
@@ -123,6 +125,8 @@ class AudioEngine {
       case "FilterC": mod = this._createFilterC(id); break;
       case "FilterD": mod = this._createFilterD(id); break;
       case "FilterE": mod = this._createFilterE(id); break;
+      case "FilterF": mod = this._createFilterF(id); break;
+      case "VocalFilter": mod = this._createVocalFilter(id); break;
       case "FilterBank": mod = this._createFilterBank(id); break;
       case "EqMid": mod = this._createEqMid(id); break;
       case "EqShelving": mod = this._createEqShelving(id); break;
@@ -1216,19 +1220,125 @@ class AudioEngine {
         kbt: { value: 1, min: 0, max: 2, label: "KBT" },
         resonance: { value: 0, min: 0, max: 30, label: "Res" },
       },
-      _recalcCutoff: () => {
-        const hz = mod.params.frequency.value * this._keyboardRatio(mod.params.kbt.value);
-        cutoff.offset.setValueAtTime(hz, this.ctx.currentTime);
-      },
+      _cutoff: cutoff.offset,
       // The lowpass and highpass take their Q in dB, the bandpass as a ratio.
       _setResonance: (dB) => {
         [hp, lp].forEach((f) => f.Q.setValueAtTime(dB, this.ctx.currentTime));
         bp.Q.setValueAtTime(Math.pow(10, dB / 20), this.ctx.currentTime);
       },
     };
-    mod._recalcCutoff();
+    this._recalcCutoff(mod);
     mod._setResonance(0);
     return mod;
+  }
+
+  // A lowpass that saturates and oscillates (see ladder-processor.js).
+  _createFilterF(id) {
+    const input = this._gain(1);
+    const cutoff = this._amount(330);
+    const ladder = new AudioWorkletNode(this.ctx, "ladder-processor");
+    const [frequency, feedback, poles] = ["frequency", "feedback", "poles"].map((name) => ladder.parameters.get(name));
+    frequency.value = 0;
+    feedback.value = 0;
+    poles.value = 4;
+    cutoff.connect(frequency);
+    input.connect(ladder);
+    const bypass = this._bypass(input, ladder);
+    const mod = {
+      id, type: "FilterF", node: input, outputNode: bypass.output,
+      outputs: { Out: bypass.output },
+      inputs: { In: input, FreqMod1: cutoff.offset, FreqMod2: cutoff.offset },
+      _nodes: [input, cutoff, ladder, bypass.output, bypass.wet, bypass.dry],
+      _bypass: bypass,
+      _cutoff: cutoff.offset,
+      _setResonance: (units) => feedback.setValueAtTime(ladderFeedback(units), this.ctx.currentTime),
+      _setSlope: (slope) => poles.setValueAtTime(LADDER_POLES[slope] || 4, this.ctx.currentTime),
+      params: {
+        frequency: { value: 330, min: 10, max: 15800, taper: "log", label: "Freq" },
+        kbt: { value: 1, min: 0, max: 2, label: "KBT" },
+        resonance: { value: 0, min: 0, max: 127, label: "Res" },
+        slope: { value: "24dB", options: ["12dB", "18dB", "24dB"], label: "Slope" },
+        bypass: bypass.param,
+      },
+    };
+    this._recalcCutoff(mod);
+    return mod;
+  }
+
+  // The knob and the keyboard; modulation inputs add to it.
+  _recalcCutoff(mod) {
+    const { frequency, kbt } = mod.params;
+    mod._cutoff.setValueAtTime(frequency.value * this._keyboardRatio(kbt.value), this.ctx.currentTime);
+  }
+
+  // Four bandpasses, one per formant. The navigator's position sets the pitch and
+  // level of each, so the vowels turn into one another instead of mixing.
+  _createVocalFilter(id) {
+    const input = this._gain(100 / 127); // as the manual pictures the knob
+    const output = this._gain(1);
+    const navigator = this._amount(0.5);
+    const shift = this._amount(0); // in cents
+    const freqMod = this._gain(1); // in Hz
+    const levels = [];
+    const formants = [0, 1, 2, 3].map((i) => {
+      const filter = this.ctx.createBiquadFilter();
+      const level = this._gain(0);
+      filter.type = "bandpass";
+      filter.frequency.value = 0;
+      filter.Q.value = 8;
+      freqMod.connect(filter.frequency);
+      shift.connect(filter.detune);
+      // Every other one upside down, so neighbours do not cancel between them.
+      const sign = this._gain(i % 2 ? -1 : 1);
+      input.connect(filter);
+      filter.connect(level);
+      level.connect(sign);
+      sign.connect(output);
+      levels.push(level, sign);
+      return filter;
+    });
+    const vowel = (value, label) => ({ value, min: 0, max: VOWELS.length - 1, label });
+    const mod = {
+      id, type: "VocalFilter", node: input, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In: input, FreqMod: freqMod, VowelMod: navigator.offset },
+      _nodes: [input, output, navigator, shift, freqMod, ...formants, ...levels],
+      _formants: formants,
+      _levels: [0, 2, 4, 6].map((i) => levels[i]),
+      _navigator: navigator,
+      _shift: shift.offset,
+      params: {
+        resonance: { value: 8, min: 2, max: 32, taper: "log", label: "Res" },
+        shift: { value: 0, min: -12, max: 12, label: "Freq" },
+        FreqModAtten: { value: 1, min: 0, max: 1, audioParam: freqMod.gain, label: "FreqMod Atn", curve: "II" },
+        vowel1: vowel(0, "Vowel 1"),
+        vowel2: vowel(1, "Vowel 2"),
+        vowel3: vowel(2, "Vowel 3"),
+        navigator: { value: 0.5, min: 0, max: 1, audioParam: navigator.offset, label: "Vowel" },
+        InAtten: { value: 100 / 127, min: 0, max: 1, audioParam: input.gain, label: "In Atn", curve: "I" },
+      },
+    };
+    this._setVowels(mod);
+    return mod;
+  }
+
+  // Draw each formant's way from vowel to vowel. A waveshaper's curve can only be
+  // set once, so new vowels need new ones.
+  _setVowels(mod) {
+    const chosen = ["vowel1", "vowel2", "vowel3"].map((key) => Math.round(mod.params[key].value));
+    const old = mod._paths || [];
+    old.forEach(({ path, target }) => {
+      mod._navigator.disconnect(path);
+      path.disconnect(target);
+    });
+    mod._paths = [["formants", mod._formants.map((f) => f.frequency)], ["levels", mod._levels.map((l) => l.gain)]]
+      .flatMap(([key, targets]) => targets.map((target, i) => {
+        const path = this._amountTo(mod._navigator, (at) => vowelValue(chosen, key, i, at));
+        path.connect(target);
+        return { path, target };
+      }));
+    const gone = new Set(old.map((o) => o.path));
+    mod._nodes = [...mod._nodes.filter((n) => !gone.has(n)), ...mod._paths.map((p) => p.path)];
   }
 
   // KBT is wired to the Keyboard without a cable. At 1 ("Key") a frequency moves
@@ -1240,7 +1350,9 @@ class AudioEngine {
 
   _trackKeyboard(keyboardNote) {
     this._keyboardNote = keyboardNote;
-    this.modules.forEach((mod) => mod._recalcCutoff?.());
+    this.modules.forEach((mod) => {
+      if (mod._cutoff) this._recalcCutoff(mod);
+    });
   }
 
   // The B button: `input` goes on to the module's own processing, which ends in
@@ -2930,9 +3042,13 @@ class AudioEngine {
         mod._output.gain.setValueAtTime(comp, this.ctx.currentTime);
       }
     }
-    if (mod.type === "FilterD") {
-      if (paramName === "resonance") mod._setResonance(value);
-      else if (paramName !== "FreqModAtten") mod._recalcCutoff();
+    if (mod._cutoff && (paramName === "frequency" || paramName === "kbt")) this._recalcCutoff(mod);
+    if (mod._setResonance && paramName === "resonance") mod._setResonance(value);
+    if (mod._setSlope && paramName === "slope") mod._setSlope(value);
+    if (mod.type === "VocalFilter") {
+      if (paramName === "resonance") mod._formants.forEach((f) => f.Q.setValueAtTime(value, this.ctx.currentTime));
+      if (paramName === "shift") mod._shift.setValueAtTime(value * 100, this.ctx.currentTime);
+      if (/^vowel\d$/.test(paramName)) this._setVowels(mod);
     }
     if (mod._bands && paramName.startsWith("band")) {
       const i = Number(paramName.slice(4)) - 1;

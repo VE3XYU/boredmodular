@@ -1,4 +1,4 @@
-// Numbers and curves for the equalizers and the FilterBank, shared by the audio
+// Numbers and curves for the equalizers, FilterBank, FilterF and VocalFilter, shared by the audio
 // engine and the panel graphs.
 
 // The bands printed over the FilterBank's sliders, in Hz.
@@ -26,4 +26,52 @@ function eqGainDb({ frequency, eqGain, bandwidth, band }, f) {
   return 20 * Math.log10(A) + 10 * Math.log10(((A - w2) ** 2 + slope) / ((1 - A * w2) ** 2 + slope));
 }
 
-export { BANK_FREQS, BANK_Q, bandwidthToQ, eqGainDb };
+// FilterF's resonance, 0 to 127, as the feedback of a four-stage ladder. It
+// oscillates from 4, which the knob passes just before its end.
+const ladderFeedback = (resonance) => (4.2 * resonance) / 127;
+
+// What FilterF does to a quiet sound at frequency f, in dB.
+function ladderDb({ frequency, resonance, slope }, f) {
+  const k = ladderFeedback(resonance);
+  const w = f / frequency;
+  const angle = 4 * Math.atan(w);
+  const stages = (1 + w * w) ** 2; // (1 + jw)^4 has this size and that angle
+  const loop = Math.hypot(stages * Math.cos(angle) + k, stages * Math.sin(angle));
+  const heard = Math.pow(1 + w * w, (4 - parseInt(slope, 10) / 6) / 2);
+  return 20 * Math.log10(((1 + k) * heard) / Math.max(1e-6, loop));
+}
+
+// The nine vowels of Swedish, which AA, AE and OE (Å, Ä, Ö) point to: the first
+// four formants in Hz, averaged over 50 men, from G. Fant, "Speech Sounds and
+// Features" (MIT Press, 1973). So O is as in "food" and AA as in "law".
+const VOWELS = [
+  ["A", 600, 925, 2540, 3320],
+  ["E", 345, 2250, 2850, 3540],
+  ["I", 255, 2190, 3150, 3730],
+  ["O", 290, 595, 2330, 3260],
+  ["U", 285, 1640, 2250, 3250],
+  ["Y", 260, 2060, 2675, 3310],
+  ["AA", 390, 690, 2415, 3160],
+  ["AE", 505, 1935, 2540, 3370],
+  ["OE", 380, 1730, 2290, 3225],
+].map(([name, ...formants]) => ({ name, formants, levels: formantLevels(formants) }));
+
+// How loud each formant is beside the loudest: a vocal tract is a row of
+// resonances, so each one is raised or lowered by the slopes of the others.
+function formantLevels(formants) {
+  const widths = [60, 80, 120, 180]; // typical bandwidths in Hz
+  const raw = formants.map((f, i) => formants.reduce(
+    (level, other, j) => (i === j ? level : level / Math.abs(1 - (f / other) ** 2)), f / widths[i],
+  ));
+  return raw.map((level) => level / Math.max(...raw));
+}
+
+// Between two vowels a formant moves by equal ratios. `at` runs from the first
+// of the three chosen vowels (0) over the second (0.5) to the third (1).
+function vowelValue(chosen, key, formant, at) {
+  const from = at < 0.5 ? 0 : 1;
+  const [a, b] = [from, from + 1].map((i) => VOWELS[chosen[i]][key][formant]);
+  return a * Math.pow(b / a, at * 2 - from);
+}
+
+export { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback, vowelValue };

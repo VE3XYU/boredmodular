@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 59 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 61 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,10 +17,9 @@ This is the only planning document. If it disagrees with something older in the 
 
 ## Next
 
-1. **The last two filters:** FilterF and VocalFilter. FilterF needs its own audio processor, because the browser's filters have no 18 dB slope and never self-oscillate.
-2. **Signals between modules:** a design, before any code (see below).
-3. **Everything that waits on that design:** Logic, most of Control Modifier, the LFO and Envelope groups.
-4. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
+1. **Signals between modules:** a design, before any code (see below).
+2. **Everything that waits on that design:** Logic, most of Control Modifier, the LFO and Envelope groups.
+3. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -31,7 +30,8 @@ Not decided: when to remove the side menu. It stays while the top toolbar settle
 The manual does not give these, so the values are our choice until Matthew has looked into them:
 
 - **FilterBank sliders:** how far down a slider goes, and its curve. Ours run from full level to silence in a straight line. The width of the bands is ours too.
-- **VocalFilter vowels (when it is built):** the frequencies of A, E, I, O, U, Y, AA, AE and OE. We plan to use published vowel measurements.
+- **VocalFilter vowels:** the frequencies of A, E, I, O, U, Y, AA, AE and OE. We read them as the nine Swedish vowels, because the list follows the Swedish alphabet, and use the averages over 50 men in G. Fant, *Speech Sounds and Features* (1973). So O sounds as in "food" and AA as in "law". The table is `VOWELS` in `src/filterCurves.js`.
+- **VocalFilter knobs:** how far Freq shifts the vowels (ours: an octave either way) and how sharp Res makes them.
 
 ## Coverage
 
@@ -41,13 +41,13 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 2 Oscillator | 16 of 16 | none |
 | 3 LFO | 4 of 14 | LFOB, LFOSlvA, LFOSlvB, LFOSlvC, LFOSlvD, LFOSlvE, ClkRndGen, RndStepGen, RndPulsGen, PatternGen |
 | 4 Envelope | 1 of 6 | AD-Env, Mod-Env, AHD-Env, Multi-Env, EnvFollower |
-| 5 Filter | 8 of 11 | FilterF, VocalFilter, Vocoder |
+| 5 Filter | 10 of 11 | Vocoder |
 | 6 Mixer | 13 of 13 | none |
 | 7 Audio Modifier | 10 of 15 | Sample&Hold, Phaser, Compressor, Expander, Digitizer |
 | 8 Control Modifier | 1 of 10 | Constant, Smooth, PortamentoB, NoteScaler, NoteQuant, KeyQuant, PartialGen, ControlMixer, NoteVelScal |
 | 9 Logic | 0 of 10 | PosEdgeDelay, NegEdgeDelay, Pulse, LogicDelay, LogicInv, LogicProc, CompareLev, CompareAB, ClkDiv, ClkDivFix |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **59 of 109** | **50** |
+| **Total** | **61 of 109** | **48** |
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has two modules of its own, not counted: `Envelope` and `Delay` (a long echo). It once had a `Filter` too; old patches open with FilterE in its place.
 
@@ -117,7 +117,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 Do not file these as gaps. Opening `.pch` files may reopen some of them.
 
 - Extra controls the manual lacks, such as `level` on oscillators, `frequency` in Hz, modulation depth knobs, feedback and mix on ShortDelay, and a curve per ADSREnv segment. They sit in the strip under the panel.
-- Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127.
+- Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127, except on FilterF.
 - `Output` has no bus selector, because a browser has one output.
 - No Mono button on LFOs for now, while the app plays one voice.
 - Summed modulation is not limited to ±64 units, except at pitch inputs.
