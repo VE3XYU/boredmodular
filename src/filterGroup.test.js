@@ -1,14 +1,12 @@
-import { readFileSync } from "fs";
-import { join } from "path";
 import AudioEngine from "./AudioEngine";
 import { BANK_FREQS, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback } from "./filterCurves";
 import { migrateFilter } from "./patchMigration";
 import { knobPosition, knobValue } from "./modulePanels";
+import { RATE, loadProcessor } from "./testAudio";
 
 // What the Filter group does to a sound. The stand-in below works out the
 // response of a chain of nodes at one frequency, as a complex number, from the
 // formulas in the Web Audio spec.
-const RATE = 48000;
 const add = ([a, b], [c, d]) => [a + c, b + d];
 const mul = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];
 const div = ([a, b], [c, d]) => mul([a, b], [c / (c * c + d * d), -d / (c * c + d * d)]);
@@ -123,14 +121,6 @@ const add_ = async (type, params = {}) => {
 const db = (f, port = "Out") => 20 * Math.log10(Math.max(1e-9, Math.hypot(...engine.modules.get("m").outputs[port].at(f))));
 
 // ─── FilterA and FilterB ────────────────────────────────────────────────────
-
-function loadProcessor(file) {
-  let Processor;
-  const code = readFileSync(join(__dirname, "../public", file), "utf8");
-  // eslint-disable-next-line no-new-func
-  new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", code)(class {}, (_, p) => { Processor = p; }, RATE);
-  return Processor;
-}
 
 // The processor itself, run on a sine wave.
 function onePole(mode, cutoff, f, channels = 1) {

@@ -1,0 +1,107 @@
+import { readFileSync } from "fs";
+import { join } from "path";
+
+// Stand-ins for Web Audio in tests. They work out the steady level at a node
+// from its sources, which is enough to follow a control signal along a cable.
+// Levels are the engine's: 1 here is 64 units in the manual.
+
+export const RATE = 48000;
+export const BLOCK = 128;
+
+// A worklet from public/, as the browser would register it.
+export function loadProcessor(file) {
+  let Processor;
+  const code = readFileSync(join(__dirname, "../public", file), "utf8");
+  // eslint-disable-next-line no-new-func
+  new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", code)(class {}, (_, p) => { Processor = p; }, RATE);
+  return Processor;
+}
+
+class FakeParam {
+  sources = [];
+  constructor(value) { this.value = value; }
+  setValueAtTime(v) { this.value = v; }
+  linearRampToValueAtTime(v) { this.value = v; }
+  exponentialRampToValueAtTime(v) { this.value = v; }
+  cancelScheduledValues() {}
+  level() { return this.sources.reduce((sum, s) => sum + s.node.level(s.output), this.value); }
+}
+
+class FakeNode {
+  sources = [];
+  context = { currentTime: 0 };
+  connect(target, output = 0) {
+    if (!target.sources.some((s) => s.node === this && s.output === output)) target.sources.push({ node: this, output });
+    return target;
+  }
+  disconnect(target) {
+    if (target) target.sources = target.sources.filter((s) => s.node !== this);
+  }
+  start() {}
+  stop() {}
+  input() { return this.sources.reduce((sum, s) => sum + s.node.level(s.output), 0); }
+  level() { return this.input(); }
+}
+
+const withParams = (names) => class extends FakeNode {
+  constructor() {
+    super();
+    Object.entries(names).forEach(([name, value]) => { this[name] = new FakeParam(value); });
+  }
+};
+class FakeGain extends withParams({ gain: 1 }) {
+  level() { return this.input() * this.gain.level(); }
+}
+class FakeConstant extends withParams({ offset: 1 }) {
+  level() { return this.offset.level(); }
+}
+// Tests read where an oscillator is tuned, not what it sounds like.
+class FakeOscillator extends withParams({ frequency: 440, detune: 0 }) {
+  level() { return 0; }
+}
+class FakeBiquad extends withParams({ frequency: 350, detune: 0, Q: 1, gain: 0 }) {}
+class FakeDelay extends withParams({ delayTime: 0 }) {}
+class FakePanner extends withParams({ pan: 0 }) {}
+class FakeBufferSource extends withParams({ playbackRate: 1 }) {
+  level() { return 0; }
+}
+
+// Runs the real pitch processor on a steady input. Other worklets make sound,
+// so here they only hold their parameters.
+class FakeWorklet extends FakeNode {
+  constructor(ctx, name, options = {}) {
+    super();
+    Object.assign(this, { name, options });
+    const Processor = loadProcessor(`${name}.js`);
+    this.parameters = new Map(Processor.parameterDescriptors.map((d) => [d.name, new FakeParam(d.defaultValue)]));
+    if (name === "pitch-processor") this.processor = new Processor(options);
+  }
+  level(output) {
+    if (!this.processor) return 0;
+    const params = Object.fromEntries([...this.parameters].map(([name, p]) => [name, [p.level()]]));
+    const input = this.sources.length ? [new Float32Array(BLOCK).fill(this.input())] : [];
+    const outputs = [[new Float32Array(BLOCK)], [new Float32Array(BLOCK)]];
+    this.processor.process([input], outputs, params);
+    return outputs[output][0][BLOCK - 1];
+  }
+}
+
+export function fakeContext() {
+  global.AudioParam = FakeParam;
+  global.AudioWorkletNode = FakeWorklet;
+  return {
+    currentTime: 0,
+    sampleRate: RATE,
+    createGain: () => new FakeGain(),
+    createConstantSource: () => new FakeConstant(),
+    createOscillator: () => new FakeOscillator(),
+    createBiquadFilter: () => new FakeBiquad(),
+    createDelay: () => new FakeDelay(),
+    createStereoPanner: () => new FakePanner(),
+    createWaveShaper: () => new FakeNode(),
+    createChannelSplitter: () => new FakeNode(),
+    createChannelMerger: () => new FakeNode(),
+    createBufferSource: () => new FakeBufferSource(),
+    createBuffer: () => ({ getChannelData: () => new Float32Array(16) }),
+  };
+}
