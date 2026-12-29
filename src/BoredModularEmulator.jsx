@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
-import { PITCH_VERSION, migrateFilter, migratePitch, migrateStereo } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION, migrateFilter, migratePitch, migrateSignals, migrateStereo } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
@@ -1126,7 +1126,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateFilter(migrateStereo(migratePitch(patch)));
+      patch = migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))));
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));
@@ -1259,6 +1259,7 @@ export default function BoredModularEmulator() {
     return {
       layoutVersion: LAYOUT_VERSION,
       pitchVersion: PITCH_VERSION,
+      signalVersion: SIGNAL_VERSION,
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;
