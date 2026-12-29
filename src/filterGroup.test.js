@@ -15,6 +15,7 @@ class FakeParam {
   sources = new Set();
   constructor(value) { this.value = value; }
   setValueAtTime(v) { this.value = v; }
+  cancelScheduledValues() {}
   level() { return [...this.sources].reduce((sum, s) => sum + s.level(), this.value); }
 }
 global.AudioParam = FakeParam;

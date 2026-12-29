@@ -38,8 +38,8 @@ class FakeParam {
 class FakeNode {
   sources = [];
   context = { currentTime: 0 };
-  connect(target, output = 0) {
-    if (!target.sources.some((s) => s.node === this && s.output === output)) target.sources.push({ node: this, output });
+  connect(target, output = 0, input = 0) {
+    if (!target.sources.some((s) => s.node === this && s.output === output && s.input === input)) target.sources.push({ node: this, output, input });
     return target;
   }
   disconnect(target) {
@@ -47,7 +47,7 @@ class FakeNode {
   }
   start() {}
   stop() {}
-  input() { return this.sources.reduce((sum, s) => sum + s.node.level(s.output), 0); }
+  input(index = 0) { return this.sources.reduce((sum, s) => sum + (s.input === index ? s.node.level(s.output) : 0), 0); }
   level() { return this.input(); }
 }
 
@@ -74,23 +74,30 @@ class FakeBufferSource extends withParams({ playbackRate: 1 }) {
   level() { return 0; }
 }
 
-// Runs the real pitch processor on a steady input. Other worklets make sound,
-// so here they only hold their parameters.
+// Runs the real processor on steady inputs where it makes a control signal.
+// Each look at an envelope or a drum moves it on by one block. Other worklets
+// make sound, so here they only hold their parameters.
+const CONTROL = new Set(["pitch-processor", "envelope-processor", "hit-processor"]);
 class FakeWorklet extends FakeNode {
   constructor(ctx, name, options = {}) {
     super();
     Object.assign(this, { name, options });
     const Processor = loadProcessor(`${name}.js`);
     this.parameters = new Map(Processor.parameterDescriptors.map((d) => [d.name, new FakeParam(d.defaultValue)]));
-    if (name === "pitch-processor") {
+    if (CONTROL.has(name)) {
       this.processor = new Processor(options);
       this.port = { postMessage: (data) => this.processor.port.onmessage({ data }) };
     }
   }
   level(output) {
     if (!this.processor) return 0;
-    const params = Object.fromEntries([...this.parameters].map(([name, p]) => [name, [p.level()]]));
-    return pitchOutput(this.sources.length ? this.input() : null, params, output);
+    const { numberOfInputs = 1, numberOfOutputs = 1 } = this.options;
+    const inputs = Array.from({ length: numberOfInputs }, (_, k) => (
+      this.sources.some((s) => s.input === k) ? [new Float32Array(BLOCK).fill(this.input(k))] : []
+    ));
+    const outputs = Array.from({ length: numberOfOutputs }, () => [new Float32Array(BLOCK)]);
+    this.processor.process(inputs, outputs, Object.fromEntries([...this.parameters].map(([name, p]) => [name, [p.level()]])));
+    return outputs[output][0][BLOCK - 1];
   }
 }
 

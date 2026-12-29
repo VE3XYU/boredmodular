@@ -1,0 +1,266 @@
+{
+  "_readme": "Triggers as real signals in cables. As soon as it loads you should hear a drum twice a second and a melody of short notes. Check: (1) the drum is started by an ordinary LFO: turn its Rate and the drum follows; (2) the melody's gate goes through OnOff: switch it off and the melody stops, switch it on and it returns; (3) turn Amt up on the second LFO, at Retrig: held notes now start again and again, but only while a note is held; (4) mute NoteSeqA: the melody stops; (5) hold a key (A to K) and, still holding it, press another: each key starts its note again, from the level it had; (6) hold the space bar: every envelope opens, and the drum hits once.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 3,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "LFO",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "rate": 2,
+        "waveform": "square",
+        "amount": 1
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "PercOsc",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "frequency": 55,
+        "decay": 0.45,
+        "click": 0.3,
+        "punch": "on",
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 290,
+      "params": {
+        "bpm": 60
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "NoteSeqA",
+      "x": 290,
+      "y": 290,
+      "params": {
+        "steps": 8
+      },
+      "internalState": {
+        "pitchValues": [
+          52,
+          59,
+          64,
+          67,
+          64,
+          59,
+          55,
+          59,
+          52,
+          59,
+          64,
+          67,
+          64,
+          59,
+          55,
+          59
+        ],
+        "gatePattern": [
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "OnOff",
+      "x": 560,
+      "y": 150,
+      "params": {
+        "on": "on"
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "OscB",
+      "x": 560,
+      "y": 290,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "LFO",
+      "x": 20,
+      "y": 520,
+      "params": {
+        "rate": 25,
+        "waveform": "square",
+        "amount": 0
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "ADSREnv",
+      "x": 840,
+      "y": 290,
+      "params": {
+        "attack": 0.003,
+        "decay": 0.08,
+        "sustain": 0.6,
+        "release": 0.35
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "Keyboard",
+      "x": 290,
+      "y": 620,
+      "params": {
+        "octave": 0
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "OscC",
+      "x": 560,
+      "y": 620,
+      "params": {
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "ADSREnv",
+      "x": 840,
+      "y": 620,
+      "params": {
+        "attack": 0.05,
+        "decay": 0.3,
+        "sustain": 0.5,
+        "release": 1.2
+      }
+    },
+    {
+      "id": "mod_12",
+      "type": "Mixer3",
+      "x": 1120,
+      "y": 290,
+      "params": {
+        "level1": 1,
+        "level2": 1,
+        "level3": 1
+      }
+    },
+    {
+      "id": "mod_13",
+      "type": "Output",
+      "x": 1120,
+      "y": 540,
+      "params": {
+        "level": 0.6
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Out",
+      "toId": "mod_2",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Clk4",
+      "toId": "mod_4",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Note",
+      "toId": "mod_6",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Gate",
+      "toId": "mod_5",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "Retrig"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Note",
+      "toId": "mod_10",
+      "toPort": "PitchMod"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Gate",
+      "toId": "mod_11",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_12",
+      "fromPort": "Out",
+      "toId": "mod_13",
+      "toPort": "InL"
+    }
+  ]
+}

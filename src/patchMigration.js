@@ -65,7 +65,8 @@ export function migratePitch(patch) {
 // everywhere (docs/SIGNALS.md). Each LFO's Amt and the knob on the input it
 // feeds are set so that together they move the target as far as before.
 
-export const SIGNAL_VERSION = 2;
+// 2 is the scale, 3 is triggers (see migrateTriggers).
+export const SIGNAL_VERSION = 3;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -140,7 +141,7 @@ const RENAMED = { PitchMod1: "Pitch1", PitchMod2: "Pitch2", PitchMod1Atten: "Pit
 const rename = (name) => (Object.prototype.hasOwnProperty.call(RENAMED, name) ? RENAMED[name] : name);
 
 export function migrateSignals(patch) {
-  if (patch.signalVersion >= SIGNAL_VERSION) return patch;
+  if (patch.signalVersion >= 2) return patch;
   const modules = new Map(patch.modules.map((m) => [
     m.id,
     m.params ? { ...m, params: Object.fromEntries(Object.entries(m.params).map(([k, v]) => [rename(k), v])) } : { ...m },
@@ -278,4 +279,31 @@ export function migrateSignals(patch) {
   });
 
   return { ...patch, modules: patch.modules.map((m) => modules.get(m.id)), connections };
+}
+
+// ─── Modules that watch their own gates ─────────────────────────────────────
+// A gate used to start an envelope or a drum from any jack, because the engine
+// made the call. Now only Gate and Trig do, so such a gate gets a cable there.
+// Our own Envelope had no Gate jack; ADSREnv does all it did.
+
+const GATE_JACKS = new Map([["ADSREnv", "Gate"], ["PercOsc", "Trig"], ["DrumSynth", "Trig"]]);
+const GATES = new Set(["Keyboard.Gate", "NoteSeqA.Gate", "NoteSeqB.Gate", "EventSeq.Out1", "EventSeq.Out2"]);
+
+export function migrateTriggers(patch) {
+  if (patch.signalVersion >= 3) return patch;
+  const modules = patch.modules.map((m) => (m.type === "Envelope" ? { ...m, type: "ADSREnv" } : m));
+  const types = new Map(modules.map((m) => [m.id, m.type]));
+  const old = patch.connections || [];
+  const isGate = (c) => GATES.has(`${types.get(c.fromId)}.${c.fromPort}`);
+  const connections = old.flatMap((c) => {
+    const jack = GATE_JACKS.get(types.get(c.toId));
+    if (!jack || !isGate(c) || c.toPort === jack) return [c];
+    const same = (o) => o.fromId === c.fromId && o.fromPort === c.fromPort && o.toId === c.toId;
+    if (old.some((o) => same(o) && o.toPort === jack)) return [c];
+    if (old.find((o) => same(o) && o.toPort !== jack) !== c) return [c]; // an earlier cable gets it
+    // Beside a sound, the gate was only at In to start the envelope.
+    const beside = c.toPort === "In" && old.some((o) => o.toId === c.toId && o.toPort === "In" && !isGate(o));
+    return [...(beside ? [] : [c]), { ...c, toPort: jack }];
+  });
+  return { ...patch, modules, connections };
 }

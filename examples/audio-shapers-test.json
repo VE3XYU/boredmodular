@@ -2,7 +2,7 @@
   "_readme": "The seven shaping modules of the Audio Modifier group, all fed by one sine wave. A slowly moving clipped tone should be heard as soon as it loads. Check: (1) the upper 4-1Switch picks Clip, Overdrive, WaveWrapper, RingMod; (2) turning the 2to1Fade fully right and using the lower 4-1Switch picks Quantizer, Diode, then a tremolo made by InvLevShift; (3) the graphs on Clip, Overdrive and WaveWrapper follow their knobs, and Sym clips the lower half too; (4) RingMod at 0 is the plain tone, at 12 o'clock three tones, fully right two tones without the plain one; (5) Quantizer bits down to 1 gets rougher, Off is the plain tone; (6) Diode full sounds an octave up; (7) InvLevShift on bipolar doubles the tremolo's speed.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 2,
+  "signalVersion": 3,
   "modules": [
     {
       "id": "mod_1",

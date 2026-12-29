@@ -10,6 +10,12 @@ const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 
 const SLAVE_LIMIT = 16; // a slave goes wherever its master does
 const FILTER_LIMIT = 2; // and 128 for a filter's frequency
 const LOOP_DELAY = 128; // samples, the shortest that lets a loop of cables sound
+const GATE_DROP = 0.005; // seconds a gate goes low between two keys
+// How long a sequencer's gate stays up, in seconds.
+const EVENT_LENGTH = 0.02;
+const NOTE_LENGTH = 0.06;
+const SILENCE = 0.0001; // where a drum's decay ends
+const CURVE_INT = { lin: 0, log: 1, exp: 2 }; // envelope-processor
 const LFO_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
 
 // sync-osc-processor waveform encoding
@@ -104,6 +110,8 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/one-pole-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/ladder-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/pitch-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/envelope-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/hit-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -132,7 +140,6 @@ class AudioEngine {
       case "FilterBank": mod = this._createFilterBank(id); break;
       case "EqMid": mod = this._createEqMid(id); break;
       case "EqShelving": mod = this._createEqShelving(id); break;
-      case "Envelope": mod = this._createEnvelope(id); break;
       case "ADSREnv": mod = this._createADSREnv(id); break;
       case "LFO": mod = this._createLFO(id); break;
       case "LFOA": mod = this._createLFOA(id); break;
@@ -440,7 +447,7 @@ class AudioEngine {
     const osc = this.ctx.createOscillator();
     osc.type = "sine";
     const pitch = this._pitch(110);
-    const bend = this._gain(1); // how far above its pitch the hit is
+    const bend = this._gain(0); // how far above its pitch the hit is
     osc.frequency.value = 0;
     pitch.hz.connect(bend);
     bend.connect(osc.frequency);
@@ -474,15 +481,19 @@ class AudioEngine {
     bodyGain.connect(output);
     clickGain.connect(output);
 
-    // Trig input: dummy gain receiver (gate-target tracking calls trigger())
-    const trigIn = this.ctx.createGain();
-    trigIn.gain.value = 0;
+    const hits = this._hits([bodyGain.gain, bend.gain, clickGain.gain], ({ decay, punch, click }) => [
+      [1, SILENCE, decay.value],
+      [punch.value === "on" ? 4 : 1, 1, Math.min(0.05, decay.value * 0.2)],
+      [click.value, SILENCE, 0.005 + click.value * 0.015],
+    ]);
 
     const perc = {
       id, type: "PercOsc", node: osc, outputNode: output,
       outputs: { Out: output },
-      inputs: { Trig: trigIn, Amp: output.gain, PitchMod: pitch.node },
-      _nodes: [osc, ...pitch.nodes, bend, bodyGain, noiseSrc, clickFilter, clickGain, output, trigIn],
+      inputs: { Trig: hits.trig, Amp: output.gain, PitchMod: pitch.node },
+      _nodes: [osc, ...pitch.nodes, bend, bodyGain, noiseSrc, clickFilter, clickGain, output, hits.trig, hits.node],
+      _hits: hits,
+      _held: hits.held,
       ...this._tuning(pitch, ({ frequency, fine }) => frequency.value * Math.pow(2, fine.value / 1200)),
       params: {
         frequency: { value: 110, min: 8, max: 12544, label: "Pitch" },
@@ -492,35 +503,8 @@ class AudioEngine {
         punch: { value: "off", options: ["off", "on"], label: "Punch" },
         level: { value: 0.8, min: 0, max: 1, audioParam: output.gain, label: "Level" },
       },
-      trigger: () => {
-        const now = this.ctx.currentTime;
-        const p = perc.params;
-        const punchOn = p.punch.value === "on";
-
-        // Body envelope: instant attack, exponential decay
-        bodyGain.gain.cancelScheduledValues(now);
-        bodyGain.gain.setValueAtTime(1, now);
-        bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + p.decay.value);
-
-        // Pitch: punch adds high-to-low sweep; otherwise straight
-        bend.gain.cancelScheduledValues(now);
-        if (punchOn) {
-          bend.gain.setValueAtTime(4, now);
-          bend.gain.exponentialRampToValueAtTime(1, now + Math.min(0.05, p.decay.value * 0.2));
-        } else {
-          bend.gain.setValueAtTime(1, now);
-        }
-
-        // Click: noise burst, ~5-15ms duration scaled by Click knob, tiny exponential decay
-        const clickAmt = p.click.value;
-        clickGain.gain.cancelScheduledValues(now);
-        clickGain.gain.setValueAtTime(clickAmt, now);
-        clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.005 + clickAmt * 0.015);
-      },
-      releaseEnv: () => {
-        // Percussive: release is implicit in decay envelope; no-op so gate-target tracking accepts us
-      },
     };
+    this._setHits(perc);
     return perc;
   }
 
@@ -580,7 +564,7 @@ class AudioEngine {
     // Noise + multimode filter
     // Both oscillators bend together, the second at its own ratio.
     const pitch = this._pitch(60);
-    const bend = this._gain(1);
+    const bend = this._gain(0);
     const ratio = this._gain(1);
     pitch.hz.connect(bend);
     bend.connect(masterOsc.frequency);
@@ -596,7 +580,9 @@ class AudioEngine {
     noiseSrc.loop = true;
     const noiseFilter = ctx.createBiquadFilter();
     noiseFilter.type = "bandpass";
-    noiseFilter.frequency.value = 3000;
+    noiseFilter.frequency.value = 0;
+    const sweep = this._gain(3000); // the knob, times how far above it the hit is
+    sweep.connect(noiseFilter.frequency);
     noiseFilter.Q.value = 1;
     const noiseGain = ctx.createGain();
     noiseGain.gain.value = 0;
@@ -617,14 +603,25 @@ class AudioEngine {
     noiseGain.connect(output);
     clickGain.connect(output);
 
-    const trigIn = ctx.createGain();
-    trigIn.gain.value = 0;
+    const hits = this._hits(
+      [masterGain.gain, slaveGain.gain, bend.gain, sweep, noiseGain.gain, clickGain.gain],
+      (p) => [
+        [p.masterLevel.value, SILENCE, p.masterDecay.value],
+        [p.slaveLevel.value, SILENCE, p.slaveDecay.value],
+        [Math.pow(2, p.bendAmt.value), 1, p.bendDecay.value],
+        [Math.pow(2, p.filterSweep.value), 1, p.filterDecay.value],
+        [p.noiseLevel.value, SILENCE, p.filterDecay.value],
+        [p.click.value, SILENCE, 0.005 + p.click.value * 0.015],
+      ],
+    );
 
     const drum = {
       id, type: "DrumSynth", node: masterOsc, outputNode: output,
       outputs: { Out: output },
-      inputs: { Trig: trigIn, VelMod: output.gain, PitchMod: pitch.node },
-      _nodes: [masterOsc, ...pitch.nodes, bend, ratio, masterGain, slaveOsc, slaveGain, noiseSrc, noiseFilter, noiseGain, clickGain, output, trigIn],
+      inputs: { Trig: hits.trig, VelMod: output.gain, PitchMod: pitch.node },
+      _nodes: [masterOsc, ...pitch.nodes, bend, ratio, masterGain, slaveOsc, slaveGain, noiseSrc, noiseFilter, noiseGain, sweep, clickGain, output, hits.trig, hits.node],
+      _hits: hits,
+      _held: hits.held,
       _noiseFilter: noiseFilter,
       _slaveOsc: slaveOsc,
       ...this._tuning(pitch, ({ masterPitch }) => masterPitch.value),
@@ -636,7 +633,7 @@ class AudioEngine {
         slaveDecay: { value: 0.15, min: 0.0005, max: 45, label: "SlvDec" },
         slaveLevel: { value: 0.5, min: 0, max: 1, label: "SlvLvl" },
         filterMode: { value: "BP", options: ["LP", "BP", "HP"], label: "FltMode" },
-        filterFreq: { value: 3000, min: 10, max: 15800, audioParam: noiseFilter.frequency, label: "FltFreq" },
+        filterFreq: { value: 3000, min: 10, max: 15800, audioParam: sweep.gain, label: "FltFreq" },
         filterRes: { value: 1, min: 0.1, max: 30, audioParam: noiseFilter.Q, label: "FltRes" },
         filterSweep: { value: 0, min: 0, max: 5, label: "FltSweep" },
         filterDecay: { value: 0.05, min: 0.0005, max: 45, label: "FltDec" },
@@ -646,40 +643,8 @@ class AudioEngine {
         noiseLevel: { value: 0.5, min: 0, max: 1, label: "NsLvl" },
         level: { value: 0.8, min: 0, max: 1, audioParam: output.gain, label: "Level" },
       },
-      trigger: () => {
-        const now = ctx.currentTime;
-        const p = drum.params;
-
-        // Pitch bend down, for both oscillators
-        bend.gain.cancelScheduledValues(now);
-        bend.gain.setValueAtTime(Math.pow(2, p.bendAmt.value), now);
-        bend.gain.exponentialRampToValueAtTime(1, now + p.bendDecay.value);
-
-        // Each oscillator's amplitude decay
-        masterGain.gain.cancelScheduledValues(now);
-        masterGain.gain.setValueAtTime(p.masterLevel.value, now);
-        masterGain.gain.exponentialRampToValueAtTime(0.0001, now + p.masterDecay.value);
-
-        slaveGain.gain.cancelScheduledValues(now);
-        slaveGain.gain.setValueAtTime(p.slaveLevel.value, now);
-        slaveGain.gain.exponentialRampToValueAtTime(0.0001, now + p.slaveDecay.value);
-
-        // Noise filter: cutoff sweep from (set freq * 2^sweep) down to set freq, gain decays
-        const sweepMul = Math.pow(2, p.filterSweep.value);
-        noiseFilter.frequency.cancelScheduledValues(now);
-        noiseFilter.frequency.setValueAtTime(p.filterFreq.value * sweepMul, now);
-        noiseFilter.frequency.exponentialRampToValueAtTime(Math.max(p.filterFreq.value, 10), now + p.filterDecay.value);
-        noiseGain.gain.cancelScheduledValues(now);
-        noiseGain.gain.setValueAtTime(p.noiseLevel.value, now);
-        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + p.filterDecay.value);
-
-        // Click: short unfiltered noise burst, scaled by Click knob
-        clickGain.gain.cancelScheduledValues(now);
-        clickGain.gain.setValueAtTime(p.click.value, now);
-        clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.005 + p.click.value * 0.015);
-      },
-      releaseEnv: () => {},
     };
+    this._setHits(drum);
     return drum;
   }
 
@@ -1388,100 +1353,66 @@ class AudioEngine {
 
   // ── Modulators ───────────────────────────────────────────────────────────
 
-  _createEnvelope(id) {
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
-    const env = {
-      id, type: "Envelope", node: gain, outputNode: gain,
-      outputs: { Out: gain },
-      inputs: { In: gain },
-      _nodes: [gain],
-      params: {
-        attack: { value: 0.01, min: 0.001, max: 4, label: "Atk" },
-        decay: { value: 0.2, min: 0.001, max: 4, label: "Dec" },
-        sustain: { value: 0.6, min: 0, max: 1, label: "Sus" },
-        release: { value: 0.5, min: 0.001, max: 8, label: "Rel" },
-      },
-      trigger: () => {
-        const now = this.ctx.currentTime;
-        const a = env.params.attack.value;
-        const d = env.params.decay.value;
-        const s = env.params.sustain.value;
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(1, now + a);
-        gain.gain.linearRampToValueAtTime(s, now + a + d);
-      },
-      releaseEnv: () => {
-        const now = this.ctx.currentTime;
-        const r = env.params.release.value;
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setValueAtTime(gain.gain.value, now);
-        gain.gain.linearRampToValueAtTime(0, now + r);
-      },
-    };
-    return env;
+  // A module that starts on a rising edge at its own inputs. Each input is a
+  // jack; `held` is the gate the page sends beside them, for the space bar.
+  _triggered(name, jackCount, outputCount) {
+    const node = new AudioWorkletNode(this.ctx, name, {
+      numberOfInputs: jackCount, numberOfOutputs: outputCount, outputChannelCount: new Array(outputCount).fill(1),
+      channelCount: 1, channelCountMode: "explicit",
+    });
+    const jacks = Array.from({ length: jackCount }, (_, k) => {
+      const jack = this._gain(1);
+      jack.connect(node, 0, k);
+      return jack;
+    });
+    return { node, jacks, held: node.parameters.get("held") };
+  }
+
+  // The falling levels of a drum, one for each target. `shape` works out
+  // [from, to, seconds] for each from the module's params.
+  _hits(targets, shape) {
+    const { node, jacks: [trig], held } = this._triggered("hit-processor", 1, targets.length);
+    targets.forEach((target, k) => node.connect(target, k));
+    return { node, trig, held, shape };
+  }
+
+  _setHits(mod) {
+    mod._hits.shape(mod.params).forEach((values, k) => {
+      ["from", "to", "time"].forEach((name, i) => {
+        // A damaged patch can hold text here.
+        if (Number.isFinite(values[i])) mod._hits.node.parameters.get(name + k).setValueAtTime(values[i], this.ctx.currentTime);
+      });
+    });
   }
 
   _createADSREnv(id) {
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
-    // Gate input: a GainNode that acts as a trigger receiver
-    const gateIn = this.ctx.createGain();
-    gateIn.gain.value = 0;
-    const retrigIn = this.ctx.createGain();
-    retrigIn.gain.value = 0;
+    const gain = this._gain(0);
+    const { node, jacks: [gate, retrig], held } = this._triggered("envelope-processor", 2, 1);
+    node.connect(gain.gain);
+    const at = (name) => node.parameters.get(name);
+    const time = (name, value, max, label) => {
+      at(name).value = value;
+      return { value, min: 0.001, max, audioParam: at(name), label };
+    };
+    at("sustain").value = 0.6;
 
-    const env = {
+    return {
       id, type: "ADSREnv", node: gain, outputNode: gain,
       outputs: { Out: gain },
-      inputs: { In: gain, Gate: gateIn, Retrig: retrigIn },
-      _nodes: [gain, gateIn, retrigIn],
+      inputs: { In: gain, Gate: gate, Retrig: retrig },
+      _nodes: [gain, gate, retrig, node],
+      _held: held,
+      _curves: { attackCurve: at("attackCurve"), decayCurve: at("decayCurve"), releaseCurve: at("releaseCurve") },
       params: {
-        attack: { value: 0.01, min: 0.001, max: 4, label: "Atk" },
-        decay: { value: 0.2, min: 0.001, max: 4, label: "Dec" },
-        sustain: { value: 0.6, min: 0, max: 1, label: "Sus" },
-        release: { value: 0.5, min: 0.001, max: 8, label: "Rel" },
+        attack: time("attack", 0.01, 4, "Atk"),
+        decay: time("decay", 0.2, 4, "Dec"),
+        sustain: { value: 0.6, min: 0, max: 1, audioParam: at("sustain"), label: "Sus" },
+        release: time("release", 0.5, 8, "Rel"),
         attackCurve: { value: "lin", options: ["lin", "log", "exp"], label: "AtkC" },
         decayCurve: { value: "lin", options: ["lin", "log", "exp"], label: "DecC" },
         releaseCurve: { value: "lin", options: ["lin", "log", "exp"], label: "RelC" },
       },
-      trigger: () => {
-        const now = this.ctx.currentTime;
-        const p = env.params;
-        const a = p.attack.value;
-        const d = p.decay.value;
-        const s = p.sustain.value;
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setValueAtTime(0, now);
-        // Attack
-        if (p.attackCurve.value === "exp") {
-          gain.gain.exponentialRampToValueAtTime(1, now + a);
-        } else {
-          gain.gain.linearRampToValueAtTime(1, now + a);
-        }
-        // Decay
-        if (p.decayCurve.value === "exp") {
-          gain.gain.exponentialRampToValueAtTime(Math.max(s, 0.001), now + a + d);
-        } else {
-          gain.gain.linearRampToValueAtTime(s, now + a + d);
-        }
-      },
-      releaseEnv: () => {
-        const now = this.ctx.currentTime;
-        const p = env.params;
-        const r = p.release.value;
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setValueAtTime(gain.gain.value, now);
-        if (p.releaseCurve.value === "exp") {
-          gain.gain.exponentialRampToValueAtTime(0.001, now + r);
-          gain.gain.setValueAtTime(0, now + r + 0.001);
-        } else {
-          gain.gain.linearRampToValueAtTime(0, now + r);
-        }
-      },
     };
-    return env;
   }
 
   _createLFO(id) {
@@ -1696,37 +1627,17 @@ class AudioEngine {
       _triggers2: new Array(16).fill(false),
       _currentStep: 0,
       _stepCount: 16,
-      _gateTargetEnvelopes1: [],
-      _gateTargetEnvelopes2: [],
       params: {
         steps: { value: 16, min: 1, max: 16, label: "Steps" },
       },
       clockTick: () => {
         const step = seq._currentStep;
         const now = this.ctx.currentTime;
-        const pulseLen = 0.01;
-        // Audio-rate pulses are silenced by the per-port mute gain; the JS
-        // envelope-trigger dispatch bypasses it, so skip those when muted.
-        // Step advance stays unguarded so timing remains coherent when unmuted.
-        const dispatchEnvelopes = !seq._muted;
-        if (seq._triggers1[step]) {
-          out1.offset.setValueAtTime(1, now);
-          out1.offset.setValueAtTime(0, now + pulseLen);
-          if (dispatchEnvelopes) seq._gateTargetEnvelopes1.forEach(envId => {
-            const envMod = this.modules.get(envId);
-            if (envMod && envMod.trigger) envMod.trigger();
-            if (envMod && envMod.releaseEnv) setTimeout(() => envMod.releaseEnv(), pulseLen * 1000 + 10);
-          });
-        }
-        if (seq._triggers2[step]) {
-          out2.offset.setValueAtTime(1, now);
-          out2.offset.setValueAtTime(0, now + pulseLen);
-          if (dispatchEnvelopes) seq._gateTargetEnvelopes2.forEach(envId => {
-            const envMod = this.modules.get(envId);
-            if (envMod && envMod.trigger) envMod.trigger();
-            if (envMod && envMod.releaseEnv) setTimeout(() => envMod.releaseEnv(), pulseLen * 1000 + 10);
-          });
-        }
+        [[seq._triggers1, out1], [seq._triggers2, out2]].forEach(([triggers, out]) => {
+          if (!triggers[step]) return;
+          out.offset.setValueAtTime(1, now);
+          out.offset.setValueAtTime(0, now + EVENT_LENGTH);
+        });
         // Clamp the step count to [1,16] before the modulo so a steps:0 from a
         // hand-edited patch can't produce (step+1)%0 = NaN → setValueAtTime(NaN).
         const count = Math.max(1, Math.min(16, Math.floor(Number(seq.params.steps.value)) || 1));
@@ -1782,7 +1693,6 @@ class AudioEngine {
       _gatePattern: new Array(16).fill(true),
       _currentStep: 0,
       _stepCount: 16,
-      _gateTargetEnvelopes: [],
       params: {
         steps: { value: 16, min: 1, max: 16, label: "Steps" },
       },
@@ -1791,19 +1701,10 @@ class AudioEngine {
         const midi = seq._pitchValues[step];
         const now = this.ctx.currentTime;
         const gateOn = seq._gatePattern[step];
-        // The per-port mute gain silences Note and Gate when patched; the
-        // direct calls to envelopes bypass it, so skip those when muted. Step
-        // advance stays unguarded for timing coherence.
-        const dispatch = !seq._muted;
         noteOut.offset.setValueAtTime(noteSignal(midi), now);
         if (gateOn) {
           gateOut.offset.setValueAtTime(1, now);
-          gateOut.offset.setValueAtTime(0, now + 0.05);
-          if (dispatch) seq._gateTargetEnvelopes.forEach(envId => {
-            const envMod = this.modules.get(envId);
-            if (envMod && envMod.trigger) envMod.trigger();
-            if (envMod && envMod.releaseEnv) setTimeout(() => envMod.releaseEnv(), 60);
-          });
+          gateOut.offset.setValueAtTime(0, now + NOTE_LENGTH);
         } else {
           gateOut.offset.setValueAtTime(0, now);
         }
@@ -1833,7 +1734,6 @@ class AudioEngine {
       _gatePattern: new Array(16).fill(true),
       _currentStep: 0,
       _stepCount: 16,
-      _gateTargetEnvelopes: [],
       params: {
         steps: { value: 16, min: 1, max: 16, label: "Steps" },
         baseOctave: { value: 3, min: 1, max: 6, label: "Oct" },
@@ -1843,17 +1743,10 @@ class AudioEngine {
         const midi = seq._pitchValues[step];
         const now = this.ctx.currentTime;
         const gateOn = seq._gatePattern[step];
-        // See NoteSeqA above — mute skips JS dispatch only.
-        const dispatch = !seq._muted;
         noteOut.offset.setValueAtTime(noteSignal(midi), now);
         if (gateOn) {
           gateOut.offset.setValueAtTime(1, now);
-          gateOut.offset.setValueAtTime(0, now + 0.05);
-          if (dispatch) seq._gateTargetEnvelopes.forEach(envId => {
-            const envMod = this.modules.get(envId);
-            if (envMod && envMod.trigger) envMod.trigger();
-            if (envMod && envMod.releaseEnv) setTimeout(() => envMod.releaseEnv(), 60);
-          });
+          gateOut.offset.setValueAtTime(0, now + NOTE_LENGTH);
         } else {
           gateOut.offset.setValueAtTime(0, now);
         }
@@ -2602,39 +2495,34 @@ class AudioEngine {
       outputs: { Note: noteOut, Gate: gateOut, Vel: velOut },
       inputs: {},
       _nodes: [noteOut, gateOut, velOut],
-      _gateTargetEnvelopes: [], // filled by connect/disconnect
       _currentNote: -1,
       params: {
         octave: { value: 0, min: -2, max: 4, label: "Oct" },
       },
-      // Play a note: set the outputs, trigger connected envelopes. Skip it all
-      // when muted: the direct calls to envelopes and KBT bypass the per-port
-      // mute gain. releaseNote intentionally stays unguarded so envelopes
-      // triggered before the mute can still release cleanly.
+      // Mute silences the outputs where they are patched. KBT has no cable, so
+      // it has to look for itself.
       playNote: (midiNote) => {
-        if (kbd._muted) return;
         const signal = noteSignal(midiNote + kbd.params.octave.value * 12);
         const now = this.ctx.currentTime;
         noteOut.offset.setValueAtTime(signal, now);
-        gateOut.offset.setValueAtTime(1, now);
         velOut.offset.setValueAtTime(0.8, now);
+        gateOut.offset.cancelScheduledValues(now);
+        if (kbd._currentNote === -1) {
+          gateOut.offset.setValueAtTime(1, now);
+        } else {
+          // Every key starts the envelopes, and only a gate that rises does that.
+          gateOut.offset.setValueAtTime(0, now);
+          gateOut.offset.setValueAtTime(1, now + GATE_DROP);
+        }
         kbd._currentNote = midiNote;
-        this._trackKeyboard(id, signal);
-        // Trigger connected envelopes
-        kbd._gateTargetEnvelopes.forEach(envId => {
-          const envMod = this.modules.get(envId);
-          if (envMod && envMod.trigger) envMod.trigger();
-        });
+        if (!kbd._muted) this._trackKeyboard(id, signal);
       },
       releaseNote: (midiNote) => {
         if (kbd._currentNote !== midiNote) return;
-        gateOut.offset.setValueAtTime(0, this.ctx.currentTime);
+        const now = this.ctx.currentTime;
+        gateOut.offset.cancelScheduledValues(now); // it may still be about to rise
+        gateOut.offset.setValueAtTime(0, now);
         kbd._currentNote = -1;
-        // Release connected envelopes
-        kbd._gateTargetEnvelopes.forEach(envId => {
-          const envMod = this.modules.get(envId);
-          if (envMod && envMod.releaseEnv) envMod.releaseEnv();
-        });
       },
     };
 
@@ -2697,18 +2585,6 @@ class AudioEngine {
       this._updateIdle(toMod);
       this._updateSides(toMod);
 
-      // Gate target tracking: Keyboard/NoteSeq Gate -> envelope
-      const isGateSource = (fromMod.type === "Keyboard" || fromMod.type === "NoteSeqA" || fromMod.type === "NoteSeqB") && fromPort === "Gate";
-      if (isGateSource && toMod.trigger && toMod.releaseEnv) {
-        fromMod._gateTargetEnvelopes.push(toId);
-      }
-
-      // EventSeq Out1/Out2 gate tracking
-      if (fromMod.type === "EventSeq" && toMod.trigger && toMod.releaseEnv) {
-        if (fromPort === "Out1") fromMod._gateTargetEnvelopes1.push(toId);
-        if (fromPort === "Out2") fromMod._gateTargetEnvelopes2.push(toId);
-      }
-
       return true;
     } catch (e) {
       console.error("Connection error:", e);
@@ -2770,18 +2646,6 @@ class AudioEngine {
 
     this._updateIdle(toMod);
     this._updateSides(toMod);
-
-    // Gate target tracking: remove (Keyboard, NoteSeqA, NoteSeqB)
-    const isGateSource = (fromMod.type === "Keyboard" || fromMod.type === "NoteSeqA" || fromMod.type === "NoteSeqB") && fromPort === "Gate";
-    if (isGateSource) {
-      fromMod._gateTargetEnvelopes = fromMod._gateTargetEnvelopes.filter(eid => eid !== toId);
-    }
-
-    // EventSeq gate tracking
-    if (fromMod.type === "EventSeq") {
-      if (fromPort === "Out1") fromMod._gateTargetEnvelopes1 = fromMod._gateTargetEnvelopes1.filter(eid => eid !== toId);
-      if (fromPort === "Out2") fromMod._gateTargetEnvelopes2 = fromMod._gateTargetEnvelopes2.filter(eid => eid !== toId);
-    }
   }
 
   // Whether what a cable carries can come back to it along the other cables. A
@@ -2835,8 +2699,8 @@ class AudioEngine {
     nodes.forEach((n) => {
       try { if (n.stop) n.stop(); } catch (e) {}
       try { n.disconnect(); } catch (e) {}
-      // A pitch processor runs until it is told to stop.
-      if (n === mod._pitch?.node) n.port.postMessage("stop");
+      // Processors with something to stop run until they are told to.
+      if (n.port) n.port.postMessage("stop");
     });
     this.modules.delete(id);
     if (mod._kbt) this._keyboard.disconnect(mod._kbt);
@@ -3080,6 +2944,10 @@ class AudioEngine {
       this._applyFormants(mod);
     }
     if (mod._baseFreq) this._retune(mod);
+    if (mod._hits) this._setHits(mod);
+    if (mod._curves && Object.prototype.hasOwnProperty.call(mod._curves, paramName)) {
+      mod._curves[paramName].setValueAtTime(CURVE_INT[value] ?? CURVE_INT.lin, this.ctx.currentTime);
+    }
     // OscA: waveform string -> integer for sync-osc-processor
     if (mod.type === "OscA" && paramName === "waveform") {
       const w = WAVE_INT[value];
@@ -3168,15 +3036,18 @@ class AudioEngine {
     }
   }
 
+  // The space bar opens every envelope and drum, beside their own gates.
   triggerEnvelopes() {
-    this.modules.forEach((mod) => {
-      if (mod.trigger) mod.trigger();
-    });
+    this._holdGates(1);
   }
 
   releaseEnvelopes() {
+    this._holdGates(0);
+  }
+
+  _holdGates(held) {
     this.modules.forEach((mod) => {
-      if (mod.releaseEnv) mod.releaseEnv();
+      if (mod._held) mod._held.setValueAtTime(held, this.ctx.currentTime);
     });
   }
 }

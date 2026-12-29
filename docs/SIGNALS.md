@@ -1,6 +1,6 @@
 # Signals between modules
 
-Status: approved by Matthew on 2026-12-29. Not built yet. The order of work is in `ROADMAP.md`; this file says how signals behave.
+Status: approved by Matthew on 2026-12-29. Pitch and scale, and Triggers, are built; Clock and sequencers is not. What is left is in `ROADMAP.md`; this file says how signals behave.
 
 ## In plain words
 
@@ -62,7 +62,7 @@ The manual gives no figure for the last row, so that is our call.
 
 - Above 0 is high. 0 or below is low (p. 30).
 - Going from low to high is a rising edge. Any signal can make one, so an LFO or an oscillator can clock a sequencer.
-- **Gate** on an envelope: a rising edge starts it, a falling edge releases it, at any stage. A restart continues from the current level (p. 129). Today it jumps to 0.
+- **Gate** on an envelope: a rising edge starts it, a falling edge releases it, at any stage. A restart continues from the current level (p. 129).
 - **Retrig** restarts an envelope only while its gate is high (p. 130).
 - **Clk** on a sequencer: one step per rising edge.
 - **Rst** on a sequencer: takes effect at the next clock (p. 180). If both rise on the same sample, that clock plays step 1.
@@ -97,7 +97,7 @@ Each becomes a processor that reads its own trigger inputs, sample by sample.
 - **Clock processor:** counts samples instead of using page timers, so tempo no longer depends on how busy the page is.
 - **Sequencer processor:** one for all four. The page sends it pattern edits. It reports the current step for the lights. Saved patterns keep their format.
 
-The keyboard still starts on the page, because key presses do. The space bar still opens every envelope and drum: the page sends them a gate alongside their own.
+The keyboard still starts on the page, because key presses do. The space bar still opens every envelope and drum: the page sends them a gate alongside their own. Each of the two starts them when it rises, and an envelope closes when both are down. A second key pressed while the first is held drops the Keyboard's gate for 5 ms, so that every key starts its note.
 
 Trigger inputs mix stereo down to one channel. Mute silences a real signal, so it also stops gates and notes; the exceptions for mute in today's code go away. Grey cables ignore mute, as now.
 
@@ -121,7 +121,8 @@ A new `signalVersion` in saved patches marks the new scale. Older patches conver
 | Swing in Hz at a pitch or filter input | semitones: the same distance from lowest to highest, centred on the knob, but at most twice as far up as before |
 | A note cable into a filter's frequency input | the filter knob moves to E4, so it still lands on the note |
 | `Sync` into a sequencer's `Rst` | the sequence stops after 4 steps (or sooner, if it was shorter). `Sync` came once a beat, so a sequence clocked by `Clk4` only ever played 4 steps. One clocked by `Clk24` stays as it is |
-| Note, gate, `Slv` and clock cables | unchanged |
+| A gate that started an envelope or drum from a jack other than `Gate` or `Trig` | a cable to that jack is added. Next to a sound at `In`, the gate moves instead |
+| Other note, gate, `Slv` and clock cables | unchanged |
 
 What will differ: the shape of wide sweeps, because equal semitones up and down are not equal Hz. Modulation beyond the manual's limits is held at the limit.
 
@@ -151,4 +152,4 @@ After that the module groups can begin. LFOA's `Rst`, phase and slave rate come 
 
 ## Decided: our own `Envelope` module goes
 
-It has no Gate input; it starts only because the engine makes the call. Under these rules nothing but the space bar could start it. Step 2 retires it, as we did with `Filter`. Old patches open with ADSREnv in its place, with the same settings, and a gate that went to `In` moves to `Gate`. No demo or example uses it.
+It has no Gate input; it starts only because the engine makes the call. Under these rules nothing but the space bar could start it. Step 2 retired it, as we did with `Filter`. Old patches open with ADSREnv in its place, with the same settings, and a gate that went to `In` moves to `Gate`. If the gate was all that went to `In`, it stays there as well, because then it was the sound or signal being shaped. No demo or example uses it.

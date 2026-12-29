@@ -42,7 +42,7 @@ src/
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── units.js                  # The signal scale: what a note is on a cable
-├── patchMigration.js         # Updates old patches on load: signal scale, tuning, the Chorus's single output, and our old Filter
+├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, the Chorus's single output, and our old Filter and Envelope
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers and FilterF do to a frequency; engine and graphs share it
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── ModuleToolbar.jsx         # The strip along the top: group tabs, and an icon per module
@@ -60,7 +60,7 @@ src/
   - `outputs: { portName: AudioNode }` — sources you connect *from*
   - `inputs: { portName: AudioNode | AudioParam | null }` — destinations you connect *to*. `null` = virtual port (see below).
   - `params: { name: { value, min, max, audioParam?, options?, label } }` — UI-facing param defs, optionally bound to an `AudioParam`
-  - Optional method hooks: `trigger()`/`releaseEnv()` (envelopes), `playNote()`/`releaseNote()` (Keyboard), `clockTick()`/`resetSeq()` (sequencers), `_baseFreq(params)` (anything tuned, see "Pitch")
+  - Optional method hooks: `playNote()`/`releaseNote()` (Keyboard), `clockTick()`/`resetSeq()` (sequencers), `_baseFreq(params)` (anything tuned, see "Pitch")
 - Final chain: modules → user patches → `Output` → `masterGain` → `analyser` → `ctx.destination`
 - `Output` plays `InL` on the left and `InR` on the right. A cable in only one of them plays on both sides (`_updateSides`), so a mono patch stays in the middle
 
@@ -72,7 +72,7 @@ src/
 - `view` (pan and zoom), `dragging`, `cableDrag`, `mousePos` — interaction state
 - `seqFrame` — 66ms tick counter to refresh sequencer step LEDs (~15fps)
 
-React state drives the SVG render; AudioEngine drives the audio. `handleParamChange` writes both. Patch save/load is implemented (localStorage + JSON export/import via `loadPatchData`). The empty canvas links to two demos in `src/demos/`, which every visitor can play: the featured `polyphonic-drift.json`, and `vowel-glide.json`, which shows VocalFilter and FilterF.
+React state drives the SVG render; AudioEngine drives the audio. `handleParamChange` writes both. Patch save/load is implemented (localStorage + JSON export/import via `loadPatchData`). The empty canvas links to three demos in `src/demos/`, which every visitor can play: the featured `polyphonic-drift.json`, `vowel-glide.json`, which shows VocalFilter and FilterF, and `open-gates.json`, which shows triggers.
 
 ### Module system — definition lives in two places
 
@@ -88,13 +88,13 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (63 total, by category)
+### Modules (62 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
 - **Oscillators** (16): `OscA`, `OscB`, `OscC`, `MasterOsc`, `SpectralOsc`, `FormantOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `PercOsc`, `DrumSynth`
 - **Filters** (10): `FilterA`/`FilterB` (6 dB lowpass/highpass), `FilterC` and `FilterD` (3-output LP/BP/HP, static and dynamic), `FilterE` (12/24 dB slope), `FilterF` (analog-style ladder that can oscillate), `VocalFilter` (vowels), `FilterBank` (14 bands), `EqMid`, `EqShelving`
-- **Modulators** (11): `Envelope`, `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `PortamentoA`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
+- **Modulators** (10): `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `PortamentoA`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
 - **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
 - **I/O** (2): `Keyboard` (playable), `Output`
@@ -118,19 +118,28 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 - **Inputs of other knobs:** `_travel(params, span)` makes a full signal move them through their whole travel. List such nodes in `_modTargets` to give the input a knob.
 - **Loops:** Web Audio silences a loop without a delay, so `connect()` puts 128 samples of delay on the cable that closes one (`_loops`), and `_openLoops` takes it out again.
 
+### Triggers
+
+A module starts on what arrives at its own inputs: above 0 is high, and going from low to high is a trigger. `connect()` makes no calls for gates.
+
+- `_triggered(name, jacks, outputs)` makes a processor that watches its inputs sample by sample. Return its `held` param as `_held`: the space bar raises it on every module (`triggerEnvelopes`).
+- **`envelope-processor.js`** sends an ADSR level, which drives the gain ADSREnv's audio passes through. A restart continues from the current level, and `Retrig` works only while a gate is high.
+- **`hit-processor.js`** makes the falling levels of PercOsc and DrumSynth, up to six. `_hits(targets, shape)` works out `[from, to, seconds]` for each from the params, and `setParam` refreshes them.
+- **Every key starts its note:** when one is still held, `playNote` drops the gate for 5 ms (`GATE_DROP`).
+
 ### Clock / Sequencer subscriber system
 
 `ClkGen` drives sequencers (`EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`) via subscriber lists, not audio:
 
 - ClkGen schedules `setTimeout` ticks at 24 per beat. Every 6th tick (`Clk4`, four per beat) it calls every `_clockSubscribers[].clockTick()`; every 24th (`Sync`, once per beat) it calls every `_resetSubscribers[].resetSeq()`.
 - Sequencer `Clk` and `Rst` inputs are virtual (`null`); `connect()` recognises them and pushes onto the clock module's subscriber list.
-- ClkGen's outputs are also `ConstantSourceNode`s that pulse 0→1→0, but nothing detects an edge on a cable: patched anywhere other than a sequencer's `Clk` or `Rst`, a clock triggers nothing (see the roadmap).
+- ClkGen's outputs are also `ConstantSourceNode`s that pulse 0→1→0, so they can start an envelope or a drum. Sequencers do not read those yet, only the calls above (see the roadmap).
 
 ### Keyboard and note sequencers
 
 - `Note` is a `ConstantSourceNode` holding `noteSignal(note)`, and travels like any other signal: a module in between can change it. It **adds to** the oscillator's own tuning (v3.0, pages 34 and 36). New oscillators start at E4, so they play in tune.
-- Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale.
-- `Gate` output is a real audio-rate `ConstantSourceNode` (0/1), but additionally tracks `_gateTargetEnvelopes[]`: any envelope module connected to it gets `trigger()`/`releaseEnv()` calls on note on/off.
+- Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale; below 3, `migrateTriggers` gives gates a cable to `Gate` or `Trig`.
+- `Gate` is a `ConstantSourceNode`, 0 or 1. A sequencer's gate stays up for 60 ms, EventSeq's for 20 ms.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
 
 **Keyboard tracking (KBT)** on `FilterD` and `FilterF` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which sets one shared source (`_keyboardSignal`). It feeds each filter's pitch processor through a gain that the `kbt` knob sets. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
@@ -192,7 +201,7 @@ When adding a module that needs sync between params, extend this method.
 - **SVG vs HTML tagName casing**: `e.target.tagName` is **lowercase** for SVG elements (`"circle"`, `"rect"`) but **UPPERCASE** for HTML inside `<foreignObject>` (`"INPUT"`, `"SELECT"`). The keyboard handler checks for the latter to avoid stealing keys from form inputs.
 - **Virtual inputs are `null`**: `Clk` and `Rst` map to `null` in `inputs`. `connect()`/`disconnect()` must handle these cases *before* the `if (!inputNode) return false` guard.
 - **Oscillators always run**: every oscillator `.start()`s on creation; there's no voice allocation. Audibility is gated by amplifier envelopes, not oscillator on/off.
-- **`removeModule` cleanup**: walks `_nodes` to disconnect, clears clock and gate subscriber lists, stops the ClkGen timer, and tells the pitch processor to stop (a worklet runs until it says it is done). New modules with similar relationships need parallel cleanup or they'll leak.
+- **`removeModule` cleanup**: walks `_nodes` to disconnect, clears clock subscriber lists, stops the ClkGen timer, and tells every worklet to stop (one that listens runs until then). New modules with similar relationships need parallel cleanup or they'll leak.
 - **e.preventDefault() on port mousedown**: required to prevent browser text selection from interfering with cable drags. The SVG has `userSelect: "none"` for the same reason.
 
 ## Known limitations (for future work)
