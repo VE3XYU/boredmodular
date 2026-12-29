@@ -34,7 +34,7 @@ describe("zoomAt", () => {
 
 describe("stepZoom", () => {
   test("moves 5% at a time, all the way up and back", () => {
-    const every5 = Array.from({ length: 41 }, (_, i) => (100 + i * 5) / 100);
+    const every5 = Array.from({ length: 56 }, (_, i) => (25 + i * 5) / 100);
     let z = MIN_ZOOM;
     const up = [z];
     while (z < MAX_ZOOM) up.push((z = stepZoom(z, 1)));
@@ -49,6 +49,8 @@ describe("stepZoom", () => {
     expect(stepZoom(1.37, -1)).toBe(1.35);
     expect(stepZoom(1.5000001, -1)).toBe(1.45);
     expect(stepZoom(1.4999999, 1)).toBe(1.55);
+    expect(stepZoom(0.62, 1)).toBe(0.65);
+    expect(stepZoom(0.62, -1)).toBe(0.6);
     expect(stepZoom(MAX_ZOOM, 1)).toBe(MAX_ZOOM);
     expect(stepZoom(MIN_ZOOM, -1)).toBe(MIN_ZOOM);
   });
@@ -63,6 +65,15 @@ describe("keepInView", () => {
     const zoomed = zoomAt({ x: 0, y: 0, zoom: 1 }, { x: 500, y: 300 }, 3);
     expect(edges(zoomed, b).x).toBeLessThan(0);
     const e = edges(keepInView(zoomed, b, size), b);
+    expect(e.x).toBeGreaterThanOrEqual(0);
+    expect(e.y).toBeGreaterThanOrEqual(0);
+    expect(e.right).toBeLessThanOrEqual(size.width);
+    expect(e.bottom).toBeLessThanOrEqual(size.height);
+  });
+
+  test("a patch too big for the window is whole once zoomed out far enough", () => {
+    const b = { left: 20, top: 20, right: 2300, bottom: 1400 };
+    const e = edges(keepInView(zoomAt({ x: 0, y: 0, zoom: 1 }, { x: 500, y: 300 }, 0.4), b, size), b);
     expect(e.x).toBeGreaterThanOrEqual(0);
     expect(e.y).toBeGreaterThanOrEqual(0);
     expect(e.right).toBeLessThanOrEqual(size.width);
