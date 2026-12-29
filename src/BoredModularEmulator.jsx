@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
 import { PITCH_VERSION, migrateFilter, migratePitch, migrateStereo } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
+import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
@@ -1297,11 +1298,11 @@ export default function BoredModularEmulator() {
   // The link stays on screen until the patch has loaded, so a double-click
   // would otherwise build every module twice.
   const demoLoadingRef = useRef(false);
-  const loadFeaturedDemo = useCallback(async () => {
+  const loadDemo = useCallback(async (demo) => {
     if (demoLoadingRef.current) return;
     demoLoadingRef.current = true;
     try {
-      await loadPatchData(featuredDemo);
+      await loadPatchData(demo);
     } catch (e) {
       console.error("Demo load error:", e);
       setPatchMsg("Load failed");
@@ -2012,8 +2013,11 @@ export default function BoredModularEmulator() {
             <text x="50%" y="50%" fill="#333">
               Click a module above or in the sidebar to begin patching
             </text>
-            <text x="50%" y="50%" dy={32} fill="#999" style={{ cursor: "pointer" }} data-testid="featured-demo" onClick={loadFeaturedDemo}>
+            <text x="50%" y="50%" dy={32} fill="#999" style={{ cursor: "pointer" }} data-testid="featured-demo" onClick={() => loadDemo(featuredDemo)}>
               ▶ Play the featured demo: Polyphonic Drift
+            </text>
+            <text x="50%" y="50%" dy={64} fill="#999" style={{ cursor: "pointer" }} data-testid="vowel-demo" onClick={() => loadDemo(vowelDemo)}>
+              ▶ Try the new filters: Vowel Glide
             </text>
           </g>
         )}
