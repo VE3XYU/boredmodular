@@ -13,6 +13,12 @@ class PitchProcessor extends AudioWorkletProcessor {
     ];
   }
 
+  constructor() {
+    super();
+    this.running = true;
+    this.port.onmessage = () => { this.running = false; };
+  }
+
   process(inputs, outputs, params) {
     const signal = inputs[0][0];
     const hz = outputs[0][0];
@@ -32,7 +38,7 @@ class PitchProcessor extends AudioWorkletProcessor {
       hz[i] = base * ratio;
       pitch[i] = basePitch + s;
     }
-    return true;
+    return this.running;
   }
 }
 

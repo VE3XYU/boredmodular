@@ -13,8 +13,16 @@ export function loadProcessor(file) {
   let Processor;
   const code = readFileSync(join(__dirname, "../public", file), "utf8");
   // eslint-disable-next-line no-new-func
-  new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", code)(class {}, (_, p) => { Processor = p; }, RATE);
+  new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", code)(class { port = {}; }, (_, p) => { Processor = p; }, RATE);
   return Processor;
+}
+
+// What the real pitch processor puts out, given a steady input (or none).
+const Pitch = loadProcessor("pitch-processor.js");
+export function pitchOutput(signal, params, output) {
+  const outputs = [[new Float32Array(BLOCK)], [new Float32Array(BLOCK)]];
+  new Pitch().process([signal === null ? [] : [new Float32Array(BLOCK).fill(signal)]], outputs, params);
+  return outputs[output][0][BLOCK - 1];
 }
 
 class FakeParam {
@@ -74,15 +82,15 @@ class FakeWorklet extends FakeNode {
     Object.assign(this, { name, options });
     const Processor = loadProcessor(`${name}.js`);
     this.parameters = new Map(Processor.parameterDescriptors.map((d) => [d.name, new FakeParam(d.defaultValue)]));
-    if (name === "pitch-processor") this.processor = new Processor(options);
+    if (name === "pitch-processor") {
+      this.processor = new Processor(options);
+      this.port = { postMessage: (data) => this.processor.port.onmessage({ data }) };
+    }
   }
   level(output) {
     if (!this.processor) return 0;
     const params = Object.fromEntries([...this.parameters].map(([name, p]) => [name, [p.level()]]));
-    const input = this.sources.length ? [new Float32Array(BLOCK).fill(this.input())] : [];
-    const outputs = [[new Float32Array(BLOCK)], [new Float32Array(BLOCK)]];
-    this.processor.process([input], outputs, params);
-    return outputs[output][0][BLOCK - 1];
+    return pitchOutput(this.sources.length ? this.input() : null, params, output);
   }
 }
 

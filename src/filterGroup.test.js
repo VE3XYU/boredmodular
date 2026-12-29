@@ -2,7 +2,7 @@ import AudioEngine from "./AudioEngine";
 import { BANK_FREQS, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback } from "./filterCurves";
 import { migrateFilter } from "./patchMigration";
 import { knobPosition, knobValue } from "./modulePanels";
-import { RATE, loadProcessor } from "./testAudio";
+import { RATE, loadProcessor, pitchOutput } from "./testAudio";
 
 // What the Filter group does to a sound. The stand-in below works out the
 // response of a chain of nodes at one frequency, as a complex number, from the
@@ -90,8 +90,15 @@ beforeEach(() => {
   global.AudioWorkletNode = class extends FakeNode {
     constructor(ctx, name, options) {
       super();
-      Object.assign(this, { name, options, parameters: new Map(["frequency", "feedback", "poles"].map((k) => [k, new FakeParam(0)])) });
-      worklets.push(this);
+      const names = name === "pitch-processor" ? ["base", "limit"] : ["frequency", "feedback", "poles"];
+      Object.assign(this, { name, options, port: { postMessage() {} }, parameters: new Map(names.map((k) => [k, new FakeParam(0)])) });
+      if (name !== "pitch-processor") worklets.push(this);
+    }
+    connect(target, output = 0) {
+      if (this.name !== "pitch-processor") return super.connect(target);
+      return target.sources.add({
+        level: () => pitchOutput(super.level(), { base: [this.parameters.get("base").level()], limit: [this.parameters.get("limit").level()] }, output),
+      });
     }
   };
   engine = new AudioEngine();
@@ -191,12 +198,12 @@ test("FilterD's resonance raises the cutoff on LP and HP and narrows BP", async 
 
 test("a cable in FilterD's modulation input moves all three outputs, by the knob's amount", async () => {
   const mod = await add_("FilterD", { frequency: 1000 });
-  engine.modules.get("ctl").outputs.Out.offset.value = 300;
+  engine.modules.get("ctl").outputs.Out.offset.value = 12 / 64;
   engine.connect("ctl", "Out", "m", "FreqMod");
-  const cutoffs = () => mod._filters.map((f) => f.frequency.level());
-  expect(cutoffs()).toEqual([1300, 1300, 1300]);
+  const expectCutoffs = (hz) => mod._filters.forEach((f) => expect(f.frequency.level()).toBeCloseTo(hz, 2));
+  expectCutoffs(2000);
   engine.setParam("m", "FreqModAtten", -0.5);
-  expect(cutoffs()).toEqual([850, 850, 850]);
+  expectCutoffs(1000 / Math.SQRT2);
 });
 
 describe("keyboard tracking", () => {
@@ -439,11 +446,11 @@ test("FilterF: slope, resonance, both modulation inputs, KBT and B", async () =>
   engine.setParam("m", "slope", "nonsense"); // from a damaged patch file
   expect(at("poles")).toBe(4);
   expect(at("feedback")).toBeGreaterThan(4); // where a ladder starts to oscillate
-  engine.modules.get("ctl").outputs.Out.offset.value = 100;
+  engine.modules.get("ctl").outputs.Out.offset.value = 12 / 64;
   engine.connect("ctl", "Out", "m", "FreqMod1");
   engine.connect("ctl", "Out", "m", "FreqMod2");
   engine.setParam("m", "FreqMod2Atten", -0.5);
-  expect(at("frequency")).toBe(1050);
+  expect(at("frequency")).toBeCloseTo(1000 * Math.SQRT2, 2);
   engine.disconnect("ctl", "Out", "m", "FreqMod1");
   engine.disconnect("ctl", "Out", "m", "FreqMod2");
   await engine.createModule("k", "Keyboard");
@@ -489,16 +496,16 @@ test("a cable moves the navigator, and stops at the outer vowels", async () => {
   closeTo(VOWELS[0].formants);
 });
 
-test("Freq shifts every peak by the same ratio; a cable adds Hz until it is pulled", async () => {
+test("Freq shifts every peak by the same ratio; a cable does too, until it is pulled", async () => {
   await add_("VocalFilter");
   engine.setParam("m", "shift", 12);
   closeTo(VOWELS[1].formants.map((f) => f * 2));
   engine.setParam("m", "shift", 0);
-  engine.modules.get("ctl").outputs.Out.offset.value = 100;
+  engine.modules.get("ctl").outputs.Out.offset.value = 12 / 64;
   engine.connect("ctl", "Out", "m", "FreqMod");
-  closeTo(VOWELS[1].formants.map((f) => f + 100));
+  closeTo(VOWELS[1].formants.map((f) => f * 2));
   engine.setParam("m", "FreqModAtten", 0.5);
-  closeTo(VOWELS[1].formants.map((f) => f + 25)); // Type II
+  closeTo(VOWELS[1].formants.map((f) => f * Math.pow(2, 3 / 12))); // Type II
   engine.disconnect("ctl", "Out", "m", "FreqMod");
   closeTo(VOWELS[1].formants);
 });
@@ -521,5 +528,5 @@ test("changing vowels leaves no old nodes behind", async () => {
   const count = mod._nodes.length;
   for (let i = 0; i < 9; i++) engine.setParam("m", "vowel3", i);
   expect(mod._nodes).toHaveLength(count);
-  mod._formants.forEach((f) => expect(f.frequency.sources.size).toBe(2)); // the vowel, and the modulation input
+  mod._formants.forEach((f) => expect(f.frequency.sources.size).toBe(1)); // the vowel
 });

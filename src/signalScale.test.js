@@ -1,4 +1,5 @@
-import { BLOCK, loadProcessor } from "./testAudio";
+import AudioEngine from "./AudioEngine";
+import { BLOCK, fakeContext, loadProcessor } from "./testAudio";
 import { E4_FREQ, noteFreq, noteSignal } from "./units";
 
 // One scale for every signal: 1 is 64 units, and at a pitch input one unit is a
@@ -36,9 +37,105 @@ test("follows a signal that changes inside a block", () => {
   hz.forEach((v, i) => { if (i) expect(v).toBeGreaterThan(hz[i - 1]); });
 });
 
+test("stops running when its module is removed", async () => {
+  const osc = await engine.createModule("m", "OscB");
+  const { processor } = osc._pitch.node;
+  const alive = () => processor.process([[]], [[new Float32Array(BLOCK)], [new Float32Array(BLOCK)]], { base: [440], limit: [1] });
+  expect(alive()).toBe(true);
+  engine.removeModule("m");
+  expect(alive()).toBe(false);
+});
+
 test("a note's signal and frequency agree", () => {
   expect(noteSignal(64)).toBe(0);
   expect(noteSignal(127)).toBeCloseTo(63 / 64);
   expect(noteFreq(69)).toBeCloseTo(440);
   expect(noteFreq(64)).toBeCloseTo(E4_FREQ);
+});
+
+// ─── What a full signal does at each input ──────────────────────────────────
+
+let engine;
+beforeEach(() => {
+  engine = new AudioEngine();
+  engine.ctx = fakeContext();
+});
+const addSignal = (id, value) => {
+  const Out = engine.ctx.createConstantSource();
+  Out.offset.value = value;
+  engine.modules.set(id, { id, type: "Source", inputs: {}, outputs: { Out }, params: {}, _nodes: [Out] });
+};
+const patched = async (type, port, value, params = {}) => {
+  const mod = await engine.createModule("m", type);
+  Object.entries(params).forEach(([k, v]) => engine.setParam("m", k, v));
+  addSignal("cv", value);
+  expect(engine.connect("cv", "Out", "m", port)).toBe(true);
+  return mod;
+};
+const UP = 2 ** (64 / 12);
+
+const cutoffs = {
+  FilterC: (m) => m._filters.map((f) => f.frequency.level()),
+  FilterD: (m) => m._filters.map((f) => f.frequency.level()),
+  FilterE: (m) => [m._filter1, m._filter2].map((f) => f.frequency.level()),
+  FilterF: (m) => [m._pitch.hz.level()],
+};
+const FILTER_PORTS = [["FilterC", "FreqMod"], ["FilterD", "FreqMod"], ["FilterE", "FreqMod1"], ["FilterE", "FreqMod2"], ["FilterF", "FreqMod1"], ["FilterF", "FreqMod2"]];
+test.each(FILTER_PORTS)("%s %s: a full signal moves every cutoff in the module 64 semitones", async (type, port) => {
+  const mod = await patched(type, port, 1, { frequency: 100 });
+  cutoffs[type](mod).forEach((f) => expect(f / (100 * UP)).toBeCloseTo(1, 4));
+  engine.setParam("m", "frequency", 200);
+  cutoffs[type](mod).forEach((f) => expect(f / (200 * UP)).toBeCloseTo(1, 4));
+  engine.setParam("m", port + "Atten", 0);
+  cutoffs[type](mod).forEach((f) => expect(f).toBeCloseTo(200, 2));
+});
+
+test("FilterE follows its inputs at 24 dB too", async () => {
+  const mod = await patched("FilterE", "FreqMod1", 12 / 64, { frequency: 100, slope: "24dB" });
+  cutoffs.FilterE(mod).forEach((f) => expect(f).toBeCloseTo(200, 2));
+});
+
+test("keyboard tracking and a cable together stop at 128 semitones", async () => {
+  const mod = await patched("FilterD", "FreqMod", 1.5, { frequency: 10, kbt: 2 });
+  const kbd = await engine.createModule("kbd", "Keyboard");
+  kbd.playNote(88); // 24 above E4, tracked twice over: 48. With the cable, 144
+  cutoffs.FilterD(mod).forEach((f) => expect(f / (10 * 2 ** (128 / 12))).toBeCloseTo(1, 4));
+});
+
+test("a full signal at LFOA RateMod moves the rate 64 semitones, in its range", async () => {
+  const mod = await patched("LFOA", "RateMod", 1, { rate: 2, range: "lo" });
+  expect(mod.node.frequency.level() / (0.2 * UP)).toBeCloseTo(1, 4);
+});
+
+test.each([
+  ["Panner", "PanMod", (m) => [m.node.pan], 2],
+  ["FilterE", "ResMod", (m) => [m._filter1.Q, m._filter2.Q], 29.9],
+  ["FilterC", "ResMod", (m) => m._filters.map((f) => f.Q), 29.9],
+  ["ShortDelay", "TimeMod", (m) => [m._delay.delayTime], 0.00265],
+])("%s %s: a full signal is the knob's whole travel", async (type, port, params, travel) => {
+  const mod = await patched(type, port, 1);
+  params(mod).forEach((p) => expect(p.level() - p.value).toBeCloseTo(travel, 6));
+  engine.setParam("m", port + "Atten", 0.5);
+  params(mod).forEach((p) => expect(p.level() - p.value).toBeCloseTo(travel / 2, 6));
+});
+
+test("VocalFilter FreqMod: a full signal shifts the formants 64 semitones", async () => {
+  const mod = await patched("VocalFilter", "FreqMod", 1);
+  mod._formants.forEach((f) => expect(f.detune.level()).toBeCloseTo(6400, 3));
+});
+
+test.each(["LFO", "LFOA", "RandomGen"])("%s sends full level until Amt is turned down", async (type) => {
+  const mod = await engine.createModule("m", type);
+  expect(mod.params.amount).toMatchObject({ value: 1, min: 0, max: 1 });
+  expect(mod.outputs.Out.gain.value).toBe(1);
+});
+
+test("a CtrlSeq step at 64 sends a full signal", async () => {
+  const seq = await engine.createModule("m", "CtrlSeq");
+  seq._values[0] = 64;
+  seq._values[1] = -32;
+  seq.clockTick();
+  expect(seq.outputs.Out.level()).toBe(1);
+  seq.clockTick();
+  expect(seq.outputs.Out.level()).toBe(-0.5);
 });

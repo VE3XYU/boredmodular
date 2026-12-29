@@ -3,17 +3,12 @@
 
 import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
 import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } from "./filterCurves";
+import { E4_FREQ, noteSignal } from "./units";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
-// Note-to-frequency conversion
-const NOTE_FREQ = (note) => 440 * Math.pow(2, (note - 69) / 12);
-
-// E4 is 0 units in the manual, so it is the note that leaves an oscillator at
-// its own pitch. New oscillators start there, which makes them play in tune.
-const E4_NOTE = 64;
-const E4_FREQ = NOTE_FREQ(E4_NOTE);
-const MAX_PITCH_MOD = 64; // semitones, all pitch inputs together
-const NOTE_SOURCES = new Set(["Keyboard", "NoteSeqA", "NoteSeqB"]);
+const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 36)
+const FILTER_LIMIT = 2; // and 128 for a filter's frequency
+const LFO_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
 
 // sync-osc-processor waveform encoding
 const WAVE_INT = { sine: 0, sawtooth: 1, square: 2, triangle: 3 };
@@ -61,7 +56,8 @@ class AudioEngine {
     this.masterGain = null;
     this.analyser = null;
     this.scopeData = new Float32Array(256);
-    this._keyboardNote = null; // { id, note }: the last note played, for KBT
+    this._keyboard = null; // a ConstantSource: the last note played, for KBT
+    this._keyboardId = null; // the Keyboard it came from
     this.isRunning = false;
   }
 
@@ -100,6 +96,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/sync-osc-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/one-pole-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/ladder-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/pitch-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -112,9 +109,7 @@ class AudioEngine {
 
   async createModule(id, type) {
     if (!this.ctx) this.init();
-    if (type === 'OscSlvB' || type === 'OscA' || type === 'OscSlvA' || type === 'OscSlvFM' || type === 'OscSineBank' || type === 'FilterA' || type === 'FilterB' || type === 'FilterF') {
-      await this._workletReady;
-    }
+    await this._workletReady;
     let mod;
     switch (type) {
       case "OscA": mod = this._createOscA(id); break;
@@ -191,22 +186,19 @@ class AudioEngine {
   // Wraps each modulation input listed in PORT_ATTENUATOR_TYPES with a GainNode
   // attenuator + a "<port>Atten" param. Skips ports whose impl already routes
   // through a GainNode (existing fmDepth/pwModDepth knobs) or virtual ports
-  // (null). Note-source connections bypass these via `mod._originalInputs`
-  // because the Note source replaces the target's value rather than modulating it.
+  // (null). Nodes in _modTargets are inputs without a knob of their own.
   _autoAddAttenuators(mod) {
     if (!mod) return;
     const spec = PORT_ATTENUATOR_TYPES[mod.type];
     if (!spec) return;
-    mod._originalInputs = mod._originalInputs || {};
     for (const portName of Object.keys(spec)) {
       const target = mod.inputs[portName];
       // Skip if virtual (null) or already wrapped in a GainNode (typeof connect === "function")
-      if (!target || typeof target.connect === "function") continue;
+      if (!target || (typeof target.connect === "function" && !mod._modTargets?.has(target))) continue;
       const curve = spec[portName];
       const attenGain = this.ctx.createGain();
       attenGain.gain.value = 1;
       attenGain.connect(target);
-      mod._originalInputs[portName] = target;
       mod.inputs[portName] = attenGain;
       mod._nodes.push(attenGain);
       const paramName = portName + "Atten";
@@ -264,32 +256,31 @@ class AudioEngine {
     const freqParam = osc.parameters.get('frequency');
     const pwParam = osc.parameters.get('pulseWidth');
     const waveParam = osc.parameters.get('waveform');
-    freqParam.value = E4_FREQ;
+    const pitch = this._pitch(E4_FREQ);
+    freqParam.value = 0;
+    pitch.hz.connect(freqParam);
     waveParam.value = WAVE_INT.sawtooth;
 
     const gain = this.ctx.createGain();
-    const slaveGain = this.ctx.createGain();
     const fmGain = this.ctx.createGain();
     const pwModGain = this.ctx.createGain();
     gain.gain.value = 0.8;
-    slaveGain.gain.value = 0.8;
     fmGain.gain.value = 0;
     pwModGain.gain.value = 0;
     osc.connect(gain);
-    osc.connect(slaveGain);
     fmGain.connect(freqParam);
     pwModGain.connect(pwParam);
 
     return {
       id, type: "OscA", node: osc, outputNode: gain,
-      outputs: { Out: gain, Slv: slaveGain },
-      inputs: { Pitch1: freqParam, Pitch2: freqParam, FmMod: fmGain, Sync: osc, PWMod: pwModGain },
-      _nodes: [osc, gain, slaveGain, fmGain, pwModGain],
+      outputs: { Out: gain, Slv: pitch.slv },
+      inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FmMod: fmGain, Sync: osc, PWMod: pwModGain },
+      _nodes: [osc, ...pitch.nodes, gain, fmGain, pwModGain],
       _slaveTargets: [],
       _frequency: E4_FREQ,
-      _pitchParams: [freqParam],
+      ...this._tuning(pitch),
       params: {
-        frequency: { value: E4_FREQ, min: 20, max: 8000, audioParam: freqParam, label: "Freq" },
+        frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
         waveform: { value: "sawtooth", options: ["sine", "sawtooth", "square", "triangle"], label: "Wave" },
@@ -304,27 +295,26 @@ class AudioEngine {
   _createOscB(id) {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    const slaveGain = this.ctx.createGain();
     const fmGain = this.ctx.createGain();
     osc.type = "sawtooth";
-    osc.frequency.value = E4_FREQ;
+    const pitch = this._pitch(E4_FREQ);
+    osc.frequency.value = 0;
+    pitch.hz.connect(osc.frequency);
     gain.gain.value = 0.8;
-    slaveGain.gain.value = 0.8;
     fmGain.gain.value = 0;
     osc.connect(gain);
-    osc.connect(slaveGain);
     fmGain.connect(osc.frequency);
     osc.start();
     return {
       id, type: "OscB", node: osc, outputNode: gain,
-      outputs: { Out: gain, Slv: slaveGain },
-      inputs: { Pitch1: osc.frequency, Pitch2: osc.frequency, FmMod: fmGain },
-      _nodes: [osc, gain, slaveGain, fmGain],
+      outputs: { Out: gain, Slv: pitch.slv },
+      inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FmMod: fmGain },
+      _nodes: [osc, ...pitch.nodes, gain, fmGain],
       _slaveTargets: [],
       _frequency: E4_FREQ,
-      _pitchParams: [osc.frequency],
+      ...this._tuning(pitch),
       params: {
-        frequency: { value: E4_FREQ, min: 20, max: 8000, audioParam: osc.frequency, label: "Freq" },
+        frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -60, max: 60, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
         kbt: { value: 1, min: 0, max: 2, label: "KBT" },
@@ -339,29 +329,28 @@ class AudioEngine {
     // Spec §2.4 OscC: sine-only master oscillator with AM and FMA.
     const osc = this.ctx.createOscillator();
     osc.type = "sine";
-    osc.frequency.value = E4_FREQ;
+    const pitch = this._pitch(E4_FREQ);
+    osc.frequency.value = 0;
+    pitch.hz.connect(osc.frequency);
     osc.start();
 
     const gain = this.ctx.createGain();
-    const slaveGain = this.ctx.createGain();
     const fmGain = this.ctx.createGain();
     gain.gain.value = 0.6;
-    slaveGain.gain.value = 0.6;
     fmGain.gain.value = 0;
     osc.connect(gain);
-    osc.connect(slaveGain);
     fmGain.connect(osc.frequency);
 
     return {
       id, type: "OscC", node: osc, outputNode: gain,
-      outputs: { Out: gain, Slv: slaveGain },
-      inputs: { PitchMod: osc.frequency, FMA: fmGain, AM: gain.gain },
-      _nodes: [osc, gain, slaveGain, fmGain],
+      outputs: { Out: gain, Slv: pitch.slv },
+      inputs: { PitchMod: pitch.node, FMA: fmGain, AM: gain.gain },
+      _nodes: [osc, ...pitch.nodes, gain, fmGain],
       _slaveTargets: [],
       _frequency: E4_FREQ,
-      _pitchParams: [osc.frequency],
+      ...this._tuning(pitch),
       params: {
-        frequency: { value: E4_FREQ, min: 20, max: 8000, audioParam: osc.frequency, label: "Freq" },
+        frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
         kbt: { value: 1, min: 0, max: 2, label: "KBT" },
@@ -375,14 +364,9 @@ class AudioEngine {
     const ctx = this.ctx;
     const PARTIAL_COUNT = 8;
     const output = ctx.createGain();
-    const slvOut = ctx.createConstantSource();
     output.gain.value = 0.5;
-    slvOut.offset.value = E4_FREQ;
-    slvOut.start();
 
-    const freqSrc = ctx.createConstantSource();
-    freqSrc.offset.value = E4_FREQ;
-    freqSrc.start();
+    const pitch = this._pitch(E4_FREQ);
 
     const fmGain = ctx.createGain();
     fmGain.gain.value = 0;
@@ -396,10 +380,10 @@ class AudioEngine {
     for (let i = 0; i < PARTIAL_COUNT; i++) {
       const osc = ctx.createOscillator();
       osc.type = "sine";
-      osc.frequency.value = 220 * (i + 1);
+      osc.frequency.value = 0;
       const partialFreqSrc = ctx.createGain();
       partialFreqSrc.gain.value = i + 1;
-      freqSrc.connect(partialFreqSrc);
+      pitch.hz.connect(partialFreqSrc);
       partialFreqSrc.connect(osc.frequency);
       // FMA contributes to every partial, scaled by ratio (preserves harmonic stack under FM)
       const partialFmGain = ctx.createGain();
@@ -419,16 +403,14 @@ class AudioEngine {
 
     const mod = {
       id, type: "SpectralOsc", node: partials[0].osc, outputNode: output,
-      outputs: { Out: output, Slv: slvOut },
-      inputs: { Pitch1: freqSrc.offset, Pitch2: freqSrc.offset, FMA: fmGain, ShapeMod: partialBus.gain },
-      _nodes: [output, slvOut, freqSrc, fmGain, partialBus,
+      outputs: { Out: output, Slv: pitch.slv },
+      inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FMA: fmGain, ShapeMod: partialBus.gain },
+      _nodes: [output, ...pitch.nodes, fmGain, partialBus,
         ...partials.flatMap(p => [p.osc, p.gain, p.partialFreqSrc, p.partialFmGain])],
       _slaveTargets: [],
       _frequency: E4_FREQ,
-      _pitchParams: [freqSrc.offset, slvOut.offset],
+      ...this._tuning(pitch),
       _partials: partials,
-      _freqSrc: freqSrc,
-      _slvOut: slvOut,
       _partialBus: partialBus,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
@@ -458,7 +440,11 @@ class AudioEngine {
   _createPercOsc(id) {
     const osc = this.ctx.createOscillator();
     osc.type = "sine";
-    osc.frequency.value = 110;
+    const pitch = this._pitch(110);
+    const bend = this._gain(1); // how far above its pitch the hit is
+    osc.frequency.value = 0;
+    pitch.hz.connect(bend);
+    bend.connect(osc.frequency);
     osc.start();
 
     // Body amp envelope
@@ -496,10 +482,11 @@ class AudioEngine {
     const perc = {
       id, type: "PercOsc", node: osc, outputNode: output,
       outputs: { Out: output },
-      inputs: { Trig: trigIn, Amp: output.gain, PitchMod: osc.frequency },
-      _nodes: [osc, bodyGain, noiseSrc, clickFilter, clickGain, output, trigIn],
+      inputs: { Trig: trigIn, Amp: output.gain, PitchMod: pitch.node },
+      _nodes: [osc, ...pitch.nodes, bend, bodyGain, noiseSrc, clickFilter, clickGain, output, trigIn],
+      ...this._tuning(pitch, ({ frequency, fine }) => frequency.value * Math.pow(2, fine.value / 1200)),
       params: {
-        frequency: { value: 110, min: 8, max: 12544, audioParam: osc.frequency, label: "Pitch" },
+        frequency: { value: 110, min: 8, max: 12544, label: "Pitch" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
         decay: { value: 0.3, min: 0.005, max: 4, label: "Dec" },
         click: { value: 0.3, min: 0, max: 1, label: "Click" },
@@ -509,7 +496,6 @@ class AudioEngine {
       trigger: () => {
         const now = this.ctx.currentTime;
         const p = perc.params;
-        const baseFreq = p.frequency.value * Math.pow(2, p.fine.value / 1200) * this._noteRatio(perc);
         const punchOn = p.punch.value === "on";
 
         // Body envelope: instant attack, exponential decay
@@ -518,12 +504,12 @@ class AudioEngine {
         bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + p.decay.value);
 
         // Pitch: punch adds high-to-low sweep; otherwise straight
-        osc.frequency.cancelScheduledValues(now);
+        bend.gain.cancelScheduledValues(now);
         if (punchOn) {
-          osc.frequency.setValueAtTime(baseFreq * 4, now);
-          osc.frequency.exponentialRampToValueAtTime(Math.max(baseFreq, 1), now + Math.min(0.05, p.decay.value * 0.2));
+          bend.gain.setValueAtTime(4, now);
+          bend.gain.exponentialRampToValueAtTime(1, now + Math.min(0.05, p.decay.value * 0.2));
         } else {
-          osc.frequency.setValueAtTime(baseFreq, now);
+          bend.gain.setValueAtTime(1, now);
         }
 
         // Click: noise burst, ~5-15ms duration scaled by Click knob, tiny exponential decay
@@ -577,7 +563,7 @@ class AudioEngine {
     // Master oscillator (sine)
     const masterOsc = ctx.createOscillator();
     masterOsc.type = "sine";
-    masterOsc.frequency.value = 60;
+    masterOsc.frequency.value = 0;
     const masterGain = ctx.createGain();
     masterGain.gain.value = 0;
     masterOsc.connect(masterGain);
@@ -586,13 +572,22 @@ class AudioEngine {
     // Slave oscillator (sine, frequency = master * ratio at trigger time)
     const slaveOsc = ctx.createOscillator();
     slaveOsc.type = "sine";
-    slaveOsc.frequency.value = 60;
+    slaveOsc.frequency.value = 0;
     const slaveGain = ctx.createGain();
     slaveGain.gain.value = 0;
     slaveOsc.connect(slaveGain);
     slaveOsc.start();
 
     // Noise + multimode filter
+    // Both oscillators bend together, the second at its own ratio.
+    const pitch = this._pitch(60);
+    const bend = this._gain(1);
+    const ratio = this._gain(1);
+    pitch.hz.connect(bend);
+    bend.connect(masterOsc.frequency);
+    bend.connect(ratio);
+    ratio.connect(slaveOsc.frequency);
+
     const bufferSize = ctx.sampleRate * 2;
     const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const noiseData = noiseBuf.getChannelData(0);
@@ -629,14 +624,16 @@ class AudioEngine {
     const drum = {
       id, type: "DrumSynth", node: masterOsc, outputNode: output,
       outputs: { Out: output },
-      inputs: { Trig: trigIn, VelMod: output.gain, PitchMod: masterOsc.frequency },
-      _nodes: [masterOsc, masterGain, slaveOsc, slaveGain, noiseSrc, noiseFilter, noiseGain, clickGain, output, trigIn],
+      inputs: { Trig: trigIn, VelMod: output.gain, PitchMod: pitch.node },
+      _nodes: [masterOsc, ...pitch.nodes, bend, ratio, masterGain, slaveOsc, slaveGain, noiseSrc, noiseFilter, noiseGain, clickGain, output, trigIn],
       _noiseFilter: noiseFilter,
+      _slaveOsc: slaveOsc,
+      ...this._tuning(pitch, ({ masterPitch }) => masterPitch.value),
       params: {
-        masterPitch: { value: 60, min: 20, max: 784, audioParam: masterOsc.frequency, label: "MstPitch" },
+        masterPitch: { value: 60, min: 20, max: 784, label: "MstPitch" },
         masterDecay: { value: 0.15, min: 0.0005, max: 45, label: "MstDec" },
         masterLevel: { value: 1, min: 0, max: 1, label: "MstLvl" },
-        slaveRatio: { value: 1, min: 1, max: 6.26, label: "SlvRatio" },
+        slaveRatio: { value: 1, min: 1, max: 6.26, audioParam: ratio.gain, label: "SlvRatio" },
         slaveDecay: { value: 0.15, min: 0.0005, max: 45, label: "SlvDec" },
         slaveLevel: { value: 0.5, min: 0, max: 1, label: "SlvLvl" },
         filterMode: { value: "BP", options: ["LP", "BP", "HP"], label: "FltMode" },
@@ -653,22 +650,17 @@ class AudioEngine {
       trigger: () => {
         const now = ctx.currentTime;
         const p = drum.params;
-        const masterFreq = p.masterPitch.value * this._noteRatio(drum);
-        const slaveFreq = masterFreq * p.slaveRatio.value;
-        const bendMul = Math.pow(2, p.bendAmt.value);
 
-        // Master osc: pitch bend down + amplitude decay
-        masterOsc.frequency.cancelScheduledValues(now);
-        masterOsc.frequency.setValueAtTime(masterFreq * bendMul, now);
-        masterOsc.frequency.exponentialRampToValueAtTime(Math.max(masterFreq, 1), now + p.bendDecay.value);
+        // Pitch bend down, for both oscillators
+        bend.gain.cancelScheduledValues(now);
+        bend.gain.setValueAtTime(Math.pow(2, p.bendAmt.value), now);
+        bend.gain.exponentialRampToValueAtTime(1, now + p.bendDecay.value);
+
+        // Each oscillator's amplitude decay
         masterGain.gain.cancelScheduledValues(now);
         masterGain.gain.setValueAtTime(p.masterLevel.value, now);
         masterGain.gain.exponentialRampToValueAtTime(0.0001, now + p.masterDecay.value);
 
-        // Slave osc: same bend ratio applied; ratio of master pitch
-        slaveOsc.frequency.cancelScheduledValues(now);
-        slaveOsc.frequency.setValueAtTime(slaveFreq * bendMul, now);
-        slaveOsc.frequency.exponentialRampToValueAtTime(Math.max(slaveFreq, 1), now + p.bendDecay.value);
         slaveGain.gain.cancelScheduledValues(now);
         slaveGain.gain.setValueAtTime(p.slaveLevel.value, now);
         slaveGain.gain.exponentialRampToValueAtTime(0.0001, now + p.slaveDecay.value);
@@ -703,7 +695,9 @@ class AudioEngine {
 
     const osc = this.ctx.createOscillator();
     osc.type = "sawtooth";
-    osc.frequency.value = E4_FREQ;
+    const pitch = this._pitch(E4_FREQ);
+    osc.frequency.value = 0;
+    pitch.hz.connect(osc.frequency);
     osc.start();
 
     // 3 formant bandpass filters
@@ -727,23 +721,18 @@ class AudioEngine {
     }
 
     // Slv output: ConstantSource carrying the master pitch for slave oscillators
-    const slvOut = this.ctx.createConstantSource();
-    slvOut.offset.value = E4_FREQ;
-    slvOut.start();
-
     const mod = {
       id, type: "FormantOsc", node: osc, outputNode: output,
-      outputs: { Out: output, Slv: slvOut },
-      inputs: { Pitch1: osc.frequency, Pitch2: osc.frequency },
-      _nodes: [osc, ...filters, ...filterGains, output, slvOut],
+      outputs: { Out: output, Slv: pitch.slv },
+      inputs: { Pitch1: pitch.node, Pitch2: pitch.node },
+      _nodes: [osc, ...pitch.nodes, ...filters, ...filterGains, output],
       _slaveTargets: [],
       _frequency: E4_FREQ,
-      _pitchParams: [osc.frequency, slvOut.offset],
-      _slvOut: slvOut,
+      ...this._tuning(pitch),
       _filters: filters,
       _formantTable: FORMANT_TABLE,
       params: {
-        frequency: { value: E4_FREQ, min: 20, max: 8000, audioParam: osc.frequency, label: "Freq" },
+        frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
         kbt: { value: 1, min: 0, max: 2, label: "KBT" },
@@ -778,17 +767,15 @@ class AudioEngine {
 
   _createMasterOsc(id) {
     // Pitch-only controller, no audio output
-    const slvOut = this.ctx.createConstantSource();
-    slvOut.offset.value = E4_FREQ;
-    slvOut.start();
+    const pitch = this._pitch(E4_FREQ);
     return {
-      id, type: "MasterOsc", node: slvOut, outputNode: slvOut,
-      outputs: { Slv: slvOut },
-      inputs: { Pitch1: slvOut.offset, Pitch2: slvOut.offset },
-      _nodes: [slvOut],
+      id, type: "MasterOsc", node: pitch.node, outputNode: pitch.slv,
+      outputs: { Slv: pitch.slv },
+      inputs: { Pitch1: pitch.node, Pitch2: pitch.node },
+      _nodes: [...pitch.nodes],
       _slaveTargets: [], // { moduleId, mod } — slaves connected to Slv output
       _frequency: E4_FREQ,
-      _pitchParams: [slvOut.offset],
+      ...this._tuning(pitch),
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
@@ -1064,47 +1051,42 @@ class AudioEngine {
     return mod;
   }
 
-  // Pitch inputs modulate an oscillator's own tuning in semitones (v3.0 manual,
-  // pages 34 and 36): each note counts up or down from E4, scaled by the knob on
-  // its input, and the inputs add up.
-  _isNotePitchCable(fromMod, fromPort, toMod, toPort) {
-    return NOTE_SOURCES.has(fromMod.type) && fromPort === "Note"
-      && toPort.startsWith("Pitch") && !!toMod._originalInputs?.[toPort];
-  }
-
-  _noteRatio(mod) {
-    let semitones = 0;
-    this.connections.forEach(({ fromId, fromPort, toId, toPort }) => {
-      if (toId !== mod.id) return;
-      const from = this.modules.get(fromId);
-      if (!from || from._note === undefined || !this._isNotePitchCable(from, fromPort, mod, toPort)) return;
-      const { value, min, max, curve } = mod.params[toPort + "Atten"];
-      semitones += (from._note - E4_NOTE) * applyAttenuatorCurve(value, min, max, curve);
+  // A pitch in Hz that signals can move (see pitch-processor.js). Patch pitch
+  // cables into `node`. `hz` drives an oscillator's or filter's frequency, whose
+  // own value is then 0; `slv` is the same pitch as a signal, for a Slv output.
+  _pitch(freq, limit = PITCH_LIMIT) {
+    const node = new AudioWorkletNode(this.ctx, "pitch-processor", {
+      numberOfInputs: 1, numberOfOutputs: 2, outputChannelCount: [1, 1], channelCount: 1, channelCountMode: "explicit",
     });
-    return Math.pow(2, Math.max(-MAX_PITCH_MOD, Math.min(MAX_PITCH_MOD, semitones)) / 12);
+    const base = node.parameters.get("base");
+    base.value = freq;
+    node.parameters.get("limit").value = limit;
+    const hz = this._gain(1);
+    const slv = this._gain(1);
+    node.connect(hz, 0);
+    node.connect(slv, 1);
+    return { node, base, hz, slv, nodes: [node, hz, slv] };
   }
 
-  // Set a master oscillator's pitch from its own controls and the notes at its
-  // pitch inputs, and pass it on to its slaves.
+  // The fields of a module tuned by `pitch`. `baseFreq` works out its own pitch
+  // from its params; setParam calls it again after every change.
+  _tuning(pitch, baseFreq = ({ frequency, coarse, fine }) => frequency.value * Math.pow(2, (coarse.value + fine.value / 100) / 12)) {
+    return { _pitch: pitch, _modTargets: new Set([pitch.node]), _baseFreq: baseFreq };
+  }
+
   _retune(mod) {
-    if (!mod._pitchParams) return;
-    const { frequency, coarse, fine } = mod.params;
-    const freq = frequency.value * Math.pow(2, (coarse.value + fine.value / 100) / 12) * this._noteRatio(mod);
-    mod._pitchParams.forEach((p) => p.setValueAtTime(freq, this.ctx.currentTime));
+    const freq = mod._baseFreq(mod.params);
+    mod._pitch.base.setValueAtTime(freq, this.ctx.currentTime);
     mod._frequency = freq;
     this._propagateToSlaves(mod);
   }
 
-  // Pass a note from a Keyboard or sequencer to everything its Note output feeds.
-  // Inputs other than Pitch (a filter's FreqMod) are set to the note's frequency.
-  _sendNote(source, note) {
-    source._note = note;
-    source._pitchTargets.forEach(({ audioParam, moduleId, port }) => {
-      const target = this.modules.get(moduleId);
-      if (!target) return;
-      if (this._isNotePitchCable(source, "Note", target, port)) this._retune(target);
-      else audioParam.setValueAtTime(NOTE_FREQ(note), this.ctx.currentTime);
-    });
+  // A modulation input for knobs without a pitch: a full signal moves them
+  // through `travel`.
+  _travel(params, travel) {
+    const depth = this._gain(travel);
+    params.forEach((p) => depth.connect(p));
+    return depth;
   }
 
   _propagateToSlaves(masterMod) {
@@ -1143,7 +1125,10 @@ class AudioEngine {
     const bp = this.ctx.createBiquadFilter();
     const hp = this.ctx.createBiquadFilter();
     lp.type = "lowpass"; bp.type = "bandpass"; hp.type = "highpass";
-    [lp, bp, hp].forEach(f => { f.frequency.value = 1200; f.Q.value = 4; });
+    [lp, bp, hp].forEach(f => { f.frequency.value = 0; f.Q.value = 4; });
+    const pitch = this._pitch(1200, FILTER_LIMIT);
+    [lp, bp, hp].forEach((f) => pitch.hz.connect(f.frequency));
+    const resMod = this._travel([lp.Q, bp.Q, hp.Q], 29.9);
     input.connect(lp); input.connect(bp); input.connect(hp);
     // Per-output makeup gains for gain compensation (GComp). Default 1 =
     // passthrough, so default audio is unchanged when gainComp is "off".
@@ -1155,12 +1140,14 @@ class AudioEngine {
     return {
       id, type: "FilterC", node: input, outputNode: lpG,
       outputs: { LP: lpG, BP: bpG, HP: hpG },
-      inputs: { In: input, FreqMod: lp.frequency, ResMod: lp.Q },
-      _nodes: [input, lp, bp, hp, lpG, bpG, hpG],
+      inputs: { In: input, FreqMod: pitch.node, ResMod: resMod },
+      _nodes: [input, ...pitch.nodes, resMod, lp, bp, hp, lpG, bpG, hpG],
       _filters: [lp, bp, hp],
       _makeupGains: [lpG, bpG, hpG],
+      ...this._tuning(pitch, ({ frequency }) => frequency.value),
+      _modTargets: new Set([pitch.node, resMod]),
       params: {
-        frequency: { value: 1200, min: 10, max: 15800, audioParam: lp.frequency, label: "Freq" },
+        frequency: { value: 1200, min: 10, max: 15800, label: "Freq" },
         resonance: { value: 4, min: 0.1, max: 30, audioParam: lp.Q, label: "Res" },
         gainComp: { value: "off", options: ["off", "on"], label: "GComp" },
       },
@@ -1171,7 +1158,10 @@ class AudioEngine {
     const filter1 = this.ctx.createBiquadFilter();
     const filter2 = this.ctx.createBiquadFilter();
     filter1.type = "lowpass"; filter2.type = "lowpass";
-    filter1.frequency.value = 1200; filter2.frequency.value = 1200;
+    filter1.frequency.value = 0; filter2.frequency.value = 0;
+    const pitch = this._pitch(1200, FILTER_LIMIT);
+    [filter1, filter2].forEach((f) => pitch.hz.connect(f.frequency));
+    const resMod = this._travel([filter1.Q, filter2.Q], 29.9);
     filter1.Q.value = 4; filter2.Q.value = 4;
     // Default 12dB: only filter1 active, filter2 bypassed
     const input = this.ctx.createGain();
@@ -1182,12 +1172,14 @@ class AudioEngine {
     return {
       id, type: "FilterE", node: input, outputNode: output,
       outputs: { Out: output },
-      inputs: { In: input, FreqMod1: filter1.frequency, FreqMod2: filter2.frequency, ResMod: filter1.Q },
-      _nodes: [input, filter1, filter2, output],
+      inputs: { In: input, FreqMod1: pitch.node, FreqMod2: pitch.node, ResMod: resMod },
+      _nodes: [input, ...pitch.nodes, resMod, filter1, filter2, output],
       _filter1: filter1, _filter2: filter2, _output: output,
       _slope: "12dB",
+      ...this._tuning(pitch, ({ frequency }) => frequency.value),
+      _modTargets: new Set([pitch.node, resMod]),
       params: {
-        frequency: { value: 1200, min: 10, max: 15800, audioParam: filter1.frequency, label: "Freq" },
+        frequency: { value: 1200, min: 10, max: 15800, label: "Freq" },
         resonance: { value: 4, min: 0.1, max: 30, audioParam: filter1.Q, label: "Res" },
         filterType: { value: "lowpass", options: ["lowpass", "highpass", "bandpass", "notch"], label: "Type" },
         slope: { value: "12dB", options: ["12dB", "24dB"], label: "Slope" },
@@ -1196,38 +1188,38 @@ class AudioEngine {
     };
   }
 
-  // Three filters on one input. `cutoff` is the frequency of all three, so the
-  // modulation input moves every output.
+  // Three filters on one input, all at the same frequency.
   _createFilterD(id) {
     const input = this._gain(1);
-    const cutoff = this._amount(330);
+    const pitch = this._pitch(330, FILTER_LIMIT);
+    const kbt = this._trackingInput(pitch.node);
     const [hp, bp, lp] = ["highpass", "bandpass", "lowpass"].map((type) => {
       const filter = this.ctx.createBiquadFilter();
       filter.type = type;
       filter.frequency.value = 0;
-      cutoff.connect(filter.frequency);
+      pitch.hz.connect(filter.frequency);
       input.connect(filter);
       return filter;
     });
     const mod = {
       id, type: "FilterD", node: input, outputNode: lp,
       outputs: { HP: hp, BP: bp, LP: lp },
-      inputs: { In: input, FreqMod: cutoff.offset },
-      _nodes: [input, cutoff, hp, bp, lp],
+      inputs: { In: input, FreqMod: pitch.node },
+      _nodes: [input, ...pitch.nodes, kbt, hp, bp, lp],
       _filters: [hp, bp, lp],
       params: {
         frequency: { value: 330, min: 10, max: 15800, taper: "log", label: "Freq" },
-        kbt: { value: 1, min: 0, max: 2, label: "KBT" },
+        kbt: { value: 1, min: 0, max: 2, audioParam: kbt.gain, label: "KBT" },
         resonance: { value: 0, min: 0, max: 30, label: "Res" },
       },
-      _cutoff: cutoff.offset,
+      _kbt: kbt,
+      ...this._tuning(pitch, ({ frequency }) => frequency.value),
       // The lowpass and highpass take their Q in dB, the bandpass as a ratio.
       _setResonance: (dB) => {
         [hp, lp].forEach((f) => f.Q.setValueAtTime(dB, this.ctx.currentTime));
         bp.Q.setValueAtTime(Math.pow(10, dB / 20), this.ctx.currentTime);
       },
     };
-    this._recalcCutoff(mod);
     mod._setResonance(0);
     return mod;
   }
@@ -1235,40 +1227,35 @@ class AudioEngine {
   // A lowpass that saturates and oscillates (see ladder-processor.js).
   _createFilterF(id) {
     const input = this._gain(1);
-    const cutoff = this._amount(330);
+    const pitch = this._pitch(330, FILTER_LIMIT);
+    const kbt = this._trackingInput(pitch.node);
     const ladder = new AudioWorkletNode(this.ctx, "ladder-processor");
     const [frequency, feedback, poles] = ["frequency", "feedback", "poles"].map((name) => ladder.parameters.get(name));
     frequency.value = 0;
     feedback.value = 0;
     poles.value = 4;
-    cutoff.connect(frequency);
+    pitch.hz.connect(frequency);
     input.connect(ladder);
     const bypass = this._bypass(input, ladder);
     const mod = {
       id, type: "FilterF", node: input, outputNode: bypass.output,
       outputs: { Out: bypass.output },
-      inputs: { In: input, FreqMod1: cutoff.offset, FreqMod2: cutoff.offset },
-      _nodes: [input, cutoff, ladder, bypass.output, bypass.wet, bypass.dry],
+      inputs: { In: input, FreqMod1: pitch.node, FreqMod2: pitch.node },
+      _nodes: [input, ...pitch.nodes, kbt, ladder, bypass.output, bypass.wet, bypass.dry],
       _bypass: bypass,
-      _cutoff: cutoff.offset,
+      _kbt: kbt,
+      ...this._tuning(pitch, ({ frequency }) => frequency.value),
       _setResonance: (units) => feedback.setValueAtTime(ladderFeedback(units), this.ctx.currentTime),
       _setSlope: (slope) => poles.setValueAtTime(LADDER_POLES[slope] || 4, this.ctx.currentTime),
       params: {
         frequency: { value: 330, min: 10, max: 15800, taper: "log", label: "Freq" },
-        kbt: { value: 1, min: 0, max: 2, label: "KBT" },
+        kbt: { value: 1, min: 0, max: 2, audioParam: kbt.gain, label: "KBT" },
         resonance: { value: 0, min: 0, max: 127, label: "Res" },
         slope: { value: "24dB", options: ["12dB", "18dB", "24dB"], label: "Slope" },
         bypass: bypass.param,
       },
     };
-    this._recalcCutoff(mod);
     return mod;
-  }
-
-  // The knob and the keyboard; modulation inputs add to it.
-  _recalcCutoff(mod) {
-    const { frequency, kbt } = mod.params;
-    mod._cutoff.setValueAtTime(frequency.value * this._keyboardRatio(kbt.value), this.ctx.currentTime);
   }
 
   // Four bandpasses, one per formant. The navigator's position sets the pitch and
@@ -1278,7 +1265,9 @@ class AudioEngine {
     const output = this._gain(1);
     const navigator = this._amount(0.5);
     const shift = this._amount(0); // in cents
-    const freqMod = this._gain(1); // in Hz
+    const freqMod = this._gain(1);
+    const semitones = this._gain(6400); // a full signal is 64, in cents
+    freqMod.connect(semitones);
     const levels = [];
     const formants = [0, 1, 2, 3].map((i) => {
       const filter = this.ctx.createBiquadFilter();
@@ -1286,7 +1275,7 @@ class AudioEngine {
       filter.type = "bandpass";
       filter.frequency.value = 0;
       filter.Q.value = 8;
-      freqMod.connect(filter.frequency);
+      semitones.connect(filter.detune);
       shift.connect(filter.detune);
       // Every other one upside down, so neighbours do not cancel between them.
       const sign = this._gain(i % 2 ? -1 : 1);
@@ -1341,18 +1330,27 @@ class AudioEngine {
     mod._nodes = [...mod._nodes.filter((n) => !gone.has(n)), ...mod._paths.map((p) => p.path)];
   }
 
-  // KBT is wired to the Keyboard without a cable. At 1 ("Key") a frequency moves
-  // a semitone per key, counted from E4.
-  _keyboardRatio(amount) {
-    if (!this._keyboardNote) return 1;
-    return Math.pow(2, (amount * (this._keyboardNote.note - E4_NOTE)) / 12);
+  // KBT is wired to the Keyboard without a cable. With the knob at 1 ("Key") a
+  // frequency moves a semitone per key, counted from E4.
+  _trackingInput(pitchInput) {
+    const kbt = this._gain(1);
+    this._keyboardSignal().connect(kbt);
+    kbt.connect(pitchInput);
+    return kbt;
   }
 
-  _trackKeyboard(keyboardNote) {
-    this._keyboardNote = keyboardNote;
-    this.modules.forEach((mod) => {
-      if (mod._cutoff) this._recalcCutoff(mod);
-    });
+  _keyboardSignal() {
+    if (!this._keyboard) {
+      this._keyboard = this.ctx.createConstantSource();
+      this._keyboard.offset.value = 0;
+      this._keyboard.start();
+    }
+    return this._keyboard;
+  }
+
+  _trackKeyboard(id, signal) {
+    this._keyboardId = id;
+    this._keyboardSignal().offset.setValueAtTime(signal, this.ctx.currentTime);
   }
 
   // The B button: `input` goes on to the module's own processing, which ends in
@@ -1552,7 +1550,7 @@ class AudioEngine {
     const gain = this.ctx.createGain();
     osc.type = "sine";
     osc.frequency.value = 2;
-    gain.gain.value = 100;
+    gain.gain.value = 1;
     osc.connect(gain);
     osc.start();
     return {
@@ -1562,7 +1560,7 @@ class AudioEngine {
       _nodes: [osc, gain],
       params: {
         rate: { value: 2, min: 0.05, max: 40, audioParam: osc.frequency, label: "Rate" },
-        amount: { value: 100, min: 0, max: 2000, audioParam: gain.gain, label: "Amt" },
+        amount: { value: 1, min: 0, max: 1, audioParam: gain.gain, label: "Amt" },
         waveform: { value: "sine", options: ["sine", "sawtooth", "square", "triangle"], label: "Wave" },
       },
     };
@@ -1573,9 +1571,11 @@ class AudioEngine {
     const gain = this.ctx.createGain();
     const slaveGain = this.ctx.createGain();
     osc.type = "sine";
-    osc.frequency.value = 2;
-    gain.gain.value = 100;
-    slaveGain.gain.value = 100;
+    const pitch = this._pitch(2);
+    osc.frequency.value = 0;
+    pitch.hz.connect(osc.frequency);
+    gain.gain.value = 1;
+    slaveGain.gain.value = 1;
     osc.connect(gain);
     osc.connect(slaveGain);
     osc.start();
@@ -1587,12 +1587,12 @@ class AudioEngine {
     return {
       id, type: "LFOA", node: osc, outputNode: gain,
       outputs: { Out: gain, SlvOut: slaveGain },
-      inputs: { Rst: rstIn, RateMod: osc.frequency },
-      _nodes: [osc, gain, slaveGain, rstIn],
-      _rangeMultiplier: 1,
+      inputs: { Rst: rstIn, RateMod: pitch.node },
+      _nodes: [osc, ...pitch.nodes, gain, slaveGain, rstIn],
+      ...this._tuning(pitch, ({ rate, range }) => rate.value * (LFO_RANGES[range.value] || 1)),
       params: {
-        rate: { value: 2, min: 0.05, max: 40, audioParam: osc.frequency, label: "Rate" },
-        amount: { value: 100, min: 0, max: 2000, audioParam: gain.gain, label: "Amt" },
+        rate: { value: 2, min: 0.05, max: 40, label: "Rate" },
+        amount: { value: 1, min: 0, max: 1, audioParam: gain.gain, label: "Amt" },
         waveform: { value: "sine", options: ["sine", "sawtooth", "square", "triangle", "random"], label: "Wave" },
         range: { value: "hi", options: ["hi", "lo", "sub"], label: "Range" },
         phase: { value: 0, min: 0, max: 360, label: "Phase" },
@@ -1698,7 +1698,7 @@ class AudioEngine {
     smooth.Q.value = 0.5;
 
     const gain = this.ctx.createGain();
-    gain.gain.value = 100;
+    gain.gain.value = 1;
     source.connect(smooth);
     smooth.connect(gain);
     source.start();
@@ -1711,7 +1711,7 @@ class AudioEngine {
       params: {
         rate: { value: 1, min: 0.1, max: 20, audioParam: source.playbackRate, label: "Rate" },
         smoothing: { value: 5, min: 0.5, max: 100, audioParam: smooth.frequency, label: "Smooth" },
-        amount: { value: 100, min: 0, max: 2000, audioParam: gain.gain, label: "Amt" },
+        amount: { value: 1, min: 0, max: 1, audioParam: gain.gain, label: "Amt" },
       },
     };
   }
@@ -1817,7 +1817,7 @@ class AudioEngine {
       clockTick: () => {
         const step = seq._currentStep;
         const val = seq._values[step];
-        out.offset.setValueAtTime(val, this.ctx.currentTime);
+        out.offset.setValueAtTime(val / 64, this.ctx.currentTime);
         // Clamp the step count to [1,16] before the modulo so a steps:0 from a
         // hand-edited patch can't produce (step+1)%0 = NaN → setValueAtTime(NaN).
         const count = Math.max(1, Math.min(16, Math.floor(Number(seq.params.steps.value)) || 1));
@@ -1844,23 +1844,19 @@ class AudioEngine {
       _currentStep: 0,
       _stepCount: 16,
       _gateTargetEnvelopes: [],
-      _pitchTargets: [],
       params: {
         steps: { value: 16, min: 1, max: 16, label: "Steps" },
       },
       clockTick: () => {
         const step = seq._currentStep;
         const midi = seq._pitchValues[step];
-        const freq = NOTE_FREQ(midi);
         const now = this.ctx.currentTime;
         const gateOn = seq._gatePattern[step];
-        // Audio-rate Note/Gate writes are silenced by the per-port mute gain
-        // when patched; the virtual _pitchTargets / _gateTargetEnvelopes
-        // dispatches bypass it, so skip those when muted. Step advance and
-        // ConstantSource writes stay unguarded for timing coherence.
+        // The per-port mute gain silences Note and Gate when patched; the
+        // direct calls to envelopes bypass it, so skip those when muted. Step
+        // advance stays unguarded for timing coherence.
         const dispatch = !seq._muted;
-        noteOut.offset.setValueAtTime(freq, now);
-        if (dispatch) this._sendNote(seq, midi);
+        noteOut.offset.setValueAtTime(noteSignal(midi), now);
         if (gateOn) {
           gateOut.offset.setValueAtTime(1, now);
           gateOut.offset.setValueAtTime(0, now + 0.05);
@@ -1899,7 +1895,6 @@ class AudioEngine {
       _currentStep: 0,
       _stepCount: 16,
       _gateTargetEnvelopes: [],
-      _pitchTargets: [],
       params: {
         steps: { value: 16, min: 1, max: 16, label: "Steps" },
         baseOctave: { value: 3, min: 1, max: 6, label: "Oct" },
@@ -1907,13 +1902,11 @@ class AudioEngine {
       clockTick: () => {
         const step = seq._currentStep;
         const midi = seq._pitchValues[step];
-        const freq = NOTE_FREQ(midi);
         const now = this.ctx.currentTime;
         const gateOn = seq._gatePattern[step];
         // See NoteSeqA above — mute skips JS dispatch only.
         const dispatch = !seq._muted;
-        noteOut.offset.setValueAtTime(freq, now);
-        if (dispatch) this._sendNote(seq, midi);
+        noteOut.offset.setValueAtTime(noteSignal(midi), now);
         if (gateOn) {
           gateOut.offset.setValueAtTime(1, now);
           gateOut.offset.setValueAtTime(0, now + 0.05);
@@ -2084,11 +2077,13 @@ class AudioEngine {
   _createPanner(id) {
     const panner = this.ctx.createStereoPanner();
     panner.pan.value = 0;
+    const panMod = this._travel([panner.pan], 2);
     return {
       id, type: "Panner", node: panner, outputNode: panner,
       outputs: { Out: panner },
-      inputs: { In: panner, PanMod: panner.pan },
-      _nodes: [panner],
+      inputs: { In: panner, PanMod: panMod },
+      _nodes: [panner, panMod],
+      _modTargets: new Set([panMod]),
       params: {
         pan: { value: 0, min: -1, max: 1, audioParam: panner.pan, label: "Pan" },
       },
@@ -2323,6 +2318,7 @@ class AudioEngine {
     delay.delayTime.value = 0.001;
     feedback.gain.value = 0.3;
     output.gain.value = 0.7;
+    const timeMod = this._travel([delay.delayTime], 0.00265);
     input.connect(delay);
     delay.connect(feedback);
     feedback.connect(delay);
@@ -2331,8 +2327,10 @@ class AudioEngine {
     return {
       id, type: "ShortDelay", node: input, outputNode: output,
       outputs: { Out: output },
-      inputs: { In: input, TimeMod: delay.delayTime },
-      _nodes: [input, delay, feedback, output],
+      inputs: { In: input, TimeMod: timeMod },
+      _nodes: [input, timeMod, delay, feedback, output],
+      _delay: delay,
+      _modTargets: new Set([timeMod]),
       params: {
         time: { value: 0.001, min: 0, max: 0.00265, audioParam: delay.delayTime, label: "Time" },
         feedback: { value: 0.3, min: 0, max: 0.95, audioParam: feedback.gain, label: "Fdbk" },
@@ -2645,7 +2643,7 @@ class AudioEngine {
   // ── I/O ──────────────────────────────────────────────────────────────────
 
   _createKeyboard(id) {
-    // Note output: ConstantSourceNode whose value = frequency in Hz
+    // Note output: semitones from E4 on the signal scale (see units.js)
     const noteOut = this.ctx.createConstantSource();
     noteOut.offset.value = 0;
     noteOut.start();
@@ -2666,29 +2664,23 @@ class AudioEngine {
       inputs: {},
       _nodes: [noteOut, gateOut, velOut],
       _gateTargetEnvelopes: [], // filled by connect/disconnect
-      _pitchTargets: [], // { audioParam, moduleId, port } — see _sendNote
       _currentNote: -1,
       params: {
         octave: { value: 0, min: -2, max: 4, label: "Oct" },
       },
-      // Play a note: set frequency, trigger connected envelopes.
-      // Skip everything when muted — Note/Gate/Vel are virtual CV outputs
-      // that bypass the per-port mute gain (they're written via direct
-      // _pitchTargets / _gateTargetEnvelopes dispatch in connect()), so
-      // the audio-rate mute interposer can't silence them. releaseNote
-      // intentionally stays unguarded so envelopes triggered before the
-      // mute can still release cleanly.
+      // Play a note: set the outputs, trigger connected envelopes. Skip it all
+      // when muted: the direct calls to envelopes and KBT bypass the per-port
+      // mute gain. releaseNote intentionally stays unguarded so envelopes
+      // triggered before the mute can still release cleanly.
       playNote: (midiNote) => {
         if (kbd._muted) return;
-        const octShift = kbd.params.octave.value * 12;
-        const freq = NOTE_FREQ(midiNote + octShift);
+        const signal = noteSignal(midiNote + kbd.params.octave.value * 12);
         const now = this.ctx.currentTime;
-        noteOut.offset.setValueAtTime(freq, now);
+        noteOut.offset.setValueAtTime(signal, now);
         gateOut.offset.setValueAtTime(1, now);
         velOut.offset.setValueAtTime(0.8, now);
         kbd._currentNote = midiNote;
-        this._trackKeyboard({ id, note: midiNote + octShift });
-        this._sendNote(kbd, midiNote + octShift);
+        this._trackKeyboard(id, signal);
         // Trigger connected envelopes
         kbd._gateTargetEnvelopes.forEach(envId => {
           const envMod = this.modules.get(envId);
@@ -2763,20 +2755,6 @@ class AudioEngine {
 
     if (!outputNode || !inputNode) return false;
 
-    // Note -> PitchMod: direct pitch tracking (Keyboard, NoteSeqA, NoteSeqB).
-    // No audio flows: _sendNote works out the pitch, so the attenuator's gain node
-    // is bypassed here and its setting applied in _noteRatio.
-    const isNoteSource = NOTE_SOURCES.has(fromMod.type) && fromPort === "Note";
-    if (isNoteSource) {
-      const pitchTarget = toMod._originalInputs?.[toPort] || inputNode;
-      if (pitchTarget instanceof AudioParam) {
-        fromMod._pitchTargets.push({ audioParam: pitchTarget, moduleId: toId, port: toPort });
-        this.connections.push({ fromId, fromPort, toId, toPort });
-        this._retune(toMod);
-        return true;
-      }
-    }
-
     try {
       const muteGain = this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
       muteGain.connect(inputNode);
@@ -2848,24 +2826,14 @@ class AudioEngine {
       ? toMod.inputs[toPort] : undefined;
     if (!outputNode || !inputNode) return;
 
-    // Note pitch targets (Keyboard, NoteSeqA, NoteSeqB) — mirror connect()'s
-    // _originalInputs lookup so we cleanly remove the tracked AudioParam.
-    const isNoteSource = NOTE_SOURCES.has(fromMod.type) && fromPort === "Note";
-    const pitchTarget = isNoteSource ? (toMod._originalInputs?.[toPort] || inputNode) : null;
-    if (isNoteSource && pitchTarget instanceof AudioParam) {
-      fromMod._pitchTargets = fromMod._pitchTargets.filter(
-        pt => !(pt.moduleId === toId && pt.port === toPort)
-      );
-    } else {
-      // Mirror connect(): the per-port mute gain owns the downstream edges,
-      // so disconnect against it (not the raw outputNode) when one exists.
-      const sourceNode = fromMod._muteGains?.[fromPort] || outputNode;
-      try {
-        sourceNode.disconnect(inputNode);
-      } catch (e) {
-        if (e.name !== "InvalidAccessError") {
-          console.error("AudioEngine.disconnect: unexpected error", e);
-        }
+    // The per-port mute gain owns the downstream edges, so disconnect against it
+    // (not the raw outputNode) when one exists.
+    const sourceNode = fromMod._muteGains?.[fromPort] || outputNode;
+    try {
+      sourceNode.disconnect(inputNode);
+    } catch (e) {
+      if (e.name !== "InvalidAccessError") {
+        console.error("AudioEngine.disconnect: unexpected error", e);
       }
     }
 
@@ -2875,7 +2843,6 @@ class AudioEngine {
 
     this._updateIdle(toMod);
     this._updateSides(toMod);
-    if (isNoteSource) this._retune(toMod);
 
     // Gate target tracking: remove (Keyboard, NoteSeqA, NoteSeqB)
     const isGateSource = (fromMod.type === "Keyboard" || fromMod.type === "NoteSeqA" || fromMod.type === "NoteSeqB") && fromPort === "Gate";
@@ -2920,9 +2887,12 @@ class AudioEngine {
     nodes.forEach((n) => {
       try { if (n.stop) n.stop(); } catch (e) {}
       try { n.disconnect(); } catch (e) {}
+      // A pitch processor runs until it is told to stop.
+      if (n === mod._pitch?.node) n.port.postMessage("stop");
     });
     this.modules.delete(id);
-    if (this._keyboardNote?.id === id) this._trackKeyboard(null);
+    if (mod._kbt) this._keyboard.disconnect(mod._kbt);
+    if (this._keyboardId === id) this._trackKeyboard(null, 0);
   }
 
   getScopeData() {
@@ -2978,9 +2948,7 @@ class AudioEngine {
     }
     // FilterC: sync freq/res across all 3 filters
     if (mod.type === "FilterC") {
-      if (paramName === "frequency") {
-        mod._filters.forEach(f => f.frequency.setValueAtTime(value, this.ctx.currentTime));
-      } else if (paramName === "resonance") {
+      if (paramName === "resonance") {
         mod._filters.forEach(f => f.Q.setValueAtTime(value, this.ctx.currentTime));
       }
       // GComp (Gain Compensation) — FilterC "GC" button (manual p138): "lower
@@ -3002,10 +2970,7 @@ class AudioEngine {
     }
     // FilterE: sync freq/res/type across both filters, handle slope change
     if (mod.type === "FilterE") {
-      if (paramName === "frequency") {
-        mod._filter1.frequency.setValueAtTime(value, this.ctx.currentTime);
-        mod._filter2.frequency.setValueAtTime(value, this.ctx.currentTime);
-      } else if (paramName === "resonance") {
+      if (paramName === "resonance") {
         mod._filter1.Q.setValueAtTime(value, this.ctx.currentTime);
         mod._filter2.Q.setValueAtTime(value, this.ctx.currentTime);
       } else if (paramName === "filterType") {
@@ -3042,7 +3007,6 @@ class AudioEngine {
         mod._output.gain.setValueAtTime(comp, this.ctx.currentTime);
       }
     }
-    if (mod._cutoff && (paramName === "frequency" || paramName === "kbt")) this._recalcCutoff(mod);
     if (mod._setResonance && paramName === "resonance") mod._setResonance(value);
     if (mod._setSlope && paramName === "slope") mod._setSlope(value);
     if (mod.type === "VocalFilter") {
@@ -3162,26 +3126,12 @@ class AudioEngine {
       const cutoff = Math.max(0.5, 1 / (value * 2));
       mod._nodes[1].frequency.setValueAtTime(cutoff, this.ctx.currentTime);
     }
-    // LFOA: range multiplier
-    if (mod.type === "LFOA" && paramName === "range") {
-      const baseRate = mod.params.rate.value;
-      const mult = value === "lo" ? 0.1 : value === "sub" ? 0.01 : 1;
-      mod._rangeMultiplier = mult;
-      mod.node.frequency.setValueAtTime(baseRate * mult, this.ctx.currentTime);
-    }
-    if (mod.type === "LFOA" && paramName === "rate") {
-      const mult = mod._rangeMultiplier || 1;
-      mod.node.frequency.setValueAtTime(value * mult, this.ctx.currentTime);
-    }
     // FormantOsc: vowel/timbre both feed one interpolation model so that
     // changing vowel honours the live timbre and the two stay commutative.
     if (mod.type === "FormantOsc" && (paramName === "vowel" || paramName === "timbre")) {
       this._applyFormants(mod);
     }
-    // Master oscillators: own tuning, or how far a pitch input moves it
-    if (mod._pitchParams && (paramName === "coarse" || paramName === "fine" || paramName === "frequency" || /^Pitch.*Atten$/.test(paramName))) {
-      this._retune(mod);
-    }
+    if (mod._baseFreq) this._retune(mod);
     // OscA: waveform string -> integer for sync-osc-processor
     if (mod.type === "OscA" && paramName === "waveform") {
       const w = WAVE_INT[value];
