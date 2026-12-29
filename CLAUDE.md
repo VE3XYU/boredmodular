@@ -42,7 +42,7 @@ src/
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── patchMigration.js         # Updates old patches on load: tuning, the Chorus's single output, and our old Filter
-├── filterCurves.js            # FilterBank bands, and what an equalizer does to a frequency; engine and graphs share it
+├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers and FilterF do to a frequency; engine and graphs share it
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── ModuleToolbar.jsx         # The strip along the top: group tabs, and an icon per module
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
@@ -87,12 +87,12 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (61 total, by category)
+### Modules (63 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
 - **Oscillators** (16): `OscA`, `OscB`, `OscC`, `MasterOsc`, `SpectralOsc`, `FormantOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `PercOsc`, `DrumSynth`
-- **Filters** (8): `FilterA`/`FilterB` (6 dB lowpass/highpass), `FilterC` and `FilterD` (3-output LP/BP/HP, static and dynamic), `FilterE` (12/24 dB slope), `FilterBank` (14 bands), `EqMid`, `EqShelving`
+- **Filters** (10): `FilterA`/`FilterB` (6 dB lowpass/highpass), `FilterC` and `FilterD` (3-output LP/BP/HP, static and dynamic), `FilterE` (12/24 dB slope), `FilterF` (analog-style ladder that can oscillate), `VocalFilter` (vowels), `FilterBank` (14 bands), `EqMid`, `EqShelving`
 - **Modulators** (11): `Envelope`, `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `PortamentoA`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
 - **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
@@ -134,7 +134,7 @@ These modules track their pitch and gate targets directly rather than through th
 - `Gate` output is a real audio-rate `ConstantSourceNode` (0/1), but additionally tracks `_gateTargetEnvelopes[]`: any envelope module connected to it gets `trigger()`/`releaseEnv()` calls on note on/off.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
 
-**Keyboard tracking (KBT)** on `FilterD` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which has every module with `_recalcCutoff` move its frequency a semitone per key from E4, scaled by `kbt`. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
+**Keyboard tracking (KBT)** on `FilterD` and `FilterF` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which moves the frequency of every module with a `_cutoff` a semitone per key from E4, scaled by `kbt`. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
 
 ### Coordinate system (important when changing layout)
 
@@ -164,7 +164,8 @@ These modules track their pitch and gate targets directly rather than through th
 
 - `Chorus`: rate → `_lfo2.frequency`, depth → `_lfoGain2.gain`, mix → `_wet2.gain`
 - `FilterC`/`FilterE`: sync freq/res across multiple internal filters; FilterE rewires on slope change
-- `FilterD`: frequency and kbt → `_recalcCutoff`, resonance → all three filters
+- `FilterD`/`FilterF`: frequency and kbt → `_recalcCutoff`, resonance → `_setResonance`, slope → `_setSlope`
+- `VocalFilter`: a new vowel → `_setVowels`, which swaps in new waveshapers
 - `FilterBank`: each `band` → its gain, every other one upside down so that all bands together are flat
 - `EqMid`: bandwidth → Q; `EqShelving`: `band` → filter type
 - `bypass` on any module with `_bypass`: swaps the wet and dry gains

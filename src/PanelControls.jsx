@@ -5,7 +5,7 @@
 
 import { memo, useEffect, useState } from "react";
 import { SIGNAL_TYPE_COLORS } from "./moduleDefs";
-import { eqGainDb } from "./filterCurves";
+import { eqGainDb, ladderDb } from "./filterCurves";
 import { GLYPHS, knobPosition, knobValue } from "./modulePanels";
 import { clipLine, overdriveLine, wrapLine } from "./shaping";
 import { LABEL_FONT, MODULE_WIDTH, PORT_SIZE, STRIP_FONT, TITLE_FONT } from "./moduleLayout";
@@ -282,6 +282,11 @@ function eqCurve(params) {
   return sample((t) => 0.5 + eqGainDb(values, 20 * Math.pow(1000, t)) / 40);
 }
 
+function ladderCurve({ frequency, resonance, slope }) {
+  const values = { frequency: frequency.value, resonance: resonance.value, slope: slope.value };
+  return sample((t) => Math.max(0, Math.min(1, 0.5 + ladderDb(values, 20 * Math.pow(1000, t)) / 72)));
+}
+
 const RANDOM_STEPS = [0.6, 0.2, 0.85, 0.45, 0.1, 0.7, 0.95, 0.3];
 const WAVES = {
   sine: (t) => 0.5 + 0.5 * Math.sin(2 * Math.PI * t),
@@ -302,7 +307,7 @@ const TRANSFERS = {
 const transferCurve = (kind) => (params) => TRANSFERS[kind](params).map(([x, y]) => [(x + 1) / 2, (y + 1) / 2]);
 
 const CURVES = {
-  envelope: envelopeCurve, filter: filterCurve, eq: eqCurve, lfo: lfoCurve,
+  envelope: envelopeCurve, filter: filterCurve, eq: eqCurve, ladder: ladderCurve, lfo: lfoCurve,
   ...Object.fromEntries(Object.keys(TRANSFERS).map((kind) => [kind, transferCurve(kind)])),
 };
 
@@ -312,8 +317,8 @@ function PanelGraph({ kind, x, y, w, h, params }) {
     <g pointerEvents="none">
       <rect x={x} y={y} width={w} height={h} fill="#0b5a3c" stroke="#063" strokeWidth={0.5} />
       {TRANSFERS[kind] && <path d={`M${x} ${y + h / 2}h${w}M${x + w / 2} ${y}v${h}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
-      {kind === "eq" && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
-      {(kind === "filter" || kind === "eq") && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
+      {(kind === "eq" || kind === "ladder") && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
+      {["filter", "eq", "ladder"].includes(kind) && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
       <path d={`M${pts.join("L")}`} stroke="#8df59a" strokeWidth={1} fill="none" />
     </g>
   );

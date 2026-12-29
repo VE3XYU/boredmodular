@@ -131,11 +131,12 @@ function buildLayout(type, params) {
 
   // The manual joins a jack to its attenuator with a short bar.
   const links = [];
-  Object.values(panel.ports || {}).forEach(([jx, jy]) => {
+  Object.entries(panel.ports || {}).forEach(([port, [jx, jy]]) => {
+    const attenFirst = Array.isArray(panel.attenFirst) ? panel.attenFirst.includes(port) : panel.attenFirst;
     Object.values(panel.knobs || {}).forEach(([kx, ky, r]) => {
-      const apart = panel.attenFirst ? jx - kx : kx - jx;
+      const apart = attenFirst ? jx - kx : kx - jx;
       if (r === ATTEN && apart > 0 && apart < 24 && Math.abs(ky - jy) <= 3) {
-        links.push({ x: panel.attenFirst ? kx + r : jx + PORT_SIZE, y: jy, w: apart - r - PORT_SIZE });
+        links.push({ x: attenFirst ? kx + r : jx + PORT_SIZE, y: jy, w: apart - r - PORT_SIZE });
       }
     });
   });

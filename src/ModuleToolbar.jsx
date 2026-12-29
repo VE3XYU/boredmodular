@@ -65,6 +65,8 @@ const ICONS = {
   FilterC: lowpass("s12"),
   FilterD: lowpass("12"),
   FilterE: lowpass("24"),
+  FilterF: lowpass("C"),
+  VocalFilter: [{ d: "M-10 -8V8M10 -8V8" }, { t: "OE", x: 0, y: 5, s: 16 }],
   FilterBank: [bars([15, 9, 12, 6])],
   EqMid: [{ d: "M-10 -3H-6L-1 -9L4 -3H8" }, { t: "EQ", x: 2, y: 8, s: 12 }],
   EqShelving: [{ d: "M-10 -8L-2 -2H10M-10 -2H-2L7 -9" }, { t: "EQ", x: 2, y: 8, s: 12 }],

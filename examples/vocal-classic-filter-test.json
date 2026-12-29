@@ -1,0 +1,151 @@
+{
+  "_readme": "VocalFilter and FilterF, both fed by one low sawtooth. A voice that glides between A, E and I should be heard as soon as it loads. Check: (1) step the three vowels with their arrows, all nine should sound different; (2) turn the small knob at VocalFilter's VowelMod jack down to 0 and move the large knob by hand: one vowel turns into the next; (3) Freq makes the voice smaller or larger, Res makes the vowels clearer; (4) 4-1Switch on 2 is FilterF, swept by the second LFO; (5) 12, 18 and 24 get duller in that order; (6) Res at 127 whistles, even with the cable at In pulled out; (7) with that whistle and the sweep turned off at FreqMod1, the keys A to K play it as a scale with KBT at Key; (8) 4-1Switch on 3 is the plain sawtooth, and so is B on FilterF.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_2",
+      "type": "OscB",
+      "x": 20,
+      "y": 130,
+      "params": {
+        "waveform": "sawtooth",
+        "frequency": 110,
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "LFO",
+      "x": 20,
+      "y": 290,
+      "params": {
+        "rate": 0.25,
+        "amount": 0.5,
+        "waveform": "sine"
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "LFO",
+      "x": 20,
+      "y": 390,
+      "params": {
+        "rate": 0.4,
+        "amount": 300,
+        "waveform": "sine"
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "VocalFilter",
+      "x": 300,
+      "y": 20,
+      "params": {
+        "vowel1": 0,
+        "vowel2": 1,
+        "vowel3": 2,
+        "resonance": 12,
+        "InAtten": 1
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "FilterF",
+      "x": 580,
+      "y": 20,
+      "params": {
+        "frequency": 700,
+        "resonance": 85,
+        "FreqMod2Atten": 0
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "Switch4to1",
+      "x": 660,
+      "y": 210,
+      "params": {
+        "select": "1"
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "Output",
+      "x": 660,
+      "y": 300,
+      "params": {
+        "level": 0.5
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Note",
+      "toId": "mod_2",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "VowelMod"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "FreqMod1"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "InR"
+    }
+  ]
+}

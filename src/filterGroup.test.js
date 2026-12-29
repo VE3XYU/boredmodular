@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import AudioEngine from "./AudioEngine";
-import { BANK_FREQS, bandwidthToQ, eqGainDb } from "./filterCurves";
+import { BANK_FREQS, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback } from "./filterCurves";
 import { migrateFilter } from "./patchMigration";
 import { knobPosition, knobValue } from "./modulePanels";
 
@@ -41,6 +41,15 @@ class FakeConstant extends FakeNode {
   offset = new FakeParam(1);
   level() { return this.offset.level(); }
 }
+// Straight lines between the points of a table that spans -1..1.
+class FakeShaper extends FakeNode {
+  level() {
+    const last = this.curve.length - 1;
+    const at = Math.max(0, Math.min(last, ((super.level() + 1) / 2) * last));
+    const i = Math.min(last - 1, Math.floor(at));
+    return this.curve[i] + (at - i) * (this.curve[i + 1] - this.curve[i]);
+  }
+}
 class FakeSource extends FakeNode {
   at() { return [1, 0]; }
 }
@@ -48,9 +57,10 @@ class FakeBiquad extends FakeNode {
   type = "lowpass";
   frequency = new FakeParam(350);
   Q = new FakeParam(1);
+  detune = new FakeParam(0);
   gain = new FakeParam(0);
   at(f) {
-    const w0 = (2 * Math.PI * this.frequency.level()) / RATE;
+    const w0 = (2 * Math.PI * this.frequency.level() * Math.pow(2, this.detune.level() / 1200)) / RATE;
     const [cos, sin, q] = [Math.cos(w0), Math.sin(w0), this.Q.level()];
     const A = Math.pow(10, this.gain.level() / 40);
     const resonant = sin / (2 * Math.pow(10, q / 20)); // LP and HP take Q in dB
@@ -82,7 +92,7 @@ beforeEach(() => {
   global.AudioWorkletNode = class extends FakeNode {
     constructor(ctx, name, options) {
       super();
-      Object.assign(this, { name, options, parameters: new Map([["frequency", new FakeParam(1000)]]) });
+      Object.assign(this, { name, options, parameters: new Map(["frequency", "feedback", "poles"].map((k) => [k, new FakeParam(0)])) });
       worklets.push(this);
     }
   };
@@ -93,6 +103,7 @@ beforeEach(() => {
     createGain: () => new FakeGain(),
     createConstantSource: () => new FakeConstant(),
     createBiquadFilter: () => new FakeBiquad(),
+    createWaveShaper: () => new FakeShaper(),
     createAnalyser: () => Object.assign(new FakeNode(), {
       getFloatTimeDomainData(data) { data.fill(0); data[3] = -this.peak; },
     }),
@@ -113,12 +124,17 @@ const db = (f, port = "Out") => 20 * Math.log10(Math.max(1e-9, Math.hypot(...eng
 
 // ─── FilterA and FilterB ────────────────────────────────────────────────────
 
-// The processor itself, run on a sine wave.
-function onePole(mode, cutoff, f, channels = 1) {
+function loadProcessor(file) {
   let Processor;
-  const code = readFileSync(join(__dirname, "../public/one-pole-processor.js"), "utf8");
+  const code = readFileSync(join(__dirname, "../public", file), "utf8");
   // eslint-disable-next-line no-new-func
   new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", code)(class {}, (_, p) => { Processor = p; }, RATE);
+  return Processor;
+}
+
+// The processor itself, run on a sine wave.
+function onePole(mode, cutoff, f, channels = 1) {
+  const Processor = loadProcessor("one-pole-processor.js");
   const node = new Processor({ processorOptions: { mode } });
   const peaks = Array(channels).fill(0);
   for (let block = 0; block < 400; block++) {
@@ -357,4 +373,163 @@ test("a Filter in an old patch becomes a FilterE with the same settings and cabl
   ]);
   expect(connections.map((c) => c.toPort)).toEqual(["FreqMod1", "ResMod", "FreqMod"]);
   expect(migrateFilter({ modules: [{ id: "f", type: "Filter" }] }).modules[0].type).toBe("FilterE");
+});
+
+// ─── FilterF ────────────────────────────────────────────────────────────────
+
+// Run the ladder for a while and return the second half of what comes out.
+function ladder({ cutoff = 1000, feedback = 0, poles = 4, seconds = 0.5, input = () => 0, patched = true, node }) {
+  const processor = node || new (loadProcessor("ladder-processor.js"))();
+  const blocks = Math.ceil((seconds * RATE) / 128);
+  const heard = [];
+  for (let block = 0; block < blocks; block++) {
+    const x = Float32Array.from({ length: 128 }, (_, i) => input(block * 128 + i));
+    const out = new Float32Array(128);
+    const frequency = typeof cutoff === "function" ? Float32Array.from({ length: 128 }, (_, i) => cutoff(block * 128 + i)) : [cutoff];
+    processor.process([patched ? [x] : []], [[out]], { frequency, feedback: [feedback], poles: [poles] });
+    if (block >= blocks / 2) heard.push(...out);
+  }
+  return heard;
+}
+const sine = (f, level = 1) => (n) => level * Math.sin((2 * Math.PI * f * n) / RATE);
+const peakOf = (samples) => samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+// The part of a signal at one frequency, in dB.
+const partDb = (samples, f) => {
+  const [re, im] = samples.reduce(([a, b], v, n) => {
+    const w = (2 * Math.PI * f * n) / RATE;
+    return [a + v * Math.cos(w), b + v * Math.sin(w)];
+  }, [0, 0]);
+  return 20 * Math.log10((2 * Math.hypot(re, im)) / samples.length);
+};
+const QUIET = 0.01;
+const ladderResponse = (f, options) => partDb(ladder({ ...options, input: sine(f, QUIET) }), f) - 20 * Math.log10(QUIET);
+
+test.each([[2, 12], [3, 18], [4, 24]])("FilterF with %s poles falls by %s dB per octave", (poles, slope) => {
+  expect(Math.abs(ladderResponse(100, { poles }))).toBeLessThan(0.3);
+  expect(ladderResponse(8000, { poles, cutoff: 500 }) - ladderResponse(4000, { poles, cutoff: 500 })).toBeLessThan(-slope + 1);
+  expect(ladderResponse(4000, { poles, cutoff: 500 }) - ladderResponse(2000, { poles, cutoff: 500 })).toBeGreaterThan(-slope - 2);
+});
+
+test.each([2, 3, 4])("FilterF's graph shows what %s poles do, with resonance and without", (poles) => {
+  [0, 60, 100].forEach((resonance) => {
+    [100, 500, 1000, 1500, 3000].forEach((f) => {
+      const shown = ladderDb({ frequency: 1000, resonance, slope: `${poles * 6}dB` }, f);
+      const heard = ladderResponse(f, { poles, feedback: ladderFeedback(resonance) });
+      expect([resonance, f, Math.abs(shown - heard) < 0.7]).toEqual([resonance, f, true]);
+    });
+  });
+});
+
+test("FilterF whistles by itself at 127, at the cutoff, and is silent at 100", () => {
+  [220, 1000, 9000].forEach((cutoff) => {
+    const heard = ladder({ cutoff, feedback: ladderFeedback(127), seconds: 2, patched: false });
+    expect([cutoff, peakOf(heard) > 0.2, peakOf(heard) < 1]).toEqual([cutoff, true, true]);
+    expect([cutoff, partDb(heard, cutoff) > 20 * Math.log10(peakOf(heard)) - 1]).toEqual([cutoff, true]);
+  });
+  expect(peakOf(ladder({ feedback: ladderFeedback(100), patched: false }))).toBeLessThan(0.001);
+});
+
+test("FilterF stays inside its headroom whatever goes in", () => {
+  const wild = (n) => 200 + Math.sin(n / 7) * 12000;
+  [2, 3, 4].forEach((poles) => {
+    const heard = ladder({ poles, cutoff: wild, feedback: ladderFeedback(127), input: (n) => (n % 97 < 48 ? 50 : -50) });
+    expect(heard.every(Number.isFinite)).toBe(true);
+    expect(peakOf(heard)).toBeLessThan(8);
+  });
+});
+
+test("FilterF: slope, resonance, both modulation inputs, KBT and B", async () => {
+  const mod = await add_("FilterF", { frequency: 1000 });
+  const at = (name) => worklets[0].parameters.get(name).level();
+  expect(worklets[0].name).toBe("ladder-processor");
+  expect([at("frequency"), at("poles"), at("feedback")]).toEqual([1000, 4, 0]);
+  engine.setParam("m", "slope", "18dB");
+  engine.setParam("m", "resonance", 127);
+  expect(at("poles")).toBe(3);
+  engine.setParam("m", "slope", "nonsense"); // from a damaged patch file
+  expect(at("poles")).toBe(4);
+  expect(at("feedback")).toBeGreaterThan(4); // where a ladder starts to oscillate
+  engine.modules.get("ctl").outputs.Out.offset.value = 100;
+  engine.connect("ctl", "Out", "m", "FreqMod1");
+  engine.connect("ctl", "Out", "m", "FreqMod2");
+  engine.setParam("m", "FreqMod2Atten", -0.5);
+  expect(at("frequency")).toBe(1050);
+  engine.disconnect("ctl", "Out", "m", "FreqMod1");
+  engine.disconnect("ctl", "Out", "m", "FreqMod2");
+  await engine.createModule("k", "Keyboard");
+  engine.modules.get("k").playNote(76);
+  expect(at("frequency")).toBeCloseTo(2000);
+  engine.setParam("m", "bypass", "on");
+  expect([mod._bypass.wet.gain.value, mod._bypass.dry.gain.value]).toEqual([0, 1]);
+});
+
+// ─── VocalFilter ────────────────────────────────────────────────────────────
+
+const formants = () => engine.modules.get("m")._formants.map((f) => f.frequency.level() * Math.pow(2, f.detune.level() / 1200));
+const closeTo = (expected) => formants().forEach((f, i) => expect(Math.abs(f / expected[i] - 1)).toBeLessThan(0.005));
+
+test("VocalFilter has the manual's nine vowels and starts with A, E, I and the navigator on E", async () => {
+  expect(VOWELS.map((v) => v.name)).toEqual(["A", "E", "I", "O", "U", "Y", "AA", "AE", "OE"]);
+  const mod = await add_("VocalFilter");
+  expect(["vowel1", "vowel2", "vowel3"].map((k) => VOWELS[mod.params[k].value].name)).toEqual(["A", "E", "I"]);
+  closeTo(VOWELS[1].formants);
+});
+
+test("the navigator moves the peaks from vowel to vowel, instead of mixing", async () => {
+  await add_("VocalFilter");
+  engine.setParam("m", "navigator", 0);
+  closeTo(VOWELS[0].formants);
+  engine.setParam("m", "navigator", 1);
+  closeTo(VOWELS[2].formants);
+  engine.setParam("m", "navigator", 0.25);
+  closeTo(VOWELS[0].formants.map((f, i) => Math.sqrt(f * VOWELS[1].formants[i])));
+  engine.setParam("m", "vowel1", 8);
+  engine.setParam("m", "navigator", 0);
+  closeTo(VOWELS[8].formants);
+});
+
+test("a cable moves the navigator, and stops at the outer vowels", async () => {
+  await add_("VocalFilter");
+  engine.connect("ctl", "Out", "m", "VowelMod");
+  engine.modules.get("ctl").outputs.Out.offset.value = 0.5;
+  closeTo(VOWELS[2].formants);
+  engine.modules.get("ctl").outputs.Out.offset.value = 30;
+  closeTo(VOWELS[2].formants);
+  engine.modules.get("ctl").outputs.Out.offset.value = -30;
+  closeTo(VOWELS[0].formants);
+});
+
+test("Freq shifts every peak by the same ratio; a cable adds Hz until it is pulled", async () => {
+  await add_("VocalFilter");
+  engine.setParam("m", "shift", 12);
+  closeTo(VOWELS[1].formants.map((f) => f * 2));
+  engine.setParam("m", "shift", 0);
+  engine.modules.get("ctl").outputs.Out.offset.value = 100;
+  engine.connect("ctl", "Out", "m", "FreqMod");
+  closeTo(VOWELS[1].formants.map((f) => f + 100));
+  engine.setParam("m", "FreqModAtten", 0.5);
+  closeTo(VOWELS[1].formants.map((f) => f + 25)); // Type II
+  engine.disconnect("ctl", "Out", "m", "FreqMod");
+  closeTo(VOWELS[1].formants);
+});
+
+test("every vowel peaks at its formants, more so with more resonance", async () => {
+  await add_("VocalFilter", { InAtten: 1 });
+  VOWELS.forEach(({ name, formants: [f1, f2] }, i) => {
+    engine.setParam("m", "vowel2", i);
+    const dip = () => Math.max(db(f1), db(f2)) - db(Math.sqrt(f1 * f2));
+    engine.setParam("m", "resonance", 2);
+    const soft = dip();
+    engine.setParam("m", "resonance", 32);
+    expect([name, dip() > soft + 3]).toEqual([name, true]);
+    expect([name, db(f1) < 3, db(f1) > -12]).toEqual([name, true, true]);
+  });
+});
+
+test("changing vowels leaves no old nodes behind", async () => {
+  const mod = await add_("VocalFilter");
+  const count = mod._nodes.length;
+  for (let i = 0; i < 9; i++) engine.setParam("m", "vowel3", i);
+  expect(mod._nodes).toHaveLength(count);
+  mod._formants.forEach((f) => expect(f.frequency.sources.size).toBe(2)); // the vowel, and the modulation input
 });

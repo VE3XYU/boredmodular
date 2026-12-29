@@ -204,6 +204,8 @@ test.each([
   ["Mixer3", "In2", "level2"],
   ["Clip", "ClipMod", "ClipModAtten"],
   ["FilterD", "FreqMod", "FreqModAtten"],
+  ["FilterF", "FreqMod2", "FreqMod2Atten"],
+  ["VocalFilter", "VowelMod", "VowelModAtten"],
   ["RingMod", "DepthMod", "DepthModAtten"],
 ])("%s.%s sits just left of its %s knob", (type, port, key) => {
   const m = states[type];
@@ -468,6 +470,16 @@ test("arrow steps stop at the ends of the range", () => {
 
 test("the equalizers' input knob sits left of its jack and is linked to it", () => {
   ["EqMid", "EqShelving"].forEach((type) => expect(layoutOf(type).links).toHaveLength(1));
+});
+
+test("VocalFilter's jacks are linked to their knobs on whichever side those are", () => {
+  expect(layoutOf("VocalFilter").links).toHaveLength(3);
+});
+
+test("a vowel is shown by name and FilterF's resonance in units", () => {
+  expect([0, 6, 8].map((v) => formatParam("VocalFilter", "vowel1", v))).toEqual(["A", "AA", "OE"]);
+  expect(isWholeParam("vowel1")).toBe(true);
+  expect(formatParam("FilterF", "resonance", 127)).toBe("127");
 });
 
 test("FilterD's keyboard tracking reads Off, Key or a factor", () => {

@@ -6,7 +6,7 @@ import featuredDemo from "./demos/polyphonic-drift.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
-import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
+import { SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
   MODULE_WIDTH,
@@ -679,7 +679,7 @@ const ModuleNode = memo(function ModuleNode({
             {...at}
             text={readout(key)}
             onMouseDown={(e) => startValueDrag(e, { ...p, onChange: (v) => setParam(key, v) })}
-            onDoubleClick={(e) => { e.stopPropagation(); setEditingParam({ key, box: { ...at } }); }}
+            onDoubleClick={(e) => { e.stopPropagation(); if (isTypedParam(key)) setEditingParam({ key, box: { ...at } }); }}
           />
         );
       })}

@@ -18,7 +18,7 @@
 //   light    [x, y] shows the module's output level
 //   mute     centre of the M button (default: after the title)
 //   labels   [text, x, baseline, anchor]; anchor is middle unless given
-//   attenFirst   attenuators sit left of their jacks instead of right
+//   attenFirst   attenuators sit left of their jacks instead of right: true, or the ports where they do
 //   frames, lines, fills, glyphs, graph   decoration
 //
 // Ports and params a panel does not place go in a strip underneath it (see
@@ -27,7 +27,7 @@
 // manual shows but the engine lacks are left as blank space, not drawn dead.
 
 import { bipolarPosition, unipolarValue } from "./moduleDefs";
-import { BANK_FREQS } from "./filterCurves";
+import { BANK_FREQS, VOWELS } from "./filterCurves";
 import { QUANTIZER_OFF } from "./shaping";
 
 const LARGE = 14;
@@ -92,6 +92,7 @@ const bypassRow = (y) => ({
   button: { key: "bypass", toggle: ["off", "on"], text: "B", x: 221, y: y - 6, w: 14, h: 13 },
   line: `M213 ${y}H221M235 ${y}H238`,
 });
+const ladderEnd = bypassRow(77);
 const eqEnd = bypassRow(47);
 const bankEnd = bypassRow(93);
 const bankLabel = (freq) => (freq < 1000 ? String(freq) : (freq / 1000).toFixed(1));
@@ -438,6 +439,45 @@ const PANELS = {
     graph: { kind: "filter", x: 196, y: 4, w: 54, h: 34 },
   },
 
+  FilterF: {
+    title: "FilterF",
+    h: 90,
+    ports: { FreqMod1: [14, 38], FreqMod2: [14, 66], ...ladderEnd.ports },
+    knobs: {
+      FreqMod1Atten: [36, 39, ATTEN], FreqMod2Atten: [36, 67, ATTEN], frequency: [74, 61, LARGE],
+      kbt: [115, 57, SMALL], resonance: [160, 61, LARGE],
+    },
+    resets: { kbt: 1 },
+    lcds: { frequency: [52, 29, 46, 13], resonance: [149, 29, 23, 13] },
+    buttons: [
+      ...["12", "18", "24"].map((text, i) => ({ key: "slope", value: `${text}dB`, text, x: 190 + i * 20, y: 50, w: 20, h: 14 })),
+      ladderEnd.button,
+    ],
+    labels: [["Classic LP filter", 142, 10], ["Freq", 73, 26], ["KBT", 115, 38], ["Res", 160, 26], ["dB/Oct", 219, 47]],
+    frames: [{ x: 5, y: 16, w: 127, h: 68 }, { x: 138, y: 16, w: 44, h: 68 }],
+    lines: [ladderEnd.line],
+    graph: { kind: "ladder", x: 191, y: 3, w: 55, h: 35 },
+  },
+  VocalFilter: {
+    title: "VocalFilter",
+    h: 75,
+    ports: { FreqMod: [47, 57], VowelMod: [97, 57], In: [206, 61], Out: [OUT_X, 61] },
+    knobs: {
+      resonance: [16, 49, SMALL], shift: [68, 33, SMALL], FreqModAtten: [69, 57, ATTEN],
+      VowelModAtten: [119, 57, ATTEN], navigator: [148, 53, LARGE], InAtten: [184, 60, ATTEN],
+    },
+    attenFirst: ["In"],
+    resets: { resonance: 8, shift: 0 },
+    lcds: { vowel1: [89, 23, 27, 13], vowel2: [130, 17, 27, 13], vowel3: [172, 23, 27, 13] },
+    arrows: [
+      { key: "vowel1", dir: "v", x: 117, y: 20, w: 11, h: 19 },
+      { key: "vowel2", dir: "v", x: 159, y: 14, w: 11, h: 19 },
+      { key: "vowel3", dir: "v", x: 201, y: 20, w: 11, h: 19 },
+    ],
+    labels: [["Vowel navigator", 149, 10], ["Res", 16, 30], ["Freq", 46, 26]],
+    frames: [{ x: 32, y: 15, w: 51, h: 55 }, { x: 220, y: 56, w: 11, h: 11, solid: true }],
+    lines: inBoxOut(61).lines,
+  },
   FilterBank: {
     title: "Filter Bank",
     h: 105,
@@ -893,6 +933,8 @@ const FORMATS = {
   whole: (v) => String(Math.round(v)),
   octaves: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} Oct`,
   bits: (v) => (v < QUANTIZER_OFF ? String(Math.round(v)) : "Off"),
+  vowel: (v) => VOWELS[Math.round(v)].name,
+  semitones: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`,
   dB: (v) => `${v.toFixed(1)}dB`,
   octaveWidth: (v) => `${v.toFixed(2)}Oct`,
   tracking: (v) => (v < 0.005 ? "Off" : Math.abs(v - 1) < 0.005 ? "Key" : `x${v.toFixed(2)}`),
@@ -904,13 +946,14 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
 
 function formatName(type, key) {
   let format = FORMAT_BY_KEY[key] || "plain";
   if (/^tune\d$/.test(key)) format = "ratio";
-  if (key === "kbt" && type === "FilterD") format = "tracking";
+  if (type === "FilterF" && key === "resonance") format = "whole";
+  if (key === "kbt" && (type === "FilterD" || type === "FilterF")) format = "tracking";
   if (key === "rate") format = "hz";
   if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
   if (type === "Amplifier" && key === "level") format = "gain";
@@ -920,7 +963,8 @@ function formatName(type, key) {
 const formatParam = (type, key, value) => FORMATS[formatName(type, key)](value);
 
 // Shown without decimals, so a drag or a typed value must not leave a fraction.
-const isWholeParam = (key) => ["whole", "octaves", "bits"].includes(FORMAT_BY_KEY[key]);
+const isWholeParam = (key) => ["whole", "octaves", "bits", "vowel"].includes(FORMAT_BY_KEY[key]);
+const isTypedParam = (key) => FORMAT_BY_KEY[key] !== "vowel"; // vowels have names, not numbers
 
 // ─── Knob arrows ────────────────────────────────────────────────────────────
 
@@ -982,4 +1026,4 @@ const GLYPHS = {
   positive: "M-6 0Q-3 -6 0 0T6 0M-6 3.5H6",
 };
 
-export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, knobPosition, knobValue, resolvePitch, shownValue, stepKnob, stepRatio, storedValue };
+export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, knobPosition, knobValue, resolvePitch, shownValue, stepKnob, stepRatio, storedValue };
