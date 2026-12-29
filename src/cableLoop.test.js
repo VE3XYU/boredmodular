@@ -89,3 +89,14 @@ test("pulling the delayed cable, or removing a module, leaves no delay behind", 
   expect(made[1].sources).toEqual([]);
   expect(engine.connections).toEqual([]);
 });
+
+test("a slave that modulates its own master's sound is no loop, because Slv carries only the pitch", async () => {
+  await engine.createModule("mst", "OscB");
+  await engine.createModule("slv", "OscSlvE");
+  plug("mst", "Slv", "slv", "Mst");
+  plug("slv", "Out", "mst", "FmMod");
+  expect(made.filter((d) => d.sources.length)).toHaveLength(0);
+  engine.disconnect("slv", "Out", "mst", "FmMod");
+  plug("slv", "Out", "mst", "Pitch1"); // this does come back out at Slv
+  expect(made.filter((d) => d.sources.length)).toHaveLength(1);
+});

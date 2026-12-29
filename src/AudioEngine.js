@@ -2690,7 +2690,7 @@ class AudioEngine {
       // Mute stops a module's sound, not the pitch its slaves follow.
       const source = fromPort === "Slv" ? outputNode : this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
       const cable = { fromId, fromPort, toId, toPort };
-      if (this._reaches(toId, fromId)) cable.delay = this._loopDelay();
+      if (this._loops(cable)) cable.delay = this._loopDelay();
       if (cable.delay) source.connect(cable.delay).connect(inputNode);
       else source.connect(inputNode);
       this.connections.push(cable);
@@ -2784,12 +2784,15 @@ class AudioEngine {
     }
   }
 
-  // Whether a signal leaving one module can arrive at another, along the cables.
-  _reaches(fromId, toId) {
-    const seen = new Set([fromId]);
-    for (const id of seen) { // grows while it runs
-      if (id === toId) return true;
-      this.connections.forEach((c) => { if (c.fromId === id) seen.add(c.toId); });
+  // Whether what a cable carries can come back to it along the other cables. A
+  // Slv output only depends on its module's pitch inputs, any other on them all.
+  _loops(cable) {
+    const cables = [...this.connections.filter((c) => c !== cable), cable];
+    const reached = new Set([cable]);
+    for (const { toId, toPort } of reached) { // grows while it runs
+      const onward = cables.filter((c) => c.fromId === toId && (c.fromPort !== "Slv" || /^(Pitch|Mst)/.test(toPort)));
+      if (onward.includes(cable)) return true;
+      onward.forEach((c) => reached.add(c));
     }
     return false;
   }
@@ -2805,7 +2808,7 @@ class AudioEngine {
   // Give cables that are no longer part of a loop their direct connection back.
   _openLoops() {
     this.connections.forEach((c) => {
-      if (!c.delay || this._reaches(c.toId, c.fromId)) return;
+      if (!c.delay || this._loops(c)) return;
       const from = this.modules.get(c.fromId);
       const input = this.modules.get(c.toId).inputs[c.toPort];
       const source = from._muteGains?.[c.fromPort] || from.outputs[c.fromPort];
