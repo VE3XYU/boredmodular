@@ -4,6 +4,7 @@ import AudioEngine from "./AudioEngine";
 import BoredModularEmulator from "./BoredModularEmulator";
 import { PITCH_VERSION } from "./patchMigration";
 import demo from "./demos/polyphonic-drift.json";
+import vowelDemo from "./demos/vowel-glide.json";
 
 // Stand in for Web Audio with nodes that accept any call. AudioParams must lack
 // connect(), and be instances of AudioParam so Note cables are recognised.
@@ -75,6 +76,20 @@ test("clicking the featured demo loads every module, makes every cable and start
   expect(demoLink()).toBeNull();
 });
 
+test("a second link loads Vowel Glide, and both links go once a patch is on the canvas", async () => {
+  const link = () => container.querySelector('[data-testid="vowel-demo"]');
+  expect(link().textContent).toContain("Vowel Glide");
+  await act(async () => {
+    link().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+
+  const engine = connect.mock.contexts?.[0] ?? connect.mock.instances[0];
+  expect([...engine.modules.values()].map((m) => m.type)).toEqual(vowelDemo.modules.map((m) => m.type));
+  expect(connect.mock.results.map((r) => r.value)).toEqual(vowelDemo.connections.map(() => true));
+  expect([demoLink(), link()]).toEqual([null, null]);
+});
+
 test("a double-click loads the featured demo once", async () => {
   await act(async () => {
     demoLink().dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -90,10 +105,10 @@ test("a saved patch is marked as having notes that add to the tuning", () => {
   expect(JSON.parse(localStorage.getItem("bored-patch-1")).pitchVersion).toBe(PITCH_VERSION);
 });
 
-test("every setting saved in the featured demo is one the module has", async () => {
+test.each([["Polyphonic Drift", demo], ["Vowel Glide", vowelDemo]])("every setting saved in %s is one the module has", async (_, patch) => {
   const engine = new AudioEngine();
   engine.ctx = stubNode();
-  for (const { id, type, params } of demo.modules) {
+  for (const { id, type, params } of patch.modules) {
     const mod = await engine.createModule(id, type);
     expect([type, Object.keys(params).filter((k) => !(k in mod.params))]).toEqual([type, []]);
   }
