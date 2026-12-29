@@ -855,7 +855,7 @@ Stereo expander/gate with sidechain. Increases dynamic range by attenuating weak
 ### 7.14 RingMod
 Ring/amplitude modulator with continuous depth control.
 - **0/AM/RM (Knob):** Dry → AM → RM. 12 o'clock = max AM; past = ring modulation.
-- **Mod Depth Mod (Input, Blue):** Depth modulation [Attenuator Type I].
+- **Mod Depth Mod (Input, Red):** Depth modulation [Attenuator Type I].
 - **Mod (Input, Red):** Modulator signal.
 - **In (Input, Red):** Carrier signal.
 - **Out (Output, Red):** Bipolar.

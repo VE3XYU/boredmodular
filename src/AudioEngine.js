@@ -2,6 +2,7 @@
 // Web Audio API based modular synthesis engine
 
 import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
+import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
 // Note-to-frequency conversion
 const NOTE_FREQ = (note) => 440 * Math.pow(2, (note - 69) / 12);
@@ -15,6 +16,10 @@ const NOTE_SOURCES = new Set(["Keyboard", "NoteSeqA", "NoteSeqB"]);
 
 // sync-osc-processor waveform encoding
 const WAVE_INT = { sine: 0, sawtooth: 1, square: 2, triangle: 3 };
+
+const BEND_RANGE = 8; // times full level (see _bend)
+const DIODE_MIX = { bypass: [1, 0], half: [0.5, 0.5], full: [0, 1] }; // [signal, absolute value]
+const LEVEL_SHIFT = { bipolar: 0, negative: -0.5, positive: 0.5 }; // 32 units either way
 
 // Gain-compensation (GComp) makeup for a resonant lowpass/highpass biquad.
 // Web Audio parameterises LP/HP resonance (the Q AudioParam) in dB, so the
@@ -140,6 +145,13 @@ class AudioEngine {
       case "Panner": mod = this._createPanner(id); break;
       case "Chorus": mod = this._createChorus(id); break;
       case "Shaper": mod = this._createShaper(id); break;
+      case "Clip": mod = this._createClip(id); break;
+      case "Overdrive": mod = this._createOverdrive(id); break;
+      case "WaveWrapper": mod = this._createWaveWrapper(id); break;
+      case "Quantizer": mod = this._createQuantizer(id); break;
+      case "Diode": mod = this._createDiode(id); break;
+      case "InvLevShift": mod = this._createInvLevShift(id); break;
+      case "RingMod": mod = this._createRingMod(id); break;
       case "Keyboard": mod = this._createKeyboard(id); break;
       case "DrumSynth": mod = this._createDrumSynth(id); break;
       case "FormantOsc": mod = this._createFormantOsc(id); break;
@@ -2112,6 +2124,231 @@ class AudioEngine {
     };
   }
 
+  // ── Audio modifiers ──────────────────────────────────────────────────────
+
+  _waveShaper(curve, oversample = "none") {
+    const shaper = this.ctx.createWaveShaper();
+    shaper.curve = curve;
+    shaper.oversample = oversample;
+    return shaper;
+  }
+
+  // The amount a knob sets. A modulation input adds to it at `offset`.
+  _amount(value) {
+    const amount = this.ctx.createConstantSource();
+    amount.offset.value = value;
+    amount.start();
+    return amount;
+  }
+
+  // fn of the amount, as a signal. Knob and modulation together stay inside
+  // the knob's travel: a waveshaper holds its end values, and the half of the
+  // table below 0 repeats fn(0).
+  _amountTo(amount, fn) {
+    const half = 512;
+    const curve = Float32Array.from({ length: 2 * half + 1 }, (_, i) => fn(Math.max(0, i / half - 1)));
+    const shaper = this._waveShaper(curve);
+    amount.connect(shaper);
+    return shaper;
+  }
+
+  // A line through (-1, a), (0, b) and (1, c), carried on past both ends. A
+  // waveshaper reads only -1..1, so scale down on the way in: signals up to
+  // BEND_RANGE times full level keep their shape.
+  _bend(a, b, c) {
+    const input = this._gain(1 / BEND_RANGE);
+    const output = this._waveShaper(Float32Array.from([a, b, c], (v) => v * BEND_RANGE));
+    input.connect(output);
+    return { input, output };
+  }
+
+  // min(x, limit) is limit + min(0, x - limit); Sym then does the same upside
+  // down. Built this way so the limit can be modulated at audio rate.
+  _createClip(id) {
+    const input = this._gain(1);
+    const amount = this._amount(0.5);
+    const limit = this._amountTo(amount, (k) => k);
+    const minusLimit = this._gain(-1);
+    limit.connect(minusLimit);
+
+    const below = this._bend(-1, 0, 0);
+    const top = this._gain(1);
+    input.connect(below.input);
+    minusLimit.connect(below.input);
+    below.output.connect(top);
+    limit.connect(top);
+
+    const above = this._bend(0, 0, 1);
+    const both = this._gain(1);
+    top.connect(above.input);
+    limit.connect(above.input);
+    above.output.connect(both);
+    minusLimit.connect(both);
+
+    const output = this._gain(1);
+    const gates = { off: this._gain(1), on: this._gain(0) };
+    top.connect(gates.off);
+    both.connect(gates.on);
+    gates.off.connect(output);
+    gates.on.connect(output);
+    return {
+      id, type: "Clip", node: input, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In: input, ClipMod: amount.offset },
+      _nodes: [input, amount, limit, minusLimit, below.input, below.output, top, above.input, above.output, both, gates.off, gates.on, output],
+      _symGates: gates,
+      params: {
+        clip: { value: 0.5, min: 0, max: 1, audioParam: amount.offset, label: "Clip" },
+        sym: { value: "off", options: ["off", "on"], label: "Sym" },
+      },
+    };
+  }
+
+  // Both shapers oversample, so the bend stays in step with the line it bends.
+  _createOverdrive(id) {
+    const amount = this._amount(0.5);
+    const gain = this._amountTo(amount, driveGain);
+    const blend = this._amountTo(amount, driveBlend);
+    const drive = this._gain(0);
+    const half = 1024;
+    const line = this._waveShaper(Float32Array.from([-1, 0, 1]), "2x");
+    const bend = this._waveShaper(Float32Array.from({ length: 2 * half + 1 }, (_, i) => driveBend(i / half - 1)), "2x");
+    const bendLevel = this._gain(0);
+    const output = this._gain(1);
+    gain.connect(drive.gain);
+    blend.connect(bendLevel.gain);
+    drive.connect(line);
+    drive.connect(bend);
+    line.connect(output);
+    bend.connect(bendLevel);
+    bendLevel.connect(output);
+    return {
+      id, type: "Overdrive", node: drive, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In: drive, DriveMod: amount.offset },
+      _nodes: [amount, gain, blend, drive, line, bend, bendLevel, output],
+      params: { overdrive: { value: 0.5, min: 0, max: 1, audioParam: amount.offset, label: "Overdrive" } },
+    };
+  }
+
+  _createWaveWrapper(id) {
+    // The table reaches FOLDS times full level after the gain. Every fold is a
+    // corner at a whole number, so one point per whole number is exact.
+    const FOLDS = 64;
+    const amount = this._amount(0.5);
+    const gain = this._amountTo(amount, (k) => wrapGain(k) / FOLDS);
+    const drive = this._gain(0);
+    const folder = this._waveShaper(Float32Array.from({ length: 2 * FOLDS + 1 }, (_, i) => fold(i - FOLDS)), "4x");
+    gain.connect(drive.gain);
+    drive.connect(folder);
+    return {
+      id, type: "WaveWrapper", node: drive, outputNode: folder,
+      outputs: { Out: folder },
+      inputs: { In: drive, WrapMod: amount.offset },
+      _nodes: [amount, gain, drive, folder],
+      params: { wrap: { value: 0.5, min: 0, max: 1, audioParam: amount.offset, label: "Wrap" } },
+    };
+  }
+
+  _createQuantizer(id) {
+    const input = this._gain(1);
+    const output = this._gain(1);
+    const mod = {
+      id, type: "Quantizer", node: input, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In: input },
+      _nodes: [input, output],
+      params: { bits: { value: QUANTIZER_OFF, min: 1, max: QUANTIZER_OFF, label: "Bits" } },
+    };
+    this._setBits(mod, QUANTIZER_OFF);
+    return mod;
+  }
+
+  // A waveshaper's curve can only be set once, so a new resolution is a new one.
+  _setBits(mod, bits) {
+    if (mod._bits === bits) return;
+    mod._bits = bits;
+    const half = 32768;
+    const off = !(bits < QUANTIZER_OFF);
+    const next = this._waveShaper(off ? null : Float32Array.from({ length: 2 * half + 1 }, (_, i) => quantize(i / half - 1, bits)));
+    if (mod._steps) {
+      mod.node.disconnect(mod._steps);
+      mod._steps.disconnect(mod.outputNode);
+    }
+    mod.node.connect(next);
+    next.connect(mod.outputNode);
+    mod._nodes = [...mod._nodes.filter((n) => n !== mod._steps), next];
+    mod._steps = next;
+  }
+
+  // Every mode is a mix of the signal and its absolute value (DIODE_MIX).
+  _createDiode(id) {
+    const input = this._gain(1);
+    const size = this._bend(1, 0, 1);
+    const levels = DIODE_MIX.bypass.map((v) => this._gain(v));
+    const output = this._gain(1);
+    input.connect(levels[0]);
+    input.connect(size.input);
+    size.output.connect(levels[1]);
+    levels.forEach((g) => g.connect(output));
+    return {
+      id, type: "Diode", node: input, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In: input },
+      _nodes: [input, size.input, size.output, ...levels, output],
+      _levels: levels,
+      params: { mode: { value: "bypass", options: ["bypass", "half", "full"], label: "Mode" } },
+    };
+  }
+
+  // Starts on positive, as the manual pictures it.
+  _createInvLevShift(id) {
+    const amp = this._gain(0.5);
+    const bias = this._amount(LEVEL_SHIFT.positive);
+    const output = this._gain(1);
+    amp.connect(output);
+    bias.connect(output);
+    return {
+      id, type: "InvLevShift", node: amp, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In: amp },
+      _nodes: [amp, bias, output],
+      _bias: bias,
+      params: {
+        inv: { value: "off", options: ["off", "on"], label: "Inv" },
+        range: { value: "positive", options: ["bipolar", "negative", "positive"], label: "Range" },
+      },
+    };
+  }
+
+  // The knob turns the carrier down as it turns the product up. Equal parts,
+  // at 12 o'clock, are full AM; the product alone is RM.
+  _createRingMod(id) {
+    const input = this._gain(1);
+    const amount = this._amount(0.5);
+    const depth = this._amountTo(amount, (k) => k);
+    const minusDepth = this._gain(-1);
+    const carrier = this._gain(1);
+    const product = this._gain(0);
+    const wet = this._gain(0);
+    const output = this._gain(1);
+    depth.connect(minusDepth);
+    minusDepth.connect(carrier.gain);
+    depth.connect(wet.gain);
+    input.connect(carrier);
+    input.connect(product);
+    product.connect(wet);
+    carrier.connect(output);
+    wet.connect(output);
+    return {
+      id, type: "RingMod", node: input, outputNode: output,
+      outputs: { Out: output },
+      inputs: { In: input, Mod: product.gain, DepthMod: amount.offset },
+      _nodes: [input, amount, depth, minusDepth, carrier, product, wet, output],
+      params: { depth: { value: 0.5, min: 0, max: 1, audioParam: amount.offset, label: "0/AM/RM" } },
+    };
+  }
+
   // ── I/O ──────────────────────────────────────────────────────────────────
 
   _createKeyboard(id) {
@@ -2560,6 +2797,23 @@ class AudioEngine {
         curve[i] = Math.max(-1, Math.min(1, curve[i]));
       }
       mod._shaper.curve = curve;
+    }
+    if (mod.type === "Clip" && paramName === "sym") {
+      const sym = value === "on" ? 1 : 0;
+      mod._symGates.on.gain.setValueAtTime(sym, this.ctx.currentTime);
+      mod._symGates.off.gain.setValueAtTime(1 - sym, this.ctx.currentTime);
+    }
+    if (mod.type === "Quantizer") this._setBits(mod, Math.round(value));
+    if (mod.type === "Diode") {
+      const mix = DIODE_MIX[mod.params.mode.options.includes(value) ? value : "bypass"];
+      mix.forEach((v, i) => mod._levels[i].gain.setValueAtTime(v, this.ctx.currentTime));
+    }
+    // InvLevShift: Inv flips the signal only, so a negative range stays negative
+    if (mod.type === "InvLevShift") {
+      const { inv, range } = mod.params;
+      const shift = range.options.includes(range.value) ? LEVEL_SHIFT[range.value] : 0;
+      mod.node.gain.setValueAtTime((inv.value === "on" ? -1 : 1) * (shift ? 0.5 : 1), this.ctx.currentTime);
+      mod._bias.offset.setValueAtTime(shift, this.ctx.currentTime);
     }
     // DrumSynth: filterMode -> noise filter type
     if (mod.type === "DrumSynth" && paramName === "filterMode") {

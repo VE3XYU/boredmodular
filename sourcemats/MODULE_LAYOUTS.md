@@ -457,7 +457,7 @@ This document describes the visual layout and control arrangement for each modul
 
 ### 7.14 RingMod
 - **Compact Panel**
-- [0/AM/RM Knob] [Mod Depth Mod (Blue)] [Atten] [Mod Input (Red)] [In (Red)] [Out (Red)]
+- [0/AM/RM Knob] [Mod Depth Mod (Red)] [Atten] [Mod Input (Red)] [In (Red)] [Out (Red)]
 
 ### 7.15 Digitizer
 - **Multi-Row Panel**

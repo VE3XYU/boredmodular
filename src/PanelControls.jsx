@@ -6,6 +6,7 @@
 import { memo } from "react";
 import { SIGNAL_TYPE_COLORS } from "./moduleDefs";
 import { GLYPHS } from "./modulePanels";
+import { clipLine, overdriveLine, wrapLine } from "./shaping";
 import { LABEL_FONT, MODULE_WIDTH, PORT_SIZE, STRIP_FONT, TITLE_FONT } from "./moduleLayout";
 
 const FONT = "'Pixel Operator', 'DM Mono', monospace";
@@ -270,13 +271,25 @@ const WAVES = {
 const lfoCurve = ({ waveform, phase }) =>
   sample((t) => 0.1 + 0.8 * WAVES[waveform.value]((t + (phase ? phase.value / 360 : 0)) % 1));
 
-const CURVES = { envelope: envelopeCurve, filter: filterCurve, lfo: lfoCurve };
+// Output against input, both from -1 to 1.
+const TRANSFERS = {
+  clip: ({ clip, sym }) => clipLine(clip.value, sym.value === "on"),
+  overdrive: ({ overdrive }) => overdriveLine(overdrive.value),
+  wrap: ({ wrap }) => wrapLine(wrap.value),
+};
+const transferCurve = (kind) => (params) => TRANSFERS[kind](params).map(([x, y]) => [(x + 1) / 2, (y + 1) / 2]);
+
+const CURVES = {
+  envelope: envelopeCurve, filter: filterCurve, lfo: lfoCurve,
+  ...Object.fromEntries(Object.keys(TRANSFERS).map((kind) => [kind, transferCurve(kind)])),
+};
 
 function PanelGraph({ kind, x, y, w, h, params }) {
   const pts = CURVES[kind](params).map(([px, py]) => `${(x + 1 + px * (w - 2)).toFixed(1)} ${(y + h - 1 - py * (h - 2)).toFixed(1)}`);
   return (
     <g pointerEvents="none">
       <rect x={x} y={y} width={w} height={h} fill="#0b5a3c" stroke="#063" strokeWidth={0.5} />
+      {TRANSFERS[kind] && <path d={`M${x} ${y + h / 2}h${w}M${x + w / 2} ${y}v${h}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
       {kind === "filter" && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
       <path d={`M${pts.join("L")}`} stroke="#8df59a" strokeWidth={1} fill="none" />
     </g>

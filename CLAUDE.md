@@ -23,7 +23,7 @@ Tests cover panel layout (`src/moduleLayout.test.js`, which builds every module 
 
 ## Architecture
 
-The app is split across eight source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
+The app is split across nine source files. Two parallel systems stay in sync: an imperative AudioEngine (Web Audio graph) and React state (SVG render).
 
 ```
 src/
@@ -34,6 +34,7 @@ src/
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── patchMigration.js         # Keeps patches saved before notes added to the tuning in tune
+├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
 └── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app
 ```
@@ -74,7 +75,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 For module fidelity work — auditing existing modules against the spec corpus, classifying divergences, applying fixes, recording dispositions — see `sourcemats/MODULE_PLAYBOOK.md`. It carries the audit methodology, the divergence rationale rule (when `keep-as-divergence` is justified vs. when the divergence is a defect to fix or defer), batch sizing guidance, patch-load safety rules, and the per-batch retrospective log. The playbook references CLAUDE.md back for the module-system mechanics this section covers.
 
-### Modules (49 total, by category)
+### Modules (56 total, by category)
 
 The manual has 109. `docs/plans/2026-12-26-001-feat-module-coverage-plan.md` lists the ones still missing.
 
@@ -82,7 +83,7 @@ The manual has 109. `docs/plans/2026-12-26-001-feat-module-coverage-plan.md` lis
 - **Filters** (3): `Filter`, `FilterC` (3-output LP/BP/HP), `FilterE` (12/24 dB slope)
 - **Modulators** (11): `Envelope`, `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `PortamentoA`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
-- **Effects** (4): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`
+- **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
 - **I/O** (2): `Keyboard` (playable), `Output`
 
 ### Port semantics
@@ -151,6 +152,10 @@ These modules track their pitch and gate targets directly rather than through th
 - `LevMult`/`LevAdd`: `gain`/`offset` hold the knob position on the bipolar scale; `unipolar` changes how it is read (`unipolarValue`)
 - `Switch4to1`/`Switch1to4`: `select` opens one of `_gates`
 - `Shaper`: regenerates `WaveShaperNode.curve` from shape+drive
+- `Clip`: `sym` picks one of `_symGates`
+- `Quantizer`: `bits` swaps in a new waveshaper (`_setBits`), because a curve can only be set once; 13 is Off
+- `Diode`: `mode` sets the mix of the signal and its absolute value (`DIODE_MIX`)
+- `InvLevShift`: `inv` and `range` set one gain and one bias
 - `PortamentoA`: time → lowpass cutoff
 - `LFOA`: range multiplier on rate
 - `FormantOsc`: vowel → formant filter freqs, timbre → interpolation
@@ -160,6 +165,8 @@ These modules track their pitch and gate targets directly rather than through th
 - Waveform/filterType params: assign directly to `node.type`
 
 When adding a module that needs sync between params, extend this method.
+
+**Amounts that can be modulated** (`Clip`, `Overdrive`, `WaveWrapper`, `RingMod`): the knob sets a `ConstantSource` (`_amount`), the modulation input adds to its `offset`, and `_amountTo` turns the sum into whatever the DSP needs, held inside the knob's travel. The panel graph shows the knob alone.
 
 ## Gotchas worth knowing
 

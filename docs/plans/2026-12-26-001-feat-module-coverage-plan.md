@@ -18,11 +18,11 @@ The manual describes 109 modules (`sourcemats/BORED_MODULAR_DESIGN.md`, "Module 
 | 4 Envelope | 1 of 6 | AD-Env, Mod-Env, AHD-Env, Multi-Env, EnvFollower |
 | 5 Filter | 2 of 11 | FilterA, FilterB, FilterD, FilterF, VocalFilter, Vocoder, FilterBank, EqMid, EqShelving |
 | 6 Mixer | 13 of 13 | none (seven added in Unit 1) |
-| 7 Audio Modifier | 3 of 15 | Clip, Overdrive, WaveWrapper, Quantizer, Sample&Hold, Diode, Phaser, InvLevShift, Compressor, Expander, RingMod, Digitizer |
+| 7 Audio Modifier | 10 of 15 | Sample&Hold, Phaser, Compressor, Expander, Digitizer (seven added in Unit 2) |
 | 8 Control Modifier | 1 of 10 | Constant, Smooth, PortamentoB, NoteScaler, NoteQuant, KeyQuant, PartialGen, ControlMixer, NoteVelScal |
 | 9 Logic | 0 of 10 | PosEdgeDelay, NegEdgeDelay, Pulse, LogicDelay, LogicInv, LogicProc, CompareLev, CompareAB, ClkDiv, ClkDivFix |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **46 of 109** | **63** |
+| **Total** | **53 of 109** | **56** |
 
 `LFO` counts as LFOC, its audited match. `Output` counts as the 2-output version, `ShortDelay` as Delay.
 
@@ -31,7 +31,7 @@ The manual describes 109 modules (`sourcemats/BORED_MODULAR_DESIGN.md`, "Module 
 One group, or a coherent part of one, per PR. Each ships panels measured from the manual's pictures, tests, and an example patch.
 
 - [x] **Unit 1: Mixer group.** 1to2Fade, 2to1Fade, LevMult, LevAdd, OnOff, 4-1Switch, 1-4Switch.
-- [ ] **Unit 2: Audio Modifier shapers.** Clip, Overdrive, WaveWrapper, Quantizer, Diode, InvLevShift, RingMod.
+- [x] **Unit 2: Audio Modifier shapers.** Clip, Overdrive, WaveWrapper, Quantizer, Diode, InvLevShift, RingMod.
 - [ ] **Unit 3: Filters and EQ.** FilterA, FilterB, FilterD, FilterF, EqMid, EqShelving, FilterBank, VocalFilter.
 - [ ] **Later units** depend on the question below: Logic, LFO, Envelope, Control Modifier, the rest of Audio Modifier and In/Out, Vocoder.
 
