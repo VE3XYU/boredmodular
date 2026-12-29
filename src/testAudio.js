@@ -13,7 +13,7 @@ export function loadProcessor(file) {
   let Processor;
   const code = readFileSync(join(__dirname, "../public", file), "utf8");
   // eslint-disable-next-line no-new-func
-  new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", code)(class { port = {}; }, (_, p) => { Processor = p; }, RATE);
+  new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", code)(class { port = { postMessage() {} }; }, (_, p) => { Processor = p; }, RATE);
   return Processor;
 }
 
@@ -75,9 +75,9 @@ class FakeBufferSource extends withParams({ playbackRate: 1 }) {
 }
 
 // Runs the real processor on steady inputs where it makes a control signal.
-// Each look at an envelope or a drum moves it on by one block. Other worklets
+// Each look at anything but a pitch moves it on by one block. Other worklets
 // make sound, so here they only hold their parameters.
-const CONTROL = new Set(["pitch-processor", "envelope-processor", "hit-processor"]);
+const CONTROL = new Set(["pitch-processor", "envelope-processor", "hit-processor", "clock-processor", "sequencer-processor"]);
 class FakeWorklet extends FakeNode {
   constructor(ctx, name, options = {}) {
     super();
@@ -87,6 +87,7 @@ class FakeWorklet extends FakeNode {
     if (CONTROL.has(name)) {
       this.processor = new Processor(options);
       this.port = { postMessage: (data) => this.processor.port.onmessage({ data }) };
+      this.processor.port.postMessage = (data) => this.port.onmessage?.({ data });
     }
   }
   level(output) {
@@ -119,4 +120,15 @@ export function fakeContext() {
     createBufferSource: () => new FakeBufferSource(),
     createBuffer: () => ({ getChannelData: () => new Float32Array(16) }),
   };
+}
+
+// Patches a clock into a sequencer. Each call is one pulse.
+export function clockInto(engine, seq) {
+  const clock = engine.ctx.createConstantSource();
+  clock.offset.value = 0;
+  clock.connect(seq.inputs.Clk);
+  return () => [0, 1].forEach((v) => {
+    clock.offset.value = v;
+    seq.node.level(0);
+  });
 }

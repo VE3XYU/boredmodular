@@ -1,6 +1,6 @@
 import AudioEngine from "./AudioEngine";
 import { PITCH_VERSION, migratePitch } from "./patchMigration";
-import { fakeContext } from "./testAudio";
+import { clockInto, fakeContext } from "./testAudio";
 import { E4_FREQ as E4, noteFreq as hz } from "./units";
 
 // A signal at a Pitch input modulates the oscillator's own tuning in semitones;
@@ -25,8 +25,8 @@ const PORTS = Object.keys(sounding).flatMap((type) => (type === "OscC" ? ["Pitch
 
 const addSeq = async (id, notes) => {
   const seq = await engine.createModule(id, "NoteSeqA");
-  notes.forEach((n, i) => { seq._pitchValues[i] = n; });
-  return seq;
+  engine.restoreInternalState(seq, { pitchValues: notes });
+  return { tick: clockInto(engine, seq) };
 };
 // A module that sends a steady signal.
 const addSignal = (id, value) => {
@@ -42,7 +42,7 @@ describe.each(PORTS)("a note into %s %s", (type, port) => {
     osc = await engine.createModule("osc", type);
     seq = await addSeq("seq", [41, 43, 64]);
     expect(engine.connect("seq", "Note", "osc", port)).toBe(true);
-    seq.clockTick();
+    seq.tick();
   });
 
   test("plays in tune on a new oscillator", () => {
@@ -52,17 +52,17 @@ describe.each(PORTS)("a note into %s %s", (type, port) => {
   test("still lets coarse move the pitch, now and on the notes after", () => {
     engine.setParam("osc", "coarse", -12);
     expect(freq()).toBeCloseTo(hz(29), 2);
-    seq.clockTick();
+    seq.tick();
     expect(freq()).toBeCloseTo(hz(31), 2);
   });
 
   test("still lets fine and the pitch display move the pitch", () => {
     engine.setParam("osc", "fine", 50);
-    seq.clockTick();
+    seq.tick();
     expect(freq()).toBeCloseTo(hz(43.5), 2);
     engine.setParam("osc", "fine", 0);
     engine.setParam("osc", "frequency", 220);
-    seq.clockTick(); // E4 is 0 units, so the oscillator sounds at its own pitch
+    seq.tick(); // E4 is 0 units, so the oscillator sounds at its own pitch
     expect(freq()).toBeCloseTo(220, 2);
   });
 
@@ -96,9 +96,9 @@ test("two notes add up, to no more than 64 semitones either way", async () => {
   const b = await addSeq("b", [68, 127]);
   engine.connect("a", "Note", "osc", "Pitch1");
   engine.connect("b", "Note", "osc", "Pitch2");
-  a.clockTick(); b.clockTick();
+  a.tick(); b.tick();
   expect(sounding.OscA(osc)).toBeCloseTo(hz(71), 2);
-  a.clockTick(); b.clockTick();
+  a.tick(); b.tick();
   expect(sounding.OscA(osc) / hz(128)).toBeCloseTo(1, 4);
 });
 
@@ -110,7 +110,7 @@ test("a note through LevAdd transposes", async () => {
   engine.setParam("add", "offset", 12);
   engine.connect("seq", "Note", "add", "In");
   engine.connect("add", "Out", "osc", "Pitch1");
-  seq.clockTick();
+  seq.tick();
   expect(native(osc)).toBeCloseTo(hz(76), 2);
 });
 
@@ -130,7 +130,7 @@ test("FM depth does not grow with the note", async () => {
   engine.connect("mod", "Out", "osc", "FmMod");
   engine.setParam("osc", "fmDepth", 500); // type II: 250 Hz
   [64, 76].forEach((note) => {
-    seq.clockTick();
+    seq.tick();
     expect(native(osc)).toBeCloseTo(hz(note) + 250, 2);
   });
 });
@@ -141,7 +141,7 @@ test.each([["PercOsc", "frequency"], ["DrumSynth", "masterPitch"]])("a note tran
   engine.setParam("drum", key, 100);
   engine.connect("seq", "Note", "drum", "PitchMod");
   engine.connect("seq", "Gate", "drum", "Trig");
-  seq.clockTick();
+  seq.tick();
   expect(native(drum)).toBeCloseTo(200, 2);
 });
 
@@ -181,7 +181,7 @@ describe("a slave", () => {
     const seq = await addSeq("seq", [57]);
     engine.connect("mst", "Slv", "slv", "Mst");
     engine.connect("seq", "Note", "mst", "Pitch1");
-    seq.clockTick();
+    seq.tick();
     engine.setParam("mst", "coarse", -12);
     expect(slaveFreq()).toBeCloseTo(hz(45), 2);
   });

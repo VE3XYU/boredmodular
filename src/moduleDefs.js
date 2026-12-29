@@ -270,7 +270,7 @@ const MODULE_DEFS = {
     label: "Clock",
     category: "modulator",
     color: "#c95",
-    inputs: [],
+    inputs: ["Reset"],
     outputs: ["Clk24", "Clk4", "Sync"],
     modInputs: [],
     description: "Clock generator with BPM control",
@@ -647,7 +647,7 @@ function getPortSignalType(portName, kind, moduleType) {
   }
   if (kind === "input") {
     if (portName === "Mst") return "slave";
-    if (portName === "Clk" || portName === "Rst") return "logic";
+    if (portName === "Clk" || portName === "Rst" || portName === "Reset") return "logic";
     return "audio";
   }
   // modInput

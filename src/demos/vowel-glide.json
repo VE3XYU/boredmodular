@@ -2,7 +2,7 @@
   "_readme": "VocalFilter and FilterF, both fed by one low sawtooth. A voice that glides between A, E and I should be heard as soon as it loads. Check: (1) step the three vowels with their arrows, all nine should sound different; (2) turn the small knob at VocalFilter's VowelMod jack down to 0 and move the large knob by hand: one vowel turns into the next; (3) Freq makes the voice smaller or larger, Res makes the vowels clearer; (4) 4-1Switch on 2 is FilterF, swept by the second LFO; (5) 12, 18 and 24 get duller in that order; (6) Res at 127 whistles, even with the cable at In pulled out; (7) with that whistle and the sweep turned off at FreqMod1, the keys A to K play it as a scale with KBT at Key; (8) 4-1Switch on 3 is the plain sawtooth, and so is B on FilterF.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 3,
+  "signalVersion": 4,
   "modules": [
     {
       "id": "mod_1",

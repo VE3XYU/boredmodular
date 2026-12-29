@@ -11,6 +11,7 @@ const SLAVE_LIMIT = 16; // a slave goes wherever its master does
 const FILTER_LIMIT = 2; // and 128 for a filter's frequency
 const LOOP_DELAY = 128; // samples, the shortest that lets a loop of cables sound
 const GATE_DROP = 0.005; // seconds a gate goes low between two keys
+const CLOCK_START = 0.05; // seconds until a loaded patch starts, so its clocks do so together
 // How long a sequencer's gate stays up, in seconds.
 const EVENT_LENGTH = 0.02;
 const NOTE_LENGTH = 0.06;
@@ -112,6 +113,8 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/pitch-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/envelope-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/hit-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/clock-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/sequencer-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -188,8 +191,8 @@ class AudioEngine {
       case "PercOsc": mod = this._createPercOsc(id); break;
       case "EventSeq": mod = this._createEventSeq(id); break;
       case "CtrlSeq": mod = this._createCtrlSeq(id); break;
-      case "NoteSeqA": mod = this._createNoteSeqA(id); break;
-      case "NoteSeqB": mod = this._createNoteSeqB(id); break;
+      case "NoteSeqA": mod = this._createNoteSeq(id, type); break;
+      case "NoteSeqB": mod = this._createNoteSeq(id, type, { baseOctave: { value: 3, min: 1, max: 6, label: "Oct" } }); break;
       default: return null;
     }
     this._autoAddAttenuators(mod);
@@ -232,8 +235,6 @@ class AudioEngine {
   // creates a GainNode wired outputNode → muteGain → (downstream inputs);
   // subsequent connects from the same port reuse it. setMute() flips every
   // mute gain on the module. Pushed onto _nodes for removeModule cleanup.
-  // Clock cables return early in connect() and never reach here; ClkGen checks
-  // for mute itself.
   _getOrCreateMuteGain(mod, port, outputNode) {
     // Null prototype: port names originate in patch files, and a plain {}
     // would let "toString" and friends resolve to Object.prototype members.
@@ -1355,10 +1356,10 @@ class AudioEngine {
 
   // A module that starts on a rising edge at its own inputs. Each input is a
   // jack; `held` is the gate the page sends beside them, for the space bar.
-  _triggered(name, jackCount, outputCount) {
+  _triggered(name, jackCount, outputCount, processorOptions = {}) {
     const node = new AudioWorkletNode(this.ctx, name, {
       numberOfInputs: jackCount, numberOfOutputs: outputCount, outputChannelCount: new Array(outputCount).fill(1),
-      channelCount: 1, channelCountMode: "explicit",
+      channelCount: 1, channelCountMode: "explicit", processorOptions,
     });
     const jacks = Array.from({ length: jackCount }, (_, k) => {
       const jack = this._gain(1);
@@ -1382,6 +1383,15 @@ class AudioEngine {
         // A damaged patch can hold text here.
         if (Number.isFinite(values[i])) mod._hits.node.parameters.get(name + k).setValueAtTime(values[i], this.ctx.currentTime);
       });
+    });
+  }
+
+  // A processor's outputs, each as a node that a cable can start from.
+  _split(node, count) {
+    return Array.from({ length: count }, (_, k) => {
+      const out = this._gain(1);
+      node.connect(out, k);
+      return out;
     });
   }
 
@@ -1471,83 +1481,44 @@ class AudioEngine {
   }
 
   _createClkGen(id) {
-    // Clock outputs as ConstantSourceNodes that pulse
-    const clk24 = this.ctx.createConstantSource();
-    const clk4 = this.ctx.createConstantSource();
-    const sync = this.ctx.createConstantSource();
-    clk24.offset.value = 0;
-    clk4.offset.value = 0;
-    sync.offset.value = 0;
-    clk24.start(); clk4.start(); sync.start();
-
-    const clk = {
-      id, type: "ClkGen", node: clk24, outputNode: clk24,
+    const { node, jacks: [reset] } = this._triggered("clock-processor", 1, 3);
+    const [clk24, clk4, sync] = this._split(node, 3);
+    return {
+      id, type: "ClkGen", node, outputNode: clk24,
       outputs: { Clk24: clk24, Clk4: clk4, Sync: sync },
-      inputs: {},
-      _nodes: [clk24, clk4, sync],
-      _timerId: null,
-      _tickCount: 0,
-      _active: true,
-      _clockSubscribers: [],
-      _resetSubscribers: [],
+      inputs: { Reset: reset },
+      _nodes: [node, reset, clk24, clk4, sync],
+      _on: node.parameters.get("active"),
       params: {
-        bpm: { value: 120, min: 24, max: 214, label: "BPM" },
+        bpm: { value: 120, min: 24, max: 214, audioParam: node.parameters.get("bpm"), label: "BPM" },
         active: { value: "on", options: ["on", "off"], label: "Active" },
       },
     };
+  }
 
-    // Start clock scheduler
-    const schedule = () => {
-      if (!clk._active || clk.params.active.value === "off") {
-        clk._timerId = setTimeout(schedule, 100);
-        return;
+  // A patch being loaded holds its clocks until every cable is in place, and
+  // then starts them on one beat, with every sequence at step 1.
+  holdClocks() {
+    this.modules.forEach((mod) => {
+      if (mod.type === "ClkGen") this._setClock(mod, 0);
+    });
+  }
+
+  _setClock(clock, on) {
+    const now = this.ctx.currentTime;
+    clock._on.cancelScheduledValues(now); // startClocks may still have a start to come
+    clock._on.setValueAtTime(on, now);
+  }
+
+  startClocks() {
+    const at = this.ctx.currentTime + CLOCK_START;
+    this.modules.forEach((mod) => {
+      if (mod.type === "ClkGen" && mod.params.active.value === "on") mod._on.setValueAtTime(1, at);
+      if (mod._rows) {
+        mod.node.port.postMessage("reset");
+        mod._currentStep = 0;
       }
-      const bpm = clk.params.bpm.value;
-      const interval = 60 / (bpm * 24); // 24 PPQN
-      const now = this.ctx.currentTime;
-      const pulseLen = 0.005;
-
-      // Clk24 pulse
-      clk24.offset.setValueAtTime(1, now);
-      clk24.offset.setValueAtTime(0, now + pulseLen);
-
-      clk._tickCount++;
-      // Audio-rate Clk pulses are silenced by the per-port mute gain when
-      // patched; subscriber dispatch (clockTick / resetSeq) bypasses the
-      // mute interposer, so skip those when muted. _tickCount keeps
-      // advancing so the clock stays in phase when unmuted.
-      const dispatchSubs = !clk._muted;
-      // Clk4 = every 6 ticks (quarter note at 24 PPQN)
-      if (clk._tickCount % 6 === 0) {
-        clk4.offset.setValueAtTime(1, now);
-        clk4.offset.setValueAtTime(0, now + pulseLen);
-        // Notify clock subscribers on quarter note
-        if (dispatchSubs && clk._clockSubscribers) {
-          clk._clockSubscribers.forEach(({ moduleId }) => {
-            const sub = this.modules.get(moduleId);
-            if (sub && sub.clockTick) sub.clockTick();
-          });
-        }
-      }
-      // Sync = every 24 ticks (one bar at 24 PPQN, assuming 4/4)
-      if (clk._tickCount % 24 === 0) {
-        sync.offset.setValueAtTime(1, now);
-        sync.offset.setValueAtTime(0, now + pulseLen);
-        // Notify reset subscribers on bar
-        if (dispatchSubs && clk._resetSubscribers) {
-          clk._resetSubscribers.forEach(({ moduleId }) => {
-            const sub = this.modules.get(moduleId);
-            if (sub && sub.resetSeq) sub.resetSeq();
-          });
-        }
-        clk._tickCount = 0;
-      }
-
-      clk._timerId = setTimeout(schedule, interval * 1000);
-    };
-    schedule();
-
-    return clk;
+    });
   }
 
   _createRandomGen(id) {
@@ -1612,152 +1583,53 @@ class AudioEngine {
 
   // ── Sequencers ───────────────────────────────────────────────────────────
 
-  _createEventSeq(id) {
-    const out1 = this.ctx.createConstantSource();
-    const out2 = this.ctx.createConstantSource();
-    out1.offset.value = 0; out2.offset.value = 0;
-    out1.start(); out2.start();
-
+  // `lengths` has an entry for each output: how long its gate stays up, or null
+  // if it holds a value. `rows` reads the pattern for them from the module,
+  // where the panel edits it.
+  _sequencer(id, type, lengths, pattern, rows, params = {}) {
+    const names = Object.keys(lengths);
+    const { node, jacks: [clk, rst] } = this._triggered("sequencer-processor", 2, names.length, { lengths: Object.values(lengths) });
+    const outs = this._split(node, names.length);
     const seq = {
-      id, type: "EventSeq", node: out1, outputNode: out1,
-      outputs: { Out1: out1, Out2: out2 },
-      inputs: { Clk: null, Rst: null }, // Virtual — handled by clock subscriber
-      _nodes: [out1, out2],
-      _triggers1: new Array(16).fill(false),
-      _triggers2: new Array(16).fill(false),
-      _currentStep: 0,
-      _stepCount: 16,
+      id, type, node, outputNode: outs[0],
+      outputs: Object.fromEntries(names.map((name, k) => [name, outs[k]])),
+      inputs: { Clk: clk, Rst: rst },
+      _nodes: [node, clk, rst, ...outs],
+      ...pattern,
+      _rows: () => rows(seq),
+      _currentStep: 0, // for the lights
       params: {
-        steps: { value: 16, min: 1, max: 16, label: "Steps" },
+        steps: { value: 16, min: 1, max: 16, audioParam: node.parameters.get("steps"), label: "Steps" },
+        ...params,
       },
-      clockTick: () => {
-        const step = seq._currentStep;
-        const now = this.ctx.currentTime;
-        [[seq._triggers1, out1], [seq._triggers2, out2]].forEach(([triggers, out]) => {
-          if (!triggers[step]) return;
-          out.offset.setValueAtTime(1, now);
-          out.offset.setValueAtTime(0, now + EVENT_LENGTH);
-        });
-        // Clamp the step count to [1,16] before the modulo so a steps:0 from a
-        // hand-edited patch can't produce (step+1)%0 = NaN → setValueAtTime(NaN).
-        const count = Math.max(1, Math.min(16, Math.floor(Number(seq.params.steps.value)) || 1));
-        seq._currentStep = (step + 1) % count;
-      },
-      resetSeq: () => { seq._currentStep = 0; },
     };
+    node.port.onmessage = ({ data }) => { seq._currentStep = data; };
+    this._sendPattern(seq);
     return seq;
+  }
+
+  _sendPattern(seq) {
+    seq.node.port.postMessage(seq._rows());
+  }
+
+  _createEventSeq(id) {
+    const pattern = { _triggers1: new Array(16).fill(false), _triggers2: new Array(16).fill(false) };
+    return this._sequencer(id, "EventSeq", { Out1: EVENT_LENGTH, Out2: EVENT_LENGTH }, pattern,
+      (seq) => [[...seq._triggers1], [...seq._triggers2]]);
   }
 
   _createCtrlSeq(id) {
-    const out = this.ctx.createConstantSource();
-    out.offset.value = 0;
-    out.start();
-
-    const seq = {
-      id, type: "CtrlSeq", node: out, outputNode: out,
-      outputs: { Out: out },
-      inputs: { Clk: null, Rst: null },
-      _nodes: [out],
-      _values: new Array(16).fill(0),
-      _currentStep: 0,
-      _stepCount: 16,
-      params: {
-        steps: { value: 16, min: 1, max: 16, label: "Steps" },
-      },
-      clockTick: () => {
-        const step = seq._currentStep;
-        const val = seq._values[step];
-        out.offset.setValueAtTime(val / 64, this.ctx.currentTime);
-        // Clamp the step count to [1,16] before the modulo so a steps:0 from a
-        // hand-edited patch can't produce (step+1)%0 = NaN → setValueAtTime(NaN).
-        const count = Math.max(1, Math.min(16, Math.floor(Number(seq.params.steps.value)) || 1));
-        seq._currentStep = (step + 1) % count;
-      },
-      resetSeq: () => { seq._currentStep = 0; },
-    };
-    return seq;
+    return this._sequencer(id, "CtrlSeq", { Out: null }, { _values: new Array(16).fill(0) },
+      (seq) => [seq._values.map((v) => v / 64)]);
   }
 
-  _createNoteSeqA(id) {
-    const noteOut = this.ctx.createConstantSource();
-    const gateOut = this.ctx.createConstantSource();
-    noteOut.offset.value = 0; gateOut.offset.value = 0;
-    noteOut.start(); gateOut.start();
-
-    const seq = {
-      id, type: "NoteSeqA", node: noteOut, outputNode: noteOut,
-      outputs: { Note: noteOut, Gate: gateOut },
-      inputs: { Clk: null, Rst: null },
-      _nodes: [noteOut, gateOut],
+  _createNoteSeq(id, type, params) {
+    const pattern = {
       _pitchValues: [60,62,64,65,67,69,71,72,60,62,64,65,67,69,71,72],
       _gatePattern: new Array(16).fill(true),
-      _currentStep: 0,
-      _stepCount: 16,
-      params: {
-        steps: { value: 16, min: 1, max: 16, label: "Steps" },
-      },
-      clockTick: () => {
-        const step = seq._currentStep;
-        const midi = seq._pitchValues[step];
-        const now = this.ctx.currentTime;
-        const gateOn = seq._gatePattern[step];
-        noteOut.offset.setValueAtTime(noteSignal(midi), now);
-        if (gateOn) {
-          gateOut.offset.setValueAtTime(1, now);
-          gateOut.offset.setValueAtTime(0, now + NOTE_LENGTH);
-        } else {
-          gateOut.offset.setValueAtTime(0, now);
-        }
-        // Clamp the step count to [1,16] before the modulo so a steps:0 from a
-        // hand-edited patch can't produce (step+1)%0 = NaN → setValueAtTime(NaN).
-        const count = Math.max(1, Math.min(16, Math.floor(Number(seq.params.steps.value)) || 1));
-        seq._currentStep = (step + 1) % count;
-      },
-      resetSeq: () => { seq._currentStep = 0; },
     };
-    return seq;
-  }
-
-  _createNoteSeqB(id) {
-    // Same audio engine as NoteSeqA, different type for UI
-    const noteOut = this.ctx.createConstantSource();
-    const gateOut = this.ctx.createConstantSource();
-    noteOut.offset.value = 0; gateOut.offset.value = 0;
-    noteOut.start(); gateOut.start();
-
-    const seq = {
-      id, type: "NoteSeqB", node: noteOut, outputNode: noteOut,
-      outputs: { Note: noteOut, Gate: gateOut },
-      inputs: { Clk: null, Rst: null },
-      _nodes: [noteOut, gateOut],
-      _pitchValues: [60,62,64,65,67,69,71,72,60,62,64,65,67,69,71,72],
-      _gatePattern: new Array(16).fill(true),
-      _currentStep: 0,
-      _stepCount: 16,
-      params: {
-        steps: { value: 16, min: 1, max: 16, label: "Steps" },
-        baseOctave: { value: 3, min: 1, max: 6, label: "Oct" },
-      },
-      clockTick: () => {
-        const step = seq._currentStep;
-        const midi = seq._pitchValues[step];
-        const now = this.ctx.currentTime;
-        const gateOn = seq._gatePattern[step];
-        noteOut.offset.setValueAtTime(noteSignal(midi), now);
-        if (gateOn) {
-          gateOut.offset.setValueAtTime(1, now);
-          gateOut.offset.setValueAtTime(0, now + NOTE_LENGTH);
-        } else {
-          gateOut.offset.setValueAtTime(0, now);
-        }
-        // Clamp the step count to [1,16] before the modulo so a steps:0 from a
-        // hand-edited patch can't produce (step+1)%0 = NaN → setValueAtTime(NaN).
-        const count = Math.max(1, Math.min(16, Math.floor(Number(seq.params.steps.value)) || 1));
-        seq._currentStep = (step + 1) % count;
-      },
-      resetSeq: () => { seq._currentStep = 0; },
-    };
-    return seq;
+    return this._sequencer(id, type, { Note: null, Gate: NOTE_LENGTH }, pattern,
+      (seq) => [seq._pitchValues.map(noteSignal), [...seq._gatePattern]], params);
   }
 
   // ── Level ────────────────────────────────────────────────────────────────
@@ -2546,8 +2418,7 @@ class AudioEngine {
     // Own-property port resolution: patch files are untrusted, and a hostile
     // port name like "toString" resolves truthy through the prototype chain
     // on a bare lookup — sailing past the !outputNode/!inputNode guard whose
-    // job is rejecting unknown ports. (Virtual ports are own keys mapped to
-    // null, so they still fall through to their branches below unchanged.)
+    // job is rejecting unknown ports.
     const outputNode = Object.prototype.hasOwnProperty.call(fromMod.outputs, fromPort)
       ? fromMod.outputs[fromPort] : undefined;
     const inputNode = Object.prototype.hasOwnProperty.call(toMod.inputs, toPort)
@@ -2555,22 +2426,6 @@ class AudioEngine {
 
     // Grey cables carry a pitch that only another module's Mst input can read.
     if ((fromPort === "Slv") !== (toPort === "Mst")) return false;
-
-    // Clock subscriber: clock output -> sequencer Clk input
-    if (toPort === "Clk" && toMod.clockTick) {
-      if (!fromMod._clockSubscribers) fromMod._clockSubscribers = [];
-      fromMod._clockSubscribers.push({ moduleId: toId });
-      this.connections.push({ fromId, fromPort, toId, toPort });
-      return true;
-    }
-
-    // Reset subscriber: Sync/Rst output -> sequencer Rst input
-    if (toPort === "Rst" && toMod.resetSeq) {
-      if (!fromMod._resetSubscribers) fromMod._resetSubscribers = [];
-      fromMod._resetSubscribers.push({ moduleId: toId });
-      this.connections.push({ fromId, fromPort, toId, toPort });
-      return true;
-    }
 
     if (!outputNode || !inputNode) return false;
 
@@ -2596,24 +2451,6 @@ class AudioEngine {
     const fromMod = this.modules.get(fromId);
     const toMod = this.modules.get(toId);
     if (!fromMod || !toMod) return;
-
-    // Clock subscriber disconnect
-    if (toPort === "Clk" && fromMod._clockSubscribers) {
-      fromMod._clockSubscribers = fromMod._clockSubscribers.filter(s => s.moduleId !== toId);
-      this.connections = this.connections.filter(
-        (c) => !(c.fromId === fromId && c.fromPort === fromPort && c.toId === toId && c.toPort === toPort)
-      );
-      return;
-    }
-
-    // Reset subscriber disconnect
-    if (toPort === "Rst" && fromMod._resetSubscribers) {
-      fromMod._resetSubscribers = fromMod._resetSubscribers.filter(s => s.moduleId !== toId);
-      this.connections = this.connections.filter(
-        (c) => !(c.fromId === fromId && c.fromPort === fromPort && c.toId === toId && c.toPort === toPort)
-      );
-      return;
-    }
 
     // Own-property port resolution — mirror connect()'s guard so hostile
     // port names from a patch file can't resolve through the prototype chain.
@@ -2650,8 +2487,9 @@ class AudioEngine {
 
   // Whether what a cable carries can come back to it along the other cables. A
   // Slv output only depends on its module's pitch inputs, any other on them all.
+  // A loop that already has a delay in it does not count.
   _loops(cable) {
-    const cables = [...this.connections.filter((c) => c !== cable), cable];
+    const cables = [...this.connections.filter((c) => c !== cable && !c.delay), cable];
     const reached = new Set([cable]);
     for (const { toId, toPort } of reached) { // grows while it runs
       const onward = cables.filter((c) => c.fromId === toId && (c.fromPort !== "Slv" || /^(Pitch|Mst)/.test(toPort)));
@@ -2689,11 +2527,6 @@ class AudioEngine {
     // Disconnect everything
     const toRemove = this.connections.filter((c) => c.fromId === id || c.toId === id);
     toRemove.forEach((c) => this.disconnect(c.fromId, c.fromPort, c.toId, c.toPort));
-    // Stop clock timer if ClkGen
-    if (mod.type === "ClkGen" && mod._timerId) {
-      clearTimeout(mod._timerId);
-      mod._active = false;
-    }
     // Stop and disconnect all internal nodes
     const nodes = mod._nodes || [mod.node, mod.outputNode].filter(Boolean);
     nodes.forEach((n) => {
@@ -2725,7 +2558,7 @@ class AudioEngine {
     // to the current value when non-finite, then clamp into [min,max] when both
     // are defined. Hardens every downstream branch against a setValueAtTime(NaN)
     // throw from a garbage value. Enum/string params (non-numeric) pass through.
-    if (typeof value !== "string") {
+    if (typeof value !== "string" || typeof p.value === "number") {
       const num = Number(value);
       if (!Number.isFinite(num)) {
         value = p.value;
@@ -2945,6 +2778,10 @@ class AudioEngine {
     }
     if (mod._baseFreq) this._retune(mod);
     if (mod._hits) this._setHits(mod);
+    if (mod._rows) this._sendPattern(mod); // the panel sets `steps` again after an edit
+    if (mod.type === "ClkGen" && paramName === "active") {
+      this._setClock(mod, value === "on" ? 1 : 0);
+    }
     if (mod._curves && Object.prototype.hasOwnProperty.call(mod._curves, paramName)) {
       mod._curves[paramName].setValueAtTime(CURVE_INT[value] ?? CURVE_INT.lin, this.ctx.currentTime);
     }
@@ -3015,7 +2852,7 @@ class AudioEngine {
       const n = Math.min(target.length, source.length);
       for (let i = 0; i < n; i++) {
         const raw = Number(source[i]);
-        target[i] = Number.isFinite(raw) ? raw : 0;
+        target[i] = Number.isFinite(raw) ? Math.max(-64, Math.min(64, raw)) : 0;
       }
     };
     switch (mod.type) {
@@ -3034,6 +2871,7 @@ class AudioEngine {
       default:
         break;
     }
+    if (mod._rows) this._sendPattern(mod);
   }
 
   // The space bar opens every envelope and drum, beside their own gates.

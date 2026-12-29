@@ -65,8 +65,8 @@ export function migratePitch(patch) {
 // everywhere (docs/SIGNALS.md). Each LFO's Amt and the knob on the input it
 // feeds are set so that together they move the target as far as before.
 
-// 2 is the scale, 3 is triggers (see migrateTriggers).
-export const SIGNAL_VERSION = 3;
+// 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks).
+export const SIGNAL_VERSION = 4;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -306,4 +306,45 @@ export function migrateTriggers(patch) {
     return [...(beside ? [] : [c]), { ...c, toPort: jack }];
   });
   return { ...patch, modules, connections };
+}
+
+// ─── Sequencers that watch their own clock ──────────────────────────────────
+// The engine used to step them itself: whichever output of a ClkGen was patched
+// in, Clk stepped 4 times a beat and Rst reset once a beat. Now the cable
+// decides, and Sync only comes when the clock starts. So the steps that were
+// never reached are cut off instead. Cables from anything else did nothing at
+// these jacks; beside a clock they would now get in its way, so they go.
+
+const SEQUENCERS = new Set(["EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"]);
+
+export function migrateClocks(patch) {
+  if (patch.signalVersion >= 4) return patch;
+  const modules = new Map(patch.modules.map((m) => [m.id, m]));
+  const outputFor = { Clk: "Clk4", Rst: "Sync" };
+  const seen = new Set();
+  const old = patch.connections || [];
+  const fromClock = (c) => modules.get(c.fromId)?.type === "ClkGen";
+  const connections = old.flatMap((c) => {
+    if (!SEQUENCERS.has(modules.get(c.toId)?.type) || !["Clk", "Rst"].includes(c.toPort)) return [c];
+    if (!fromClock(c)) return old.some((o) => o.toId === c.toId && o.toPort === c.toPort && fromClock(o)) ? [] : [c];
+    const key = JSON.stringify([c.fromId, c.toId, c.toPort]);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ ...c, fromPort: outputFor[c.toPort] }];
+  });
+  const clockInto = (id, port) => modules.get(connections.find((c) => (
+    c.toId === id && c.toPort === port && fromClock(c)
+  ))?.fromId);
+  const silent = (clock) => clock.mute || saved(clock.params?.active) === "off";
+  const bpm = (clock) => Math.max(24, Math.min(214, readParam(clock, "bpm", 120)));
+  return {
+    ...patch,
+    connections,
+    modules: patch.modules.map((m) => {
+      const [clk, rst] = SEQUENCERS.has(m.type) ? [clockInto(m.id, "Clk"), clockInto(m.id, "Rst")] : [];
+      if (!clk || !rst || (rst !== clk && silent(rst))) return m;
+      const reached = Math.max(1, Math.round((4 * bpm(clk)) / bpm(rst)));
+      return { ...m, params: { ...m.params, steps: Math.min(readParam(m, "steps", 16), reached) } };
+    }),
+  };
 }

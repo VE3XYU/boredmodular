@@ -1,18 +1,18 @@
 # Signals between modules
 
-Status: approved by Matthew on 2026-12-29. Pitch and scale, and Triggers, are built; Clock and sequencers is not. What is left is in `ROADMAP.md`; this file says how signals behave.
+Status: approved by Matthew on 2026-12-29. All three steps are built. This file says how signals behave; `ROADMAP.md` says what is next.
 
 ## In plain words
 
-Today some cables are only for show. When you connect a keyboard's Gate to an envelope, the app notices the pair and starts the envelope itself; nothing travels along the cable. Put another module in the middle and the app no longer recognizes the pair, so nothing happens.
+Some cables used to be only for show. When you connected a keyboard's Gate to an envelope, the app noticed the pair and started the envelope itself; nothing travelled along the cable. With another module in the middle, the app no longer recognized the pair, so nothing happened.
 
-After this work, every cable carries something real, like a wire. Each module looks only at what arrives at its own inputs. An envelope starts when its Gate input goes up, whatever sent it.
+Now every cable carries something real, like a wire. Each module looks only at what arrives at its own inputs. An envelope starts when its Gate input goes up, whatever sent it.
 
 For that to work, all modules must agree on what the numbers mean, so everything uses the manual's scale of -64 to +64. That is why old patches need converting.
 
 ## Why
 
-Notes, gates and clocks do not travel through cables today. The engine recognizes a direct cable from a known source and calls the target module itself. Put a module in between and it breaks: a gate through OnOff does not start an envelope, and a note through LevAdd does not transpose. Logic, Control Modifier, the LFOs and the envelopes all depend on that working, and so do imported `.pch` patches one day.
+Before this work, notes, gates and clocks did not travel through cables. The engine recognized a direct cable from a known source and called the target module itself. Put a module in between and it broke: a gate through OnOff did not start an envelope, and a note through LevAdd did not transpose. Logic, Control Modifier, the LFOs and the envelopes all depend on that working, and so do imported `.pch` patches one day.
 
 **Goal:** what a module does depends only on the signals at its inputs, never on which module sent them.
 
@@ -94,8 +94,8 @@ Each becomes a processor that reads its own trigger inputs, sample by sample.
 
 - **Envelope processor:** sends the envelope level. In ADSREnv that level drives the gain the audio already passes through, and it is ready for the missing `Env` output.
 - **PercOsc and DrumSynth:** start on a rising edge at `Trig`.
-- **Clock processor:** counts samples instead of using page timers, so tempo no longer depends on how busy the page is.
-- **Sequencer processor:** one for all four. The page sends it pattern edits. It reports the current step for the lights. Saved patterns keep their format.
+- **Clock processor:** counts samples instead of using page timers, so tempo no longer depends on how busy the page is. Loading a patch starts all its clocks on one beat.
+- **Sequencer processor:** one for all four. The page sends it pattern edits. It reports the step that is playing, for the lights. If a gate is still high when the next one starts, it goes low for one sample first. Saved patterns keep their format.
 
 The keyboard still starts on the page, because key presses do. The space bar still opens every envelope and drum: the page sends them a gate alongside their own. Each of the two starts them when it rises, and an envelope closes when both are down. A second key pressed while the first is held drops the Keyboard's gate for 5 ms, so that every key starts its note.
 
@@ -105,7 +105,7 @@ Trigger inputs mix stereo down to one channel. Mute silences a real signal, so i
 
 Web Audio silences any loop of cables that has no delay in it. Loops are normal with clocks and logic, such as a sequencer output resetting its own clock.
 
-When cables form a loop, the engine puts one short delay on the cable that closes it: 128 samples, about 3 ms. It is removed when the loop is broken. Audio loops, which are silent today, start to work as well.
+When cables form a loop without a delay, the engine puts a short one on the cable that closes it: 128 samples, about 3 ms. It is removed when the loop is broken. Audio loops, which are silent today, start to work as well.
 
 ### What goes away
 
@@ -120,9 +120,14 @@ A new `signalVersion` in saved patches marks the new scale. Older patches conver
 | LFO `Amt` and the knob on the input it feeds | together, the same amount of modulation on the new scale. Where the target has no knob, `Amt` keeps its value, up to 1 |
 | Swing in Hz at a pitch or filter input | semitones: the same distance from lowest to highest, centred on the knob, but at most twice as far up as before |
 | A note cable into a filter's frequency input | the filter knob moves to E4, so it still lands on the note |
-| `Sync` into a sequencer's `Rst` | the sequence stops after 4 steps (or sooner, if it was shorter). `Sync` came once a beat, so a sequence clocked by `Clk4` only ever played 4 steps. One clocked by `Clk24` stays as it is |
+| `Sync` into a sequencer's `Rst` | the sequence stops after 4 steps (or sooner, if it was shorter). `Sync` came once a beat, so a sequence only ever played 4 steps. If the reset came from another ClkGen, the count follows the two tempos |
+| `Clk24` or `Sync` into a sequencer's `Clk` | the cable moves to `Clk4`. The old engine stepped 4 times a beat whichever output was used |
+| `Clk24` or `Clk4` into a sequencer's `Rst` | the cable moves to `Sync`, which is what the old engine did, and the steps are cut off as above |
 | A gate that started an envelope or drum from a jack other than `Gate` or `Trig` | a cable to that jack is added. Next to a sound at `In`, the gate moves instead |
+| Anything but a ClkGen into a sequencer's `Clk` or `Rst` | it did nothing. If a ClkGen feeds the same jack the cable goes, so that it does not disturb the clock. Otherwise it stays, and now works |
 | Other note, gate, `Slv` and clock cables | unchanged |
+
+Two rare things are not converted: `Sync` used as a beat for a drum or an envelope, which now only plays when the clock starts, and two clocks in one `Clk`, which used to step the sequencer once each and now merge when they pulse together.
 
 What will differ: the shape of wide sweeps, because equal semitones up and down are not equal Hz. Modulation beyond the manual's limits is held at the limit.
 
