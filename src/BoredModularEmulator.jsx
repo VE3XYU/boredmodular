@@ -17,6 +17,7 @@ import {
   getPortPosition,
   migratePosition,
 } from "./moduleLayout";
+import { ModuleToolbar, TOOLBAR_H } from "./ModuleToolbar";
 import {
   ArrowPair,
   FONT,
@@ -195,7 +196,7 @@ function SafariAdvisoryBanner() {
       role="status"
       style={{
         position: "fixed",
-        top: 8,
+        top: TOOLBAR_H + 8,
         left: "50%",
         transform: "translateX(-50%)",
         background: "#241c12",
@@ -1791,6 +1792,7 @@ export default function BoredModularEmulator() {
         height: "100vh",
         background: "#0e0e10",
         display: "flex",
+        flexDirection: "column",
         fontFamily: "'Pixel Operator', 'DM Mono', monospace",
         color: "#ccc",
         overflow: "hidden",
@@ -1801,6 +1803,9 @@ export default function BoredModularEmulator() {
 
       <SafariAdvisoryBanner />
 
+      <ModuleToolbar onAdd={addModule} />
+
+      <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
       {/* Sidebar */}
       <div
         style={{
@@ -1983,7 +1988,7 @@ export default function BoredModularEmulator() {
         {modules.length === 0 && (
           <g textAnchor="middle" fontSize={17} fontFamily="'Pixel Operator', 'DM Mono', monospace">
             <text x="50%" y="50%" fill="#333">
-              Click a module in the sidebar to begin patching
+              Click a module above or in the sidebar to begin patching
             </text>
             <text x="50%" y="50%" dy={32} fill="#999" style={{ cursor: "pointer" }} data-testid="featured-demo" onClick={loadFeaturedDemo}>
               ▶ Play the featured demo: Polyphonic Drift
@@ -1991,6 +1996,8 @@ export default function BoredModularEmulator() {
           </g>
         )}
       </svg>
+
+      </div>
 
       {/* Magnify the canvas */}
       <div

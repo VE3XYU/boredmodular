@@ -1,0 +1,219 @@
+// The strip along the top: a tab per module group, and under the tabs an icon
+// for each module of the chosen group, as in the manual (v3.0, pages 23 and 83).
+// Click an icon to add its module, or drag it to a place on the canvas.
+
+import { memo, useState } from "react";
+import { MODULE_DEFS, TOOLBAR_GROUPS } from "./moduleDefs";
+import { PANELS } from "./modulePanels";
+
+const FONT = "'Pixel Operator', 'DM Mono', monospace";
+const INK = "#111";
+const BLUE = "#1414d2";
+const RED = "#a80f1e";
+const FACE = "#9a9a9a"; // the modules' own grey
+const TOOLBAR_H = 64;
+
+// ─── Icons ──────────────────────────────────────────────────────────────────
+// Drawn in a 24 x 24 box around 0,0. Each mark is a line { d }, a filled shape
+// { d, fill } or a text { t, x, y, s }; `color` is INK unless given. The In/Out,
+// LFO, Filter and Audio icons follow the manual's pictures. It does not show the
+// other groups, whose icons are ours, in the same manner.
+
+const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+const dot = (x, y, r = 1.5) => ({ d: circle(x, y, r), fill: true });
+const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const letter = (t, color) => [{ d: circle(0, 0, 9), color }, { t, x: 0, y: 5, s: 16, color }];
+const slave = (d) => [{ d }, { t: "S", x: -6, y: 9, s: 11 }];
+const lowpass = (t) => [{ d: "M-10 -6H1L4 -9L10 7" }, { t, x: -4, y: 7, s: 12 }];
+const mixer = (t) => [{ t, x: -6, y: 5, s: 16 }, { d: "M-1 -8L6 0M-1 0H11M-1 8L6 0" }];
+const amp = "M-6 -7V7L7 0Z";
+const steps = (on, y) => on.map((lit, i) => ({ d: box(-10 + i * 5.2, y, 4, 4), fill: !!lit }));
+const bars = (heights) => ({ d: heights.map((h, i) => box(-10 + i * 5.2, 8 - h, 4, h)).join(""), fill: true });
+const notes = (ys, t) => [{ d: ys.map((y, i) => box(-11 + i * 3.8, y, 3.2, 2.4)).join(""), fill: true }, { t, x: 8, y: 9, s: 14 }];
+
+const ICONS = {
+  Keyboard: [{ d: [-9, -5, -1, 3, 7].map((y) => box(-11, y, 10, 2.4)).join(""), fill: true }, { t: "V", x: 6, y: 5, s: 16 }],
+  Output: [{ d: "M-11 -3H-8L-4 -8V8L-8 3H-11Z", fill: true }, { d: "M-1.5 -4Q1 0 -1.5 4M1 -7Q5 0 1 7" }, { t: "2", x: 8, y: 5, s: 16 }],
+
+  MasterOsc: letter("M", INK),
+  OscA: letter("A", RED),
+  OscB: letter("B", RED),
+  OscC: letter("C", RED),
+  SpectralOsc: [{ d: "M-10 8H10M-8 8V-8M-4 8V-5M0 8V-2M4 8V1M8 8V4" }],
+  FormantOsc: [{ d: "M-10 7C-8 7 -8 -7 -5 -7S-3 5 -1 5S0 -2 2 -2S4 6 6 6S7 2 10 2" }],
+  OscSlvA: slave("M-9 -5Q-6.5 -10 -4 -5T1 -5M3 -8H7V-3H10M1 6L5 -1L9 6"),
+  OscSlvB: slave("M-9 -1V-8H-1V7H7V-8H10"),
+  OscSlvC: slave("M-9 1L8 -8V7"),
+  OscSlvD: slave("M-8 1L0 -8L9 7"),
+  OscSlvE: slave("M-10 -1C-7 -11 -3 -11 0 0S7 10 10 -1"),
+  OscSlvFM: [{ d: "M-10 -5C-7 -11 -5 -11 -3 -5S0 1 2 -5S4 -11 5.5 -5S7.5 1 9 -5" }, { t: "FM", x: 0, y: 9, s: 12 }],
+  OscSineBank: [-7, -1, 5].map((y) => ({ d: `M-10 ${y + 1}Q-7.5 ${y - 4} -5 ${y + 1}T0 ${y + 1}T5 ${y + 1}T10 ${y + 1}` })),
+  Noise: [{ d: "M-10 1L-8.5 -5L-7 5L-5.5 -8L-4 7L-2.5 -4L-1 9L0.5 -9L2 5L3.5 -6L5 8L6.5 -4L8 4L10 -1" }],
+  PercOsc: [{ d: "M-10 8V-8C-7 4 -2 7 10 8" }, { d: "M-6 -5L-3 -9M-2 -1L2 -5M3 3L7 -1" }],
+  DrumSynth: [{ d: "M-8 -1V5C-8 9 8 9 8 5V-1M-8 -1C-8 -5 8 -5 8 -1S-8 3 -8 -1M-9 -10L-2 -2M9 -10L2 -2" }],
+
+  LFOA: letter("A", BLUE),
+  LFO: letter("C", BLUE),
+  ClkGen: [{ d: "M-3 -9H3L7 8H-7Z", fill: true, color: "#8fb4e6" }, { d: "M-3 -9H3L7 8H-7ZM-9 9H9M0 5L4 -6" }],
+  RandomGen: [{ d: "M-10 0C-8 -8 -6 -9 -4 -5S0 -3 2 -7S5 -9 6 -3S9 5 10 0" }, { t: "S", x: -6, y: 9, s: 11 }],
+
+  ADSREnv: [{ d: "M-10 8L-6 -8L-2 -1H4L10 8" }, { d: "M-10 8H10" }],
+  Envelope: [{ d: "M-10 8L-6 -8L-2 -1H4L10 8Z", fill: true, color: "#6c6c6c" }, { d: "M-10 8L-6 -8L-2 -1H4L10 8" }],
+
+  FilterC: lowpass("s12"),
+  FilterE: lowpass("24"),
+  Filter: [{ d: "M-10 -4H0C4 -4 4 -9 6 -4L10 8" }],
+
+  Mixer3: mixer("3"),
+  Mixer8: mixer("8"),
+  GainControl: [{ d: amp }, { d: "M-11 0H-6M7 0H11M0 -11V-4M-2 -6L0 -4L2 -6" }],
+  XFade: [{ d: "M-10 -7C0 -7 0 7 10 7M-10 7C0 7 0 -7 10 -7" }],
+  Panner: [{ t: "L", x: -7, y: -1, s: 13 }, { t: "R", x: 7, y: -1, s: 13 }, { d: "M-9 5H9M-6 2L-9 5L-6 8M6 2L9 5L6 8" }],
+  Fade1to2: [{ d: "M-10 0H-5L3 -6M-5 0L3 6" }, { t: "1", x: 7, y: -2, s: 12 }, { t: "2", x: 7, y: 10, s: 12 }],
+  Fade2to1: [{ d: "M10 0H5L-3 -6M5 0L-3 6" }, { t: "1", x: -7, y: -2, s: 12 }, { t: "2", x: -7, y: 10, s: 12 }],
+  LevMult: [{ d: circle(0, 0, 8) }, { d: "M-4 -4L4 4M-4 4L4 -4" }],
+  LevAdd: [{ d: circle(0, 0, 8) }, { d: "M-5 0H5M0 -5V5" }],
+  OnOff: [{ d: "M-11 3H-6M6 3H11M-5 2L5 -6" }, dot(-5, 3, 2), dot(5, 3, 2)],
+  Switch4to1: [{ d: "M11 0H6L-4 -8" }, dot(6, 0, 2), ...[-8, -3, 3, 8].map((y) => dot(-6, y, 1.8))],
+  Switch1to4: [{ d: "M-11 0H-6L4 -8" }, dot(-6, 0, 2), ...[-8, -3, 3, 8].map((y) => dot(6, y, 1.8))],
+  Amplifier: [{ d: amp }, { d: "M-11 0H-6M7 0H11" }],
+
+  Clip: [{ t: "CLIP", x: 0, y: 4, s: 12 }],
+  Overdrive: [{ t: "OVER", x: 0, y: -1, s: 11 }, { t: "DRIVE", x: 0, y: 9, s: 10 }],
+  WaveWrapper: [{ d: "M-11 -6Q-9 9 -6 5T-1 0Q1 -4 2 2T7 5Q9 5 11 -6" }],
+  Quantizer: [{ d: "M-10 8H-5V2H0V-4H5V-9H10" }, { d: "M-10 9C-2 8 2 -9 10 -10", color: BLUE }],
+  ShortDelay: [{ d: "M-10 7L-4 -7L2 7" }, { d: "M-3 7L3 -7L9 7", color: BLUE }],
+  Delay: [{ d: "M-10 7V-8M-4 7V-3" }, { d: "M2 7V1M8 7V4", color: BLUE }, { d: "M-11 8H11" }],
+  Diode: [{ d: "M-5 -6V6L4 0Z", fill: true }, { d: "M-11 0H11M4 -6V6" }],
+  Chorus: [{ d: circle(0, 0, 9) }, dot(0, 0, 2), ...[0, 1, 2, 3, 4, 5].map((i) => dot(5.5 * Math.cos((i * Math.PI) / 3), 5.5 * Math.sin((i * Math.PI) / 3), 1.2))],
+  InvLevShift: [{ d: "M-10 -1Q-7 -10 -5 0T0 1" }, { d: "M1 -7Q4 2 6 -7T11 -7" }, { d: "M-10 6H11M6 6V0M4 2L6 0L8 2", color: BLUE }],
+  Shaper: [{ d: "M-10 8C-6 -3 5 4 10 -9", color: BLUE }, { d: "M-10 8L10 -9" }],
+  RingMod: [{ d: "M-10 -7V7C-3 7 0 3 3 0S7 -7 11 -7M-10 -7C-3 -7 0 -3 3 0S7 7 11 7" }],
+
+  PortamentoA: [{ d: "M-10 7H-5C1 7 -1 -7 5 -7H10" }, { d: "M-5 7V-7H4", color: BLUE, dash: true }],
+
+  EventSeq: [...steps([1, 0, 1, 0], -6), ...steps([0, 1, 1, 0], 2)],
+  CtrlSeq: [bars([6, 14, 9, 16])],
+  NoteSeqA: notes([4, -1, -6, 1], "A"),
+  NoteSeqB: notes([-6, 3, -2, -7], "B"),
+};
+
+const ModuleIcon = memo(function ModuleIcon({ type }) {
+  return (
+    <svg width={26} height={26} viewBox="-12 -12 24 24" aria-hidden="true" style={{ display: "block", pointerEvents: "none" }}>
+      {(ICONS[type] || []).map((m, i) =>
+        m.t ? (
+          <text key={i} x={m.x} y={m.y} textAnchor="middle" fontSize={m.s} fontFamily={FONT} fill={m.color || INK}>
+            {m.t}
+          </text>
+        ) : (
+          <path
+            key={i}
+            d={m.d}
+            fill={m.fill ? m.color || INK : "none"}
+            stroke={m.fill && m.color ? "none" : m.color || INK}
+            strokeWidth={m.fill ? 0.5 : 1.3}
+            strokeDasharray={m.dash ? "2 2" : undefined}
+          />
+        )
+      )}
+    </svg>
+  );
+});
+
+// ─── Toolbar ────────────────────────────────────────────────────────────────
+
+const ModuleToolbar = memo(function ModuleToolbar({ onAdd }) {
+  const [chosen, setChosen] = useState(TOOLBAR_GROUPS[0].key);
+  const [hint, setHint] = useState(null); // { type, x } while the pointer is on an icon
+  const group = TOOLBAR_GROUPS.find((g) => g.key === chosen);
+
+  return (
+    // Plain divs, not buttons: a focused button would take the space bar, which
+    // is the gate.
+    <div style={{ position: "relative", zIndex: 10, height: TOOLBAR_H, flexShrink: 0, background: "#6e6e6e", borderBottom: "1px solid #000", fontFamily: FONT }}>
+      <div role="tablist" aria-label="Module groups" style={{ display: "flex", alignItems: "flex-end", height: 25, paddingLeft: 6 }}>
+        {TOOLBAR_GROUPS.map((g) => {
+          const on = g.key === chosen;
+          return (
+            <div
+              key={g.key}
+              role="tab"
+              aria-selected={on}
+              onClick={() => { setChosen(g.key); setHint(null); }}
+              style={{
+                height: on ? 23 : 20,
+                lineHeight: on ? "22px" : "20px",
+                padding: "0 11px",
+                marginRight: 1,
+                background: on ? FACE : "#838383",
+                color: INK,
+                fontSize: 16,
+                borderRadius: "4px 4px 0 0",
+                boxShadow: "inset 1px 1px 0 rgba(255,255,255,0.45), inset -1px 0 0 rgba(0,0,0,0.45)",
+                cursor: "pointer",
+              }}
+            >
+              {g.label}
+            </div>
+          );
+        })}
+      </div>
+      <div role="tabpanel" aria-label={group.label} style={{ display: "flex", height: TOOLBAR_H - 26, padding: "3px 6px", boxSizing: "border-box", background: FACE }}>
+        {group.sets.map((set, i) => (
+          <div key={set[0]} style={{ display: "flex", ...(i ? { marginLeft: 5, paddingLeft: 5, borderLeft: "1px solid #5c5c5c" } : {}) }}>
+            {set.map((type) => (
+              <div
+                key={type}
+                data-tool={type}
+                role="button"
+                aria-label={PANELS[type].title}
+                draggable
+                onClick={() => onAdd(type)}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("application/x-bored-modular", type);
+                  e.dataTransfer.effectAllowed = "copy";
+                  setHint(null);
+                }}
+                onMouseEnter={(e) => setHint({ type, x: e.currentTarget.offsetLeft })}
+                onMouseLeave={() => setHint(null)}
+                style={{
+                  padding: "3px 4px",
+                  marginRight: 1,
+                  height: 32,
+                  boxSizing: "border-box",
+                  background: hint?.type === type ? "#b9b9b9" : "#a4a4a4",
+                  boxShadow: "inset 1px 1px 0 rgba(255,255,255,0.5), inset -1px -1px 0 rgba(0,0,0,0.35)",
+                  cursor: "grab",
+                }}
+              >
+                <ModuleIcon type={type} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      {hint && (
+        <div
+          role="tooltip"
+          style={{
+            position: "absolute",
+            top: TOOLBAR_H + 2,
+            left: hint.x,
+            padding: "3px 7px",
+            background: "#ffffe1",
+            border: "1px solid #000",
+            color: INK,
+            fontSize: 15,
+            whiteSpace: "nowrap",
+            pointerEvents: "none",
+          }}
+        >
+          <b>{PANELS[hint.type].title}</b> {MODULE_DEFS[hint.type].description}
+        </div>
+      )}
+    </div>
+  );
+});
+
+export { ModuleIcon, ModuleToolbar, TOOLBAR_H };
