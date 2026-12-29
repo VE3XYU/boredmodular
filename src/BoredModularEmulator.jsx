@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
 import { PITCH_VERSION, migratePitch } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
+import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { SEQ_COLS, SEQ_STEP, formatParam, isWholeParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
@@ -604,6 +605,7 @@ const ModuleNode = memo(function ModuleNode({
 
   return (
     <g
+      data-module={id}
       transform={`translate(${moduleState.x}, ${moduleState.y})`}
       onMouseDown={(e) => {
         if (e.target.dataset?.port === "1" || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
@@ -867,7 +869,7 @@ const PortHitModule = memo(function PortHitModule({ m, onPortDragStart, onPortDr
 // Drag-preview cable: refs onto the SVG paths and a RAF loop that reads the
 // shared mousePosRef directly. Skips React reconciliation per mousemove,
 // which would otherwise re-render the entire app while a cable is being dragged.
-function CableDragPreview({ cableDrag, mousePosRef, panOffset }) {
+function CableDragPreview({ cableDrag, mousePosRef, view }) {
   const backRef = useRef(null);
   const frontRef = useRef(null);
 
@@ -875,12 +877,12 @@ function CableDragPreview({ cableDrag, mousePosRef, panOffset }) {
     if (!cableDrag) return undefined;
     let raf = 0;
     const tick = () => {
-      const mp = mousePosRef.current;
+      const end = toCanvas(mousePosRef.current, view);
       const d = cablePathD(
         cableDrag.startX,
         cableDrag.startY,
-        mp.x - panOffset.x,
-        mp.y - panOffset.y,
+        end.x,
+        end.y,
       );
       if (backRef.current) backRef.current.setAttribute("d", d);
       if (frontRef.current) frontRef.current.setAttribute("d", d);
@@ -888,7 +890,7 @@ function CableDragPreview({ cableDrag, mousePosRef, panOffset }) {
     };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, [cableDrag, mousePosRef, panOffset]);
+  }, [cableDrag, mousePosRef, view]);
 
   if (!cableDrag) return null;
   return (
@@ -919,7 +921,7 @@ export default function BoredModularEmulator() {
   // mousePos is read only by the cable drag preview, which now consumes it
   // imperatively via RAF -- keep it as a ref so mousemove doesn't re-render.
   const mousePosRef = useRef({ x: 0, y: 0 });
-  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [view, setView] = useState({ x: 0, y: 0, zoom: 1 }); // see canvasView.js
   const [isPanning, setIsPanning] = useState(false);
   const panStart = useRef({ x: 0, y: 0, ox: 0, oy: 0 });
   const [audioStarted, setAudioStarted] = useState(false);
@@ -931,11 +933,11 @@ export default function BoredModularEmulator() {
   // React.memo on every ModuleNode. Handlers only fire on user events (always
   // after a commit), so the refs are never stale when read.
   const modulesRef = useRef(modules);
-  const panOffsetRef = useRef(panOffset);
+  const viewRef = useRef(view);
   const cableDragRef = useRef(cableDrag);
   useLayoutEffect(() => {
     modulesRef.current = modules;
-    panOffsetRef.current = panOffset;
+    viewRef.current = view;
     cableDragRef.current = cableDrag;
   });
 
@@ -1011,10 +1013,9 @@ export default function BoredModularEmulator() {
         params[k] = { ...v };
       });
 
-      const candidateX = 80 + Math.random() * 200 - panOffsetRef.current.x;
-      const candidateY = 80 + Math.random() * 150 - panOffsetRef.current.y;
+      const spot = toCanvas({ x: 80 + Math.random() * 200, y: 80 + Math.random() * 150 }, viewRef.current);
       setModules((prev) => {
-        const pos = { x: candidateX, y: candidateY };
+        const pos = { ...spot };
         let attempts = 0;
         while (
           attempts < 20 &&
@@ -1328,17 +1329,14 @@ export default function BoredModularEmulator() {
   const handleDragStart = useCallback(
     (e, id) => {
       if (e.button === 1 || e.button === 2) return;
+      if (e.shiftKey || e.altKey) return; // pans the canvas, see handleSvgMouseDown
       // Fresh via the svg's capture-phase mousedown refresh.
       const rect = svgRectRef.current || refreshSvgRect();
       if (!rect) return;
       const mod = modulesRef.current.find((m) => m.id === id);
       if (!mod) return;
-      const pan = panOffsetRef.current;
-      setDragging({
-        id,
-        offsetX: e.clientX - rect.left - pan.x - mod.x,
-        offsetY: e.clientY - rect.top - pan.y - mod.y,
-      });
+      const at = toCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top }, viewRef.current);
+      setDragging({ id, offsetX: at.x - mod.x, offsetY: at.y - mod.y });
     },
     [refreshSvgRect]
   );
@@ -1431,11 +1429,10 @@ export default function BoredModularEmulator() {
       // the cache.
       const rect = refreshSvgRect();
       if (!rect) return;
-      const x = e.clientX - rect.left - panOffset.x;
-      const y = e.clientY - rect.top - panOffset.y;
-      addModuleAt(type, x, y);
+      const at = toCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top }, view);
+      addModuleAt(type, at.x, at.y);
     },
-    [panOffset, addModuleAt, refreshSvgRect]
+    [view, addModuleAt, refreshSvgRect]
   );
 
   // Mouse move
@@ -1449,26 +1446,59 @@ export default function BoredModularEmulator() {
       mousePosRef.current.y = my;
 
       if (dragging) {
+        const at = toCanvas({ x: mx, y: my }, view);
         setModules((prev) =>
           prev.map((m) => {
             if (m.id !== dragging.id) return m;
             return {
               ...m,
-              x: mx - panOffset.x - dragging.offsetX,
-              y: my - panOffset.y - dragging.offsetY,
+              x: at.x - dragging.offsetX,
+              y: at.y - dragging.offsetY,
             };
           })
         );
       }
       if (isPanning) {
-        setPanOffset({
-          x: panStart.current.ox + (e.clientX - panStart.current.x),
-          y: panStart.current.oy + (e.clientY - panStart.current.y),
-        });
+        const x = panStart.current.ox + (e.clientX - panStart.current.x);
+        const y = panStart.current.oy + (e.clientY - panStart.current.y);
+        setView((v) => ({ ...v, x, y }));
       }
     },
-    [dragging, isPanning, panOffset, refreshSvgRect]
+    [dragging, isPanning, view, refreshSvgRect]
   );
+
+  // The buttons magnify around the middle of the window, then bring the patch
+  // back in if that pushed it out.
+  const zoomTo = (zoom) => {
+    const size = refreshSvgRect();
+    if (!size) return;
+    const bounds = modules.length ? {
+      left: Math.min(...modules.map((m) => m.x)),
+      top: Math.min(...modules.map((m) => m.y)),
+      right: Math.max(...modules.map((m) => m.x + MODULE_WIDTH)),
+      bottom: Math.max(...modules.map((m) => m.y + getModuleHeight(m.type, m.params))),
+    } : null;
+    setView((v) => keepInView(zoomAt(v, { x: size.width / 2, y: size.height / 2 }, zoom), bounds, size));
+  };
+
+  // Ctrl/Cmd+wheel zooms at the pointer. Browsers report a trackpad pinch as
+  // Ctrl+wheel. React's own wheel listener is passive and could not keep the
+  // browser from zooming the whole page as well.
+  useEffect(() => {
+    const svg = svgRef.current;
+    const onWheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      if (e.buttons) return; // mid-drag
+      const rect = refreshSvgRect();
+      const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      // A mouse wheel notch is about 100, a pinch step 1 to 10. At most 5% each.
+      const delta = Math.max(-5, Math.min(5, e.deltaMode ? e.deltaY * 5 : e.deltaY));
+      setView((v) => zoomAt(v, at, v.zoom * Math.exp(-delta * 0.01)));
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [refreshSvgRect]);
 
   const handleMouseUp = useCallback(() => {
     if (dragging) {
@@ -1524,11 +1554,11 @@ export default function BoredModularEmulator() {
         }
         if (e.button === 0 && (e.shiftKey || e.altKey)) {
           setIsPanning(true);
-          panStart.current = { x: e.clientX, y: e.clientY, ox: panOffset.x, oy: panOffset.y };
+          panStart.current = { x: e.clientX, y: e.clientY, ox: view.x, oy: view.y };
         }
       }
     },
-    [panOffset, cableDrag]
+    [view, cableDrag]
   );
 
   // Keyboard trigger + musical keyboard
@@ -1732,8 +1762,8 @@ export default function BoredModularEmulator() {
     />
   ));
 
-  // Render cables. panOffset is not a dependency: cables live inside the
-  // panned <g>, so their geometry is pan-independent. Keyed by connection
+  // Render cables. view is not a dependency: cables live inside the panned
+  // and zoomed <g>, so their geometry does not depend on it. Keyed by connection
   // tuple (engine connect() rejects duplicate tuples, so tuples are unique)
   // so removing one cable doesn't re-key the rest.
   const cableElements = useMemo(() => {
@@ -1891,6 +1921,8 @@ export default function BoredModularEmulator() {
             <br />
             Shift+drag canvas to pan.
             <br />
+            Pinch or Ctrl+scroll canvas to zoom.
+            <br />
             Z / X to shift Keyboard octave.
           </div>
         </div>
@@ -1909,13 +1941,13 @@ export default function BoredModularEmulator() {
       >
         {/* Grid pattern */}
         <defs>
-          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" x={panOffset.x % 40} y={panOffset.y % 40}>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
             <circle cx="20" cy="20" r="0.8" fill="#1a1a1e" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)" />
 
-        <g transform={`translate(${panOffset.x}, ${panOffset.y})`}>
+        <g data-canvas transform={`translate(${view.x}, ${view.y}) scale(${view.zoom})`}>
           {/* Modules (rendered first, behind cables) */}
           {modules.map((m) => (
             <ModuleNode
@@ -1937,8 +1969,7 @@ export default function BoredModularEmulator() {
           </g>
 
           {/* Dragging cable */}
-          <CableDragPreview cableDrag={cableDrag} mousePosRef={mousePosRef} panOffset={panOffset} />
-
+          <CableDragPreview cableDrag={cableDrag} mousePosRef={mousePosRef} view={view} />
 
           {/* Port hit overlay — rendered last so ports are always interactive on top of cables */}
           {portHitOverlay}
@@ -1960,6 +1991,48 @@ export default function BoredModularEmulator() {
           </g>
         )}
       </svg>
+
+      {/* Magnify the canvas */}
+      <div
+        style={{
+          position: "fixed",
+          right: 14,
+          bottom: 14,
+          display: "flex",
+          background: "#222",
+          border: "1px solid #444",
+          borderRadius: 4,
+        }}
+      >
+        {[
+          { name: "Zoom out", text: "−", zoom: stepZoom(view.zoom, -1), off: view.zoom <= MIN_ZOOM },
+          { name: "Reset zoom to 100%", text: `${Math.round(view.zoom * 100)}%`, zoom: 1, wide: true },
+          { name: "Zoom in", text: "+", zoom: stepZoom(view.zoom, 1), off: view.zoom >= MAX_ZOOM },
+        ].map((b) => (
+          <button
+            key={b.name}
+            type="button"
+            aria-label={b.name}
+            title={b.name}
+            disabled={b.off}
+            onMouseDown={(e) => e.preventDefault()} // keep Space on the gate
+            onClick={() => zoomTo(b.zoom)}
+            style={{
+              width: b.wide ? 64 : 40,
+              height: 36,
+              padding: 0,
+              background: "transparent",
+              border: "none",
+              color: b.off ? "#555" : "#ddd",
+              cursor: b.off ? "default" : "pointer",
+              fontFamily: "inherit",
+              fontSize: b.wide ? 17 : 25,
+            }}
+          >
+            {b.text}
+          </button>
+        ))}
+      </div>
 
       {/* Clear-canvas confirmation — backdrop click or Escape cancels */}
       {confirmClear && (
