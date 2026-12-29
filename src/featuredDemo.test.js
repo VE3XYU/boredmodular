@@ -2,12 +2,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import AudioEngine from "./AudioEngine";
 import BoredModularEmulator from "./BoredModularEmulator";
-import { PITCH_VERSION } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION } from "./patchMigration";
 import demo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 
 // Stand in for Web Audio with nodes that accept any call. AudioParams must lack
-// connect(), and be instances of AudioParam so Note cables are recognised.
+// connect(), and be instances of AudioParam so their inputs get a knob.
 const AUDIO_PARAMS = new Set(["frequency", "detune", "gain", "Q", "offset", "pan", "delayTime"]);
 
 class StubParam {
@@ -102,7 +102,7 @@ test("a double-click loads the featured demo once", async () => {
 test("a saved patch is marked as having notes that add to the tuning", () => {
   const save = [...container.querySelectorAll("div")].find((d) => !d.children.length && d.textContent === "Save");
   act(() => { save.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
-  expect(JSON.parse(localStorage.getItem("bored-patch-1")).pitchVersion).toBe(PITCH_VERSION);
+  expect(JSON.parse(localStorage.getItem("bored-patch-1"))).toMatchObject({ pitchVersion: PITCH_VERSION, signalVersion: SIGNAL_VERSION });
 });
 
 test.each([["Polyphonic Drift", demo], ["Vowel Glide", vowelDemo]])("every setting saved in %s is one the module has", async (_, patch) => {

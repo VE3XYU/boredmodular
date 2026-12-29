@@ -1,6 +1,8 @@
 {
   "_readme": "Panels laid out as in the reference manual. Check: (1) each module matches its picture in the manual, with our extra controls in the darker strip underneath; (2) all 12 cables land on a jack; (3) hover a knob and its value shows beside it; (4) drag OscA's blue Freq display, or double-click it and type a pitch; (5) turn OscA Fine, then click the green triangle above it to reset; (6) turn OscA FMA up from 0 and the FM from OscB is heard; (7) click the Filter type buttons and the curve follows; (8) use the Partials arrows on OscSineBank.",
   "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 2,
   "modules": [
     {
       "id": "mod_1",
@@ -17,7 +19,9 @@
       "type": "LFO",
       "x": 20,
       "y": 130,
-      "params": {}
+      "params": {
+        "amount": 1
+      }
     },
     {
       "id": "mod_3",
@@ -28,7 +32,8 @@
         "frequency": 220,
         "waveform": "sawtooth",
         "fmDepth": 300,
-        "level": 0.4
+        "level": 0.4,
+        "Pitch1Atten": 0.3642
       }
     },
     {
@@ -37,7 +42,8 @@
       "x": 20,
       "y": 210,
       "params": {
-        "frequency": 110
+        "frequency": 110,
+        "Pitch2Atten": 0.5639
       }
     },
     {
@@ -47,7 +53,8 @@
       "y": 20,
       "params": {
         "frequency": 1200,
-        "resonance": 4
+        "resonance": 4,
+        "FreqMod1Atten": 0.0226
       }
     },
     {

@@ -1,5 +1,7 @@
 {
   "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 2,
   "modules": [
     {
       "id": "mod_1",
@@ -58,7 +60,7 @@
       "y": 415,
       "params": {
         "rate": 0.06,
-        "amount": 650,
+        "amount": 1,
         "waveform": "sine"
       }
     },
@@ -115,6 +117,7 @@
       "x": 295,
       "y": 140,
       "params": {
+        "frequency": 329.6276,
         "waveform": "square",
         "pwModDepth": 1,
         "level": 0.6
@@ -194,6 +197,7 @@
       "x": 570,
       "y": 140,
       "params": {
+        "frequency": 329.6276,
         "waveform": "square",
         "pwModDepth": 1,
         "level": 0.6
@@ -273,6 +277,7 @@
       "x": 845,
       "y": 140,
       "params": {
+        "frequency": 329.6276,
         "waveform": "square",
         "pwModDepth": 1,
         "level": 0.6
@@ -352,6 +357,7 @@
       "x": 1120,
       "y": 140,
       "params": {
+        "frequency": 329.6276,
         "waveform": "square",
         "pwModDepth": 1,
         "level": 0.6
@@ -398,7 +404,9 @@
       "params": {
         "frequency": 1500,
         "resonance": 3,
-        "slope": "24dB"
+        "slope": "24dB",
+        "FreqMod1Atten": 0.0628,
+        "FreqMod2Atten": 0.0628
       }
     },
     {
@@ -465,6 +473,7 @@
       "x": 570,
       "y": 600,
       "params": {
+        "frequency": 329.6276,
         "waveform": "sawtooth",
         "coarse": -12
       }
@@ -545,6 +554,7 @@
       "x": 845,
       "y": 600,
       "params": {
+        "frequency": 329.6276,
         "waveform": "sine",
         "fmDepth": 800
       }
@@ -577,6 +587,7 @@
       "x": 1120,
       "y": 480,
       "params": {
+        "frequency": 329.6276,
         "waveform": "triangle"
       }
     },

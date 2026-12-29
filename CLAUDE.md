@@ -26,7 +26,7 @@ npm run build    # production build to build/
 CI=true npm test # layout and signal-level tests (single run)
 ```
 
-Tests sit beside the source as `src/*.test.js`: panel layout (every module, built against a stubbed AudioContext), signal levels, pitch, patch migration, zoom, numbering, toolbar, knob arrows and the featured demo. They run on a small stand-in for Web Audio, so sound itself is still checked in the browser. No lint script and no typecheck. Node ≥ 16. Every push to `main` deploys the live site, and the deploy does not run the tests.
+Tests sit beside the source as `src/*.test.js`: panel layout (every module, built against a stubbed AudioContext), signal levels, pitch, patch migration, zoom, numbering, toolbar, knob arrows and the featured demo. They run on small stand-ins for Web Audio (new tests use `src/testAudio.js`), so sound itself is still checked in the browser. No lint script and no typecheck. Node ≥ 16. Every push to `main` deploys the live site, and the deploy does not run the tests.
 
 ## Architecture
 
@@ -41,7 +41,8 @@ src/
 ├── moduleNames.js            # The number after each module's name: OscA1, OscA2
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
-├── patchMigration.js         # Updates old patches on load: tuning, the Chorus's single output, and our old Filter
+├── units.js                  # The signal scale: what a note is on a cable
+├── patchMigration.js         # Updates old patches on load: signal scale, tuning, the Chorus's single output, and our old Filter
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers and FilterF do to a frequency; engine and graphs share it
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── ModuleToolbar.jsx         # The strip along the top: group tabs, and an icon per module
@@ -59,7 +60,7 @@ src/
   - `outputs: { portName: AudioNode }` — sources you connect *from*
   - `inputs: { portName: AudioNode | AudioParam | null }` — destinations you connect *to*. `null` = virtual port (see below).
   - `params: { name: { value, min, max, audioParam?, options?, label } }` — UI-facing param defs, optionally bound to an `AudioParam`
-  - Optional method hooks: `trigger()`/`releaseEnv()` (envelopes), `playNote()`/`releaseNote()` (Keyboard), `clockTick()`/`resetSeq()` (sequencers), `_recalcFreq()` (slave oscs)
+  - Optional method hooks: `trigger()`/`releaseEnv()` (envelopes), `playNote()`/`releaseNote()` (Keyboard), `clockTick()`/`resetSeq()` (sequencers), `_baseFreq(params)` (anything tuned, see "Pitch")
 - Final chain: modules → user patches → `Output` → `masterGain` → `analyser` → `ctx.destination`
 - `Output` plays `InL` on the left and `InR` on the right. A cable in only one of them plays on both sides (`_updateSides`), so a mono patch stays in the middle
 
@@ -79,7 +80,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 1. Entry in `MODULE_DEFS` (`moduleDefs.js`)
 2. Type string added to the relevant `CATEGORIES` group (sidebar order)
-3. `_create<Type>(id)` method on `AudioEngine` — return `{ id, type, node, outputNode, outputs, inputs, params, _nodes }` plus any system-specific fields (`_slaveTargets`, `_pitchTargets`, `_clockSubscribers`, etc.)
+3. `_create<Type>(id)` method on `AudioEngine` — return `{ id, type, node, outputNode, outputs, inputs, params, _nodes }` plus any system-specific fields (`...this._tuning(pitch)`, `_clockSubscribers`, etc.)
 4. `case "<Type>":` in `AudioEngine.createModule()` switch
 5. If the module needs cross-param updates, add a branch in `setParam`
 6. A `PANELS` entry (`modulePanels.js`). Without one the module still works: everything lands in the strip
@@ -106,15 +107,16 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 - Cables render *on top* of modules (SVG order: modules → cables → transparent port hit overlay last for reliable interaction over cables).
 - `CableSVG` draws a cubic Bézier with calculated sag (gravity sim). Each cable gets a random hue. Double-click to remove.
 
-### Master/Slave oscillator system
+### Signals and pitch
 
-Slave oscillators (`OscSlvA`–`E`, `OscSlvFM`, `OscSineBank`) take pitch from a master (`OscA`/`B`/`C`/`MasterOsc`) via a **virtual** `Slv → Mst` connection — no audio flows; pitch propagates through fields:
+`docs/SIGNALS.md` is the design. Every cable carries one scale: **1 is 64 units**. A note is `noteSignal(midi)`, semitones from E4 divided by 64. LFOs, envelopes and gates reach 1 at full level.
 
-- Master has `_slaveTargets[]`, `_frequency`, and a `Slv` output port
-- Slave has `_masterFreq`, `_masterModId`, `_recalcFreq()`, and a `Mst` input that maps to `null` (virtual)
-- `connect()` detects `Slv→Mst` and writes the relationship instead of calling `outputNode.connect()`. Same for disconnect.
-- Slave freq formula: `masterFreq * partials * 2^(detune/12) * 2^(fine/1200)` (with per-module variations)
-- Master param changes call `_propagateToSlaves(masterMod)` to recompute every slave's frequency
+- **`pitch-processor.js`** turns pitch signals into Hz. `_pitch(freq, limit)` makes one: patch pitch inputs into `.node`, drive an oscillator or filter from `.hz` (its own frequency is then 0), and use `.slv` as a `Slv` output. It holds pitch to ±64 semitones and filter frequency to ±128.
+- Spread `...this._tuning(pitch, baseFreq)` into the module. `setParam` ends by calling `_retune`, which sets the processor's base from `_baseFreq(params)`.
+- **Masters and slaves:** `Slv → Mst` is a real cable that carries the master's pitch, modulation included. A slave's own tuning counts from E4, so without a master it rests there. Grey cables fit nothing else, and ignore mute.
+- **FM** stays in Hz and is added after the processor, so its depth does not grow with the note.
+- **Inputs of other knobs:** `_travel(params, span)` makes a full signal move them through their whole travel. List such nodes in `_modTargets` to give the input a knob.
+- **Loops:** Web Audio silences a loop without a delay, so `connect()` puts 128 samples of delay on the cable that closes one (`_loops`), and `_openLoops` takes it out again.
 
 ### Clock / Sequencer subscriber system
 
@@ -124,17 +126,14 @@ Slave oscillators (`OscSlvA`–`E`, `OscSlvFM`, `OscSineBank`) take pitch from a
 - Sequencer `Clk` and `Rst` inputs are virtual (`null`); `connect()` recognises them and pushes onto the clock module's subscriber list.
 - ClkGen's outputs are also `ConstantSourceNode`s that pulse 0→1→0, but nothing detects an edge on a cable: patched anywhere other than a sequencer's `Clk` or `Rst`, a clock triggers nothing (see the roadmap).
 
-### Note-source pattern (Keyboard, NoteSeqA, NoteSeqB)
+### Keyboard and note sequencers
 
-These modules track their pitch and gate targets directly rather than through the standard audio graph:
-
-- `Note` output is a `ConstantSourceNode` whose offset = frequency in Hz. When `Note → Pitch1` (or any pitch input) is patched, the target is pushed onto the source's `_pitchTargets[]` and `connect()` does **not** call `outputNode.connect(inputNode)`.
-- A note **adds to** the oscillator's own tuning, as in the manual (v3.0, pages 34 and 36): E4 is 0, each key is one semitone, the input's knob scales it, and several notes sum to at most ±64. `_sendNote` passes the note on and `_retune` works out the pitch from frequency, coarse, fine and `_noteRatio`. New oscillators start at E4, so they play in tune.
-- Patches saved before this have no `pitchVersion`; `migratePitch` (`patchMigration.js`) moves their note-driven oscillators to E4 on load.
+- `Note` is a `ConstantSourceNode` holding `noteSignal(note)`, and travels like any other signal: a module in between can change it. It **adds to** the oscillator's own tuning (v3.0, pages 34 and 36). New oscillators start at E4, so they play in tune.
+- Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale.
 - `Gate` output is a real audio-rate `ConstantSourceNode` (0/1), but additionally tracks `_gateTargetEnvelopes[]`: any envelope module connected to it gets `trigger()`/`releaseEnv()` calls on note on/off.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
 
-**Keyboard tracking (KBT)** on `FilterD` and `FilterF` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which moves the frequency of every module with a `_cutoff` a semitone per key from E4, scaled by `kbt`. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
+**Keyboard tracking (KBT)** on `FilterD` and `FilterF` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which sets one shared source (`_keyboardSignal`). It feeds each filter's pitch processor through a gain that the `kbt` knob sets. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
 
 ### Coordinate system (important when changing layout)
 
@@ -163,8 +162,8 @@ These modules track their pitch and gate targets directly rather than through th
 `AudioEngine.setParam` sets the `value` and (if present) writes the linked `AudioParam`, then runs module-specific branches for cross-param updates:
 
 - `Chorus`: rate → `_lfo2.frequency`, depth → `_lfoGain2.gain`, mix → `_wet2.gain`
-- `FilterC`/`FilterE`: sync freq/res across multiple internal filters; FilterE rewires on slope change
-- `FilterD`/`FilterF`: frequency and kbt → `_recalcCutoff`, resonance → `_setResonance`, slope → `_setSlope`
+- `FilterC`/`FilterE`: sync resonance across multiple internal filters; FilterE rewires on slope change
+- `FilterD`/`FilterF`: resonance → `_setResonance`, slope → `_setSlope`
 - `VocalFilter`: a new vowel → `_setVowels`, which swaps in new waveshapers
 - `FilterBank`: each `band` → its gain, every other one upside down so that all bands together are flat
 - `EqMid`: bandwidth → Q; `EqShelving`: `band` → filter type
@@ -179,11 +178,9 @@ These modules track their pitch and gate targets directly rather than through th
 - `Diode`: `mode` sets the mix of the signal and its absolute value (`DIODE_MIX`)
 - `InvLevShift`: `inv` and `range` set one gain and one bias
 - `PortamentoA`: time → lowpass cutoff
-- `LFOA`: range multiplier on rate
 - `FormantOsc`: vowel → formant filter freqs, timbre → interpolation
-- Master oscillators (those with `_pitchParams`): frequency, coarse, fine or a pitch input's knob → `_retune`, which also updates slaves
-- Slaves: any of partials/detune/fine/octShift → `_recalcFreq()`
-- `OscSineBank`: per-partial tune/fine → `_recalcFreq()`
+- Anything with `_baseFreq` (oscillators, slaves, drums, filters, LFOA): every change → `_retune`
+- `OscSineBank`: per-partial tune/fine → the gain that sets its ratio to the master
 - Waveform/filterType params: assign directly to `node.type`
 
 When adding a module that needs sync between params, extend this method.
@@ -193,9 +190,9 @@ When adding a module that needs sync between params, extend this method.
 ## Gotchas worth knowing
 
 - **SVG vs HTML tagName casing**: `e.target.tagName` is **lowercase** for SVG elements (`"circle"`, `"rect"`) but **UPPERCASE** for HTML inside `<foreignObject>` (`"INPUT"`, `"SELECT"`). The keyboard handler checks for the latter to avoid stealing keys from form inputs.
-- **Virtual inputs are `null`**: `Mst`, `Clk`, `Rst` map to `null` in `inputs`. `connect()`/`disconnect()` must handle these cases *before* the `if (!inputNode) return false` guard.
+- **Virtual inputs are `null`**: `Clk` and `Rst` map to `null` in `inputs`. `connect()`/`disconnect()` must handle these cases *before* the `if (!inputNode) return false` guard.
 - **Oscillators always run**: every oscillator `.start()`s on creation; there's no voice allocation. Audibility is gated by amplifier envelopes, not oscillator on/off.
-- **`removeModule` cleanup**: walks `_nodes` to disconnect, clears subscriber/target arrays on both sides of master/slave and clock relationships, and stops the ClkGen timer. New modules with similar relationships need parallel cleanup or they'll leak.
+- **`removeModule` cleanup**: walks `_nodes` to disconnect, clears clock and gate subscriber lists, stops the ClkGen timer, and tells the pitch processor to stop (a worklet runs until it says it is done). New modules with similar relationships need parallel cleanup or they'll leak.
 - **e.preventDefault() on port mousedown**: required to prevent browser text selection from interfering with cable drags. The SVG has `userSelect: "none"` for the same reason.
 
 ## Known limitations (for future work)

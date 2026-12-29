@@ -13,12 +13,12 @@ The manual is the least a module does, not the most. Its limits often came from 
 - **Keep additions recognizable as ours**, listed under Coverage and not counted in the 109.
 - **Agree on each extension with Matthew first.** This is room to grow, not a reason to add things unasked.
 
-This is the only planning document. If it disagrees with something older in the git history, this file wins. Update it in the same PR as the work it describes.
+This is the only planning document; `SIGNALS.md` describes how signals work. If it disagrees with something older in the git history, this file wins. Update it in the same PR as the work it describes.
 
 ## Next
 
-1. **Signals between modules:** a design, before any code (see below).
-2. **Everything that waits on that design:** Logic, most of Control Modifier, the LFO and Envelope groups.
+1. **Signals between modules:** two more PRs, Triggers next (see below).
+2. **Everything that waits on those:** Logic, most of Control Modifier, the LFO and Envelope groups.
 3. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
@@ -51,16 +51,13 @@ The manual does not give these, so the values are our choice until Matthew has l
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has two modules of its own, not counted: `Envelope` and `Delay` (a long echo). It once had a `Filter` too; old patches open with FilterE in its place.
 
-## Design needed: signals between modules
+## Signals between modules
 
-Notes, gates and clocks do not travel through cables as signals. The engine recognizes a direct cable from a note, gate or clock source and calls the target module itself. A module placed in between breaks that: a gate through OnOff does not trigger an envelope, and a note through LevAdd does not transpose.
+The design is in `SIGNALS.md`, approved on 2026-12-29. Three PRs:
 
-The design has to settle:
-
-- how a gate, clock or pitch passes through a module in between
-- how a rising edge on a cable triggers something (envelope Gate and Retrig, LFOA Rst, ClkGen Reset)
-- one unit for pitch and modulation. Cables carry raw Web Audio values today, so an LFO at a Pitch input shifts in Hz, not semitones
-- master and slave links outside the oscillators: `Slv` on the LFOs and ClkGen, `Mst` on RandomGen and the slave LFOs
+- [x] Pitch and scale
+- [ ] Triggers
+- [ ] Clock and sequencers
 
 ## Later: opening `.pch` files
 
@@ -81,14 +78,12 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 - `KBT` on MasterOsc, OscB, OscC, SpectralOsc and FormantOsc. It is missing from OscA, LFOA and FilterE. OscC and FormantOsc show a knob where the manual has a button.
 - LFOA: the `Rst` input, the Phase knob and the Random waveform. `SlvOut` carries audio, not a slave rate.
-- FilterC: `FreqMod` and `ResMod` reach only the LP output.
 - ShortDelay: the dry signal is always mixed into `Out`, so no setting gives the manual's plain delay.
-- FilterE: `FreqMod2` does nothing at 12 dB. At 24 dB each frequency input moves only one of the two filters, and `ResMod` only the first.
 - ADSREnv: the Log curve sounds the same as Linear.
 
 **Missing inputs, outputs and buttons**
 
-- ADSREnv: `Env` output, `Amp` input, Invert. Our `Envelope` does the same job with less: retire it or give it a purpose.
+- ADSREnv: `Env` output, `Amp` input, Invert. Our `Envelope` does the same job with less and is retired in the Triggers PR.
 - OscB: pulse-width input. FormantOsc: timbre input. LFO: rate input, `Slv`, Hi/Lo/Sub.
 - ClkGen: `Reset` input and `Slv`. PortamentoA: `On` input. ShortDelay: fixed 2.65 ms output.
 - Panner: separate L and R outputs. Mixer8: -6 dB button and level light. OscSineBank: a mute per partial.
@@ -120,4 +115,4 @@ Do not file these as gaps. Opening `.pch` files may reopen some of them.
 - Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127, except on FilterF.
 - `Output` has no bus selector, because a browser has one output.
 - No Mono button on LFOs for now, while the app plays one voice.
-- Summed modulation is not limited to ±64 units, except at pitch inputs.
+- Summed modulation is limited only at pitch inputs and filter frequencies.
