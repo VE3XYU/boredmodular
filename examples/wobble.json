@@ -20,7 +20,7 @@
     },
     {
       "id": "mod_3",
-      "type": "Filter",
+      "type": "FilterE",
       "x": 600,
       "y": 80,
       "params": {
@@ -81,7 +81,7 @@
       "fromId": "mod_4",
       "fromPort": "Out",
       "toId": "mod_3",
-      "toPort": "FreqMod",
+      "toPort": "FreqMod1",
       "color": "hsl(280, 70%, 55%)"
     },
     {

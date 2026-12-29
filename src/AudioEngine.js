@@ -2,6 +2,7 @@
 // Web Audio API based modular synthesis engine
 
 import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
+import { BANK_FREQS, BANK_Q, bandwidthToQ } from "./filterCurves";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
 // Note-to-frequency conversion
@@ -59,6 +60,7 @@ class AudioEngine {
     this.masterGain = null;
     this.analyser = null;
     this.scopeData = new Float32Array(256);
+    this._keyboardNote = null; // { id, note }: the last note played, for KBT
     this.isRunning = false;
   }
 
@@ -95,6 +97,7 @@ class AudioEngine {
     this._workletReady = Promise.all([
       this.ctx.audioWorklet.addModule(`${base}/pulse-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/sync-osc-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/one-pole-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -107,7 +110,7 @@ class AudioEngine {
 
   async createModule(id, type) {
     if (!this.ctx) this.init();
-    if (type === 'OscSlvB' || type === 'OscA' || type === 'OscSlvA' || type === 'OscSlvFM' || type === 'OscSineBank') {
+    if (type === 'OscSlvB' || type === 'OscA' || type === 'OscSlvA' || type === 'OscSlvFM' || type === 'OscSineBank' || type === 'FilterA' || type === 'FilterB') {
       await this._workletReady;
     }
     let mod;
@@ -115,9 +118,14 @@ class AudioEngine {
       case "OscA": mod = this._createOscA(id); break;
       case "OscB": mod = this._createOscB(id); break;
       case "OscC": mod = this._createOscC(id); break;
-      case "Filter": mod = this._createFilter(id); break;
+      case "FilterA": mod = this._createOnePole(id, type, "lowpass"); break;
+      case "FilterB": mod = this._createOnePole(id, type, "highpass"); break;
       case "FilterC": mod = this._createFilterC(id); break;
+      case "FilterD": mod = this._createFilterD(id); break;
       case "FilterE": mod = this._createFilterE(id); break;
+      case "FilterBank": mod = this._createFilterBank(id); break;
+      case "EqMid": mod = this._createEqMid(id); break;
+      case "EqShelving": mod = this._createEqShelving(id); break;
       case "Envelope": mod = this._createEnvelope(id); break;
       case "ADSREnv": mod = this._createADSREnv(id); break;
       case "LFO": mod = this._createLFO(id); break;
@@ -1108,20 +1116,18 @@ class AudioEngine {
 
   // ── Filters ──────────────────────────────────────────────────────────────
 
-  _createFilter(id) {
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 1200;
-    filter.Q.value = 4;
+  // FilterA and FilterB: 6 dB per octave, no resonance.
+  _createOnePole(id, type, mode) {
+    const node = new AudioWorkletNode(this.ctx, "one-pole-processor", { processorOptions: { mode } });
+    const cutoff = node.parameters.get("frequency");
+    cutoff.value = 504;
     return {
-      id, type: "Filter", node: filter, outputNode: filter,
-      outputs: { Out: filter },
-      inputs: { In: filter, FreqMod: filter.frequency, ResMod: filter.Q },
-      _nodes: [filter],
+      id, type, node, outputNode: node,
+      outputs: { Out: node },
+      inputs: { In: node },
+      _nodes: [node],
       params: {
-        frequency: { value: 1200, min: 10, max: 15800, audioParam: filter.frequency, label: "Freq" },
-        resonance: { value: 4, min: 0.1, max: 30, audioParam: filter.Q, label: "Res" },
-        filterType: { value: "lowpass", options: ["lowpass", "highpass", "bandpass", "notch"], label: "Type" },
+        frequency: { value: 504, min: 12, max: 20000, taper: "log", audioParam: cutoff, label: "Freq" },
       },
     };
   }
@@ -1184,6 +1190,151 @@ class AudioEngine {
         gainComp: { value: "off", options: ["off", "on"], label: "GComp" },
       },
     };
+  }
+
+  // Three filters on one input. `cutoff` is the frequency of all three, so the
+  // modulation input moves every output.
+  _createFilterD(id) {
+    const input = this._gain(1);
+    const cutoff = this._amount(330);
+    const [hp, bp, lp] = ["highpass", "bandpass", "lowpass"].map((type) => {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = 0;
+      cutoff.connect(filter.frequency);
+      input.connect(filter);
+      return filter;
+    });
+    const mod = {
+      id, type: "FilterD", node: input, outputNode: lp,
+      outputs: { HP: hp, BP: bp, LP: lp },
+      inputs: { In: input, FreqMod: cutoff.offset },
+      _nodes: [input, cutoff, hp, bp, lp],
+      _filters: [hp, bp, lp],
+      params: {
+        frequency: { value: 330, min: 10, max: 15800, taper: "log", label: "Freq" },
+        kbt: { value: 1, min: 0, max: 2, label: "KBT" },
+        resonance: { value: 0, min: 0, max: 30, label: "Res" },
+      },
+      _recalcCutoff: () => {
+        const hz = mod.params.frequency.value * this._keyboardRatio(mod.params.kbt.value);
+        cutoff.offset.setValueAtTime(hz, this.ctx.currentTime);
+      },
+      // The lowpass and highpass take their Q in dB, the bandpass as a ratio.
+      _setResonance: (dB) => {
+        [hp, lp].forEach((f) => f.Q.setValueAtTime(dB, this.ctx.currentTime));
+        bp.Q.setValueAtTime(Math.pow(10, dB / 20), this.ctx.currentTime);
+      },
+    };
+    mod._recalcCutoff();
+    mod._setResonance(0);
+    return mod;
+  }
+
+  // KBT is wired to the Keyboard without a cable. At 1 ("Key") a frequency moves
+  // a semitone per key, counted from E4.
+  _keyboardRatio(amount) {
+    if (!this._keyboardNote) return 1;
+    return Math.pow(2, (amount * (this._keyboardNote.note - E4_NOTE)) / 12);
+  }
+
+  _trackKeyboard(keyboardNote) {
+    this._keyboardNote = keyboardNote;
+    this.modules.forEach((mod) => mod._recalcCutoff?.());
+  }
+
+  // The B button: `input` goes on to the module's own processing, which ends in
+  // `processed`, or straight to the output.
+  _bypass(input, processed) {
+    const output = this._gain(1);
+    const wet = this._gain(1);
+    const dry = this._gain(0);
+    processed.connect(wet);
+    input.connect(dry);
+    [wet, dry].forEach((g) => g.connect(output));
+    return { output, wet, dry, param: { value: "off", options: ["off", "on"], label: "Bypass" } };
+  }
+
+  // Fourteen bands side by side, each with its own level (see filterCurves.js).
+  _createFilterBank(id) {
+    const input = this._gain(1);
+    const sum = this._gain(1);
+    const nodes = [];
+    const bands = BANK_FREQS.map((freq, i) => {
+      const [first, second] = [0, 1].map(() => {
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = freq;
+        filter.Q.value = BANK_Q;
+        return filter;
+      });
+      const level = this._gain(i % 2 ? -1 : 1);
+      input.connect(first);
+      first.connect(second);
+      second.connect(level);
+      level.connect(sum);
+      nodes.push(first, second, level);
+      return level;
+    });
+    const bypass = this._bypass(input, sum);
+    return {
+      id, type: "FilterBank", node: input, outputNode: bypass.output,
+      outputs: { Out: bypass.output },
+      inputs: { In: input },
+      _nodes: [input, sum, ...nodes, bypass.output, bypass.wet, bypass.dry],
+      _bands: bands,
+      _bypass: bypass,
+      params: {
+        ...Object.fromEntries(BANK_FREQS.map((freq, i) => [`band${i + 1}`, { value: 1, min: 0, max: 1, label: `${freq} Hz` }])),
+        bypass: bypass.param,
+      },
+    };
+  }
+
+  // What the two equalizers share: a level knob on the input, one filter, the B
+  // button and a light that shows the level going out.
+  _createEq(id, type, filterType, params) {
+    const input = this._gain(1);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = 471;
+    filter.gain.value = 0;
+    input.connect(filter);
+    const bypass = this._bypass(input, filter);
+    const meter = this.ctx.createAnalyser();
+    meter.fftSize = 4096; // longer than the light takes to look again
+    bypass.output.connect(meter);
+    const samples = new Float32Array(4096);
+    return {
+      id, type, node: input, outputNode: bypass.output,
+      outputs: { Out: bypass.output },
+      inputs: { In: input },
+      _nodes: [input, filter, bypass.output, bypass.wet, bypass.dry, meter],
+      _filter: filter,
+      _bypass: bypass,
+      _meter: meter,
+      peakLevel: () => {
+        meter.getFloatTimeDomainData(samples);
+        return samples.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0);
+      },
+      params: {
+        frequency: { value: 471, min: 20, max: 16000, taper: "log", audioParam: filter.frequency, label: "Freq" },
+        eqGain: { value: 0, min: -18, max: 18, audioParam: filter.gain, label: "Gain" },
+        ...params,
+        InAtten: { value: 1, min: 0, max: 1, audioParam: input.gain, label: "In Atn", curve: "I" },
+        bypass: bypass.param,
+      },
+    };
+  }
+
+  _createEqMid(id) {
+    const mod = this._createEq(id, "EqMid", "peaking", { bandwidth: { value: 1, min: 0.02, max: 2, label: "BW" } });
+    mod._filter.Q.value = bandwidthToQ(1);
+    return mod;
+  }
+
+  _createEqShelving(id) {
+    return this._createEq(id, "EqShelving", "lowshelf", { band: { value: "lo", options: ["hi", "lo"], label: "Band" } });
   }
 
   // ── Modulators ───────────────────────────────────────────────────────────
@@ -2424,6 +2575,7 @@ class AudioEngine {
         gateOut.offset.setValueAtTime(1, now);
         velOut.offset.setValueAtTime(0.8, now);
         kbd._currentNote = midiNote;
+        this._trackKeyboard({ id, note: midiNote + octShift });
         this._sendNote(kbd, midiNote + octShift);
         // Trigger connected envelopes
         kbd._gateTargetEnvelopes.forEach(envId => {
@@ -2658,6 +2810,7 @@ class AudioEngine {
       try { n.disconnect(); } catch (e) {}
     });
     this.modules.delete(id);
+    if (this._keyboardNote?.id === id) this._trackKeyboard(null);
   }
 
   getScopeData() {
@@ -2776,6 +2929,24 @@ class AudioEngine {
         }
         mod._output.gain.setValueAtTime(comp, this.ctx.currentTime);
       }
+    }
+    if (mod.type === "FilterD") {
+      if (paramName === "resonance") mod._setResonance(value);
+      else if (paramName !== "FreqModAtten") mod._recalcCutoff();
+    }
+    if (mod._bands && paramName.startsWith("band")) {
+      const i = Number(paramName.slice(4)) - 1;
+      mod._bands[i].gain.setValueAtTime(i % 2 ? -value : value, this.ctx.currentTime);
+    }
+    if (mod.type === "EqMid" && paramName === "bandwidth") {
+      mod._filter.Q.setValueAtTime(bandwidthToQ(value), this.ctx.currentTime);
+    }
+    if (mod.type === "EqShelving" && paramName === "band") {
+      mod._filter.type = value === "hi" ? "highshelf" : "lowshelf";
+    }
+    if (mod._bypass && paramName === "bypass") {
+      mod._bypass.wet.gain.setValueAtTime(value === "on" ? 0 : 1, this.ctx.currentTime);
+      mod._bypass.dry.gain.setValueAtTime(value === "on" ? 1 : 0, this.ctx.currentTime);
     }
     // XFade: update both gains inversely
     if (mod.type === "XFade" && paramName === "fade") {

@@ -148,14 +148,23 @@ const MODULE_DEFS = {
     description: "Percussive oscillator - Click and punch",
   },
   // ── Filters ──
-  Filter: {
-    label: "Filter",
+  FilterA: {
+    label: "FiltA",
     category: "filter",
     color: "#2a7",
     inputs: ["In"],
     outputs: ["Out"],
-    modInputs: ["FreqMod", "ResMod"],
-    description: "Multi-mode filter with resonance",
+    modInputs: [],
+    description: "Static lowpass, 6 dB per octave",
+  },
+  FilterB: {
+    label: "FiltB",
+    category: "filter",
+    color: "#2a7",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Static highpass, 6 dB per octave",
   },
   FilterC: {
     label: "FiltC",
@@ -166,6 +175,15 @@ const MODULE_DEFS = {
     modInputs: ["FreqMod", "ResMod"],
     description: "Static 3-output multimode filter",
   },
+  FilterD: {
+    label: "FiltD",
+    category: "filter",
+    color: "#2b9",
+    inputs: ["In"],
+    outputs: ["HP", "BP", "LP"],
+    modInputs: ["FreqMod"],
+    description: "Dynamic 3-output multimode filter",
+  },
   FilterE: {
     label: "FiltE",
     category: "filter",
@@ -174,6 +192,33 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: ["FreqMod1", "FreqMod2", "ResMod"],
     description: "Dynamic filter with slope select",
+  },
+  FilterBank: {
+    label: "FBank",
+    category: "filter",
+    color: "#3a9",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "14 fixed bands, each with its own level",
+  },
+  EqMid: {
+    label: "EqMid",
+    category: "filter",
+    color: "#3a8",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Equalizer: lifts or cuts a band",
+  },
+  EqShelving: {
+    label: "EqShlv",
+    category: "filter",
+    color: "#3a8",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: [],
+    description: "Equalizer: lifts or cuts the treble or bass",
   },
   // ── Modulators ──
   Envelope: {
@@ -516,7 +561,7 @@ const MODULE_DEFS = {
 
 const CATEGORIES = [
   { key: "oscillator", label: "Oscillators", modules: ["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc", "OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM", "Noise", "PercOsc", "DrumSynth"] },
-  { key: "filter", label: "Filters", modules: ["Filter", "FilterC", "FilterE"] },
+  { key: "filter", label: "Filters", modules: ["FilterA", "FilterB", "FilterC", "FilterD", "FilterE", "FilterBank", "EqMid", "EqShelving"] },
   { key: "modulator", label: "Modulators", modules: ["Envelope", "ADSREnv", "LFO", "LFOA", "ClkGen", "RandomGen", "PortamentoA", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
   { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner", "Fade1to2", "Fade2to1", "LevMult", "LevAdd", "OnOff", "Switch4to1", "Switch1to4"] },
   { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper", "Clip", "Overdrive", "WaveWrapper", "Quantizer", "Diode", "InvLevShift", "RingMod"] },
@@ -524,14 +569,14 @@ const CATEGORIES = [
 ];
 
 // The toolbar's tabs: the manual's module groups in its order, each split into
-// sets with a line between them. Logic joins once it has a module. Envelope,
-// Filter and Delay are our own, so they come last in the group they suit.
+// sets with a line between them. Logic joins once it has a module. Envelope
+// and Delay are our own, so they come last in the group they suit.
 const TOOLBAR_GROUPS = [
   { key: "io", label: "In/Out", sets: [["Keyboard"], ["Output"]] },
   { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
   { key: "lfo", label: "LFO", sets: [["LFOA", "LFO"], ["ClkGen"], ["RandomGen"]] },
   { key: "env", label: "Env", sets: [["ADSREnv"], ["Envelope"]] },
-  { key: "filter", label: "Filter", sets: [["FilterC"], ["FilterE"], ["Filter"]] },
+  { key: "filter", label: "Filter", sets: [["FilterA", "FilterB", "FilterC"], ["FilterD", "FilterE"], ["FilterBank"], ["EqMid", "EqShelving"]] },
   { key: "mixer", label: "Mixer", sets: [["Mixer3", "Mixer8"], ["GainControl", "XFade", "Panner", "Fade1to2", "Fade2to1"], ["LevMult", "LevAdd"], ["OnOff", "Switch4to1", "Switch1to4"], ["Amplifier"]] },
   { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "Diode", "Chorus"], ["InvLevShift"], ["Shaper"], ["RingMod"], ["Delay"]] },
   { key: "ctrl", label: "Ctrl", sets: [["PortamentoA"]] },
@@ -634,8 +679,8 @@ const PORT_ATTENUATOR_TYPES = {
   PercOsc: { PitchMod: "II" }, // Amp fixed 1:1, Trig audio-rate trigger (no curve)
   DrumSynth: { PitchMod: "II", VelMod: "I" }, // Trig is logic
   // Filters
-  Filter: { FreqMod: "III", ResMod: "I" },
   FilterC: { FreqMod: "III", ResMod: "I" },
+  FilterD: { FreqMod: "III" },
   FilterE: { FreqMod1: "III", FreqMod2: "III", ResMod: "I" },
   // Modulators (Gate/Retrig/Rst are logic, no attenuators)
   LFOA: { RateMod: "II" },

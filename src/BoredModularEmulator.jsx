@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
-import { PITCH_VERSION, migratePitch, migrateStereo } from "./patchMigration";
+import { PITCH_VERSION, migrateFilter, migratePitch, migrateStereo } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
@@ -17,16 +17,19 @@ import {
   getModuleLayout,
   getPortPosition,
   migratePosition,
+  sliderAsKnob,
 } from "./moduleLayout";
 import { ModuleToolbar, TOOLBAR_H } from "./ModuleToolbar";
 import {
   ArrowPair,
   FONT,
   LcdDisplay,
+  LevelLight,
   PanelButton,
   PanelFace,
   PanelGraph,
   PanelSelect,
+  PanelSlider,
   ParamNumericInput,
   Port,
   ResetMark,
@@ -572,7 +575,7 @@ const ModuleNode = memo(function ModuleNode({
       };
       overRef.current = key;
       turning(true);
-      startValueDrag(e, { ...params[key], onChange: (v) => setParam(key, v), onEnd: () => turning(false) });
+      startValueDrag(e, { ...params[key], travel: layout.sliders.get(key)?.h, onChange: (v) => setParam(key, v), onEnd: () => turning(false) });
     },
     onDoubleClick: (e) => {
       e.stopPropagation();
@@ -597,7 +600,9 @@ const ModuleNode = memo(function ModuleNode({
   };
   const toggleStep = (arr) => (i) => editPattern(arr, i, !liveMod?.[arr][i]);
 
-  const hotKnob = layout.knobs.get(hotParam);
+  const hotSlider = layout.sliders.get(hotParam);
+  const hotKnob = layout.knobs.get(hotParam) || (hotSlider && sliderAsKnob(hotSlider));
+  const readLevel = useCallback(() => engine.current?.modules?.get(id)?.peakLevel?.() || 0, [engine, id]);
 
   const ports = [
     ...(def.inputs || []).map((port) => ({ port, kind: "input" })),
@@ -699,6 +704,15 @@ const ModuleNode = memo(function ModuleNode({
         );
       })}
 
+      {[...layout.sliders].map(([key, at]) => params[key] && (
+        <PanelSlider key={key} {...at} name={key} param={params[key]} color={def.color} {...knobHover(key)} {...knobTurn(key)} />
+      ))}
+      {panel.presets.map(({ text, values, ...at }) => (
+        <PanelButton key={text} {...at} text={text} title={`${text}: set every slider`}
+          onClick={() => Object.entries(values).forEach(([key, v]) => setParam(key, v))} />
+      ))}
+      {panel.light && <LevelLight x={panel.light[0]} y={panel.light[1]} readLevel={readLevel} />}
+
       {panel.piano && (
         <PianoKeys piano={panel.piano} onPlay={(n) => liveMod?.playNote?.(n)} onRelease={(n) => liveMod?.releaseNote?.(n)} />
       )}
@@ -753,7 +767,11 @@ const ModuleNode = memo(function ModuleNode({
           {overlay && createPortal(
             <g data-knob-arrows transform={`translate(${moduleState.x}, ${moduleState.y})`} {...knobHover(hotParam)}>
               {/* Stands in for the knob, so a cable across it does not end the hover */}
-              <circle cx={hotKnob.x} cy={hotKnob.y} r={hotKnob.r} fill="transparent" style={{ cursor: "ns-resize" }} {...knobTurn(hotParam)} />
+              {hotSlider ? (
+                <rect x={hotSlider.x} y={hotSlider.y} width={hotSlider.w} height={hotSlider.h} fill="transparent" style={{ cursor: "ns-resize" }} {...knobTurn(hotParam)} />
+              ) : (
+                <circle cx={hotKnob.x} cy={hotKnob.y} r={hotKnob.r} fill="transparent" style={{ cursor: "ns-resize" }} {...knobTurn(hotParam)} />
+              )}
               <ArrowPair {...getKnobArrowBox(hotKnob)} dir="knob"
                 onStep={(d) => setParam(hotParam, stepKnob(type, hotParam, params, d))} />
             </g>,
@@ -1107,7 +1125,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateStereo(migratePitch(patch));
+      patch = migrateFilter(migrateStereo(migratePitch(patch)));
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));

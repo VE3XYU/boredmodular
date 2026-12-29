@@ -42,7 +42,7 @@
     },
     {
       "id": "mod_5",
-      "type": "Filter",
+      "type": "FilterE",
       "x": 550,
       "y": 20,
       "params": {
@@ -98,7 +98,7 @@
       "fromId": "mod_2",
       "fromPort": "Out",
       "toId": "mod_5",
-      "toPort": "FreqMod"
+      "toPort": "FreqMod1"
     },
     {
       "fromId": "mod_2",

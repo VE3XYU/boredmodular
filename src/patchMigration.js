@@ -25,6 +25,23 @@ export function migrateStereo(patch) {
   };
 }
 
+// We had a Filter of our own until FilterE could do all it did.
+const FILTER_NAMES = { FreqMod: "FreqMod1", FreqModAtten: "FreqMod1Atten" };
+export function migrateFilter(patch) {
+  const filters = new Set(patch.modules.filter((m) => m.type === "Filter").map((m) => m.id));
+  if (!filters.size) return patch;
+  const rename = (name) => (Object.prototype.hasOwnProperty.call(FILTER_NAMES, name) ? FILTER_NAMES[name] : name);
+  return {
+    ...patch,
+    modules: patch.modules.map((m) => (m.type !== "Filter" ? m : {
+      ...m,
+      type: "FilterE",
+      params: Object.fromEntries(Object.entries(m.params || {}).map(([key, v]) => [rename(key), v])),
+    })),
+    connections: (patch.connections || []).map((c) => (filters.has(c.toId) ? { ...c, toPort: rename(c.toPort) } : c)),
+  };
+}
+
 export function migratePitch(patch) {
   if (patch.pitchVersion >= PITCH_VERSION) return patch;
   const types = new Map(patch.modules.map((m) => [m.id, m.type]));

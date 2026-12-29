@@ -1,0 +1,241 @@
+{
+  "_readme": "The six new filters and equalizers, all fed by one sawtooth. A dull drone should be heard as soon as it loads. Check: (1) upper 4-1Switch: 1 is FilterA (dull), 2 FilterB (thin), 3 FilterD, 4 Filter Bank (like a vowel); (2) on FilterD, play A to K: the tone keeps its brightness from key to key with KBT at Key, and gets duller up the keyboard with KBT at Off; (3) turn the small knob at FilterD's blue jack to either side and the LFO moves the cutoff; (4) lower 4-1Switch on 2 is FilterD's BP output at the same cutoff; (5) lower switch on 3 is EqMid: turn Freq and a peak sweeps through the sound; (6) lower switch on 4 is EqShelving: Hi and Lo pick the treble or the bass; (7) B on Filter Bank and the equalizers gives back the plain sawtooth; (8) Min and Max move every slider of Filter Bank at once.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_2",
+      "type": "OscB",
+      "x": 20,
+      "y": 110,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 0.4
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "LFO",
+      "x": 20,
+      "y": 260,
+      "params": {
+        "rate": 0.3,
+        "amount": 600,
+        "waveform": "sine"
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "FilterA",
+      "x": 300,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_5",
+      "type": "FilterB",
+      "x": 300,
+      "y": 60,
+      "params": {}
+    },
+    {
+      "id": "mod_6",
+      "type": "FilterD",
+      "x": 300,
+      "y": 100,
+      "params": {
+        "frequency": 900,
+        "resonance": 14,
+        "FreqModAtten": 0.0
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "FilterBank",
+      "x": 300,
+      "y": 185,
+      "params": {
+        "band1": 0,
+        "band2": 0,
+        "band3": 1,
+        "band4": 0.2,
+        "band5": 0,
+        "band6": 0.2,
+        "band7": 1,
+        "band8": 0.8,
+        "band9": 0,
+        "band10": 0,
+        "band11": 0.7,
+        "band12": 0.8,
+        "band13": 0,
+        "band14": 0
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "EqMid",
+      "x": 300,
+      "y": 300,
+      "params": {
+        "frequency": 1000,
+        "eqGain": 15,
+        "bandwidth": 0.5
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "EqShelving",
+      "x": 300,
+      "y": 370,
+      "params": {
+        "frequency": 471,
+        "eqGain": -12,
+        "band": "lo"
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "Switch4to1",
+      "x": 580,
+      "y": 20,
+      "params": {
+        "select": "1"
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "Switch4to1",
+      "x": 580,
+      "y": 100,
+      "params": {
+        "select": "1"
+      }
+    },
+    {
+      "id": "mod_12",
+      "type": "Output",
+      "x": 580,
+      "y": 200,
+      "params": {
+        "level": 0.5
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Note",
+      "toId": "mod_2",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "FreqMod"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_9",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "LP",
+      "toId": "mod_10",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "BP",
+      "toId": "mod_11",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "InR"
+    }
+  ]
+}
