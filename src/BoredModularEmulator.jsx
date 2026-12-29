@@ -1467,7 +1467,7 @@ export default function BoredModularEmulator() {
     [dragging, isPanning, view, refreshSvgRect]
   );
 
-  // The buttons magnify around the middle of the window, then bring the patch
+  // The buttons zoom around the middle of the window, then bring the patch
   // back in if that pushed it out.
   const zoomTo = (zoom) => {
     const size = refreshSvgRect();
@@ -1552,7 +1552,10 @@ export default function BoredModularEmulator() {
           setCableDrag(null);
           return;
         }
-        if (e.button === 0 && (e.shiftKey || e.altKey)) {
+        // The background is whatever lies outside the canvas <g>. With Shift or
+        // Alt, a module can be grabbed to pan as well.
+        const onBackground = !e.target.closest("[data-canvas]");
+        if (e.button === 0 && (onBackground || e.shiftKey || e.altKey)) {
           setIsPanning(true);
           panStart.current = { x: e.clientX, y: e.clientY, ox: view.x, oy: view.y };
         }
@@ -1919,7 +1922,7 @@ export default function BoredModularEmulator() {
             <br />
             Double-click value to type exact number.
             <br />
-            Shift+drag canvas to pan.
+            Drag the background to pan.
             <br />
             Pinch or Ctrl+scroll canvas to zoom.
             <br />
@@ -1945,7 +1948,7 @@ export default function BoredModularEmulator() {
             <circle cx="20" cy="20" r="0.8" fill="#1a1a1e" />
           </pattern>
         </defs>
-        <rect width="100%" height="100%" fill="url(#grid)" />
+        <rect width="100%" height="100%" fill="url(#grid)" style={{ cursor: isPanning ? "grabbing" : cableDrag ? "default" : "grab" }} />
 
         <g data-canvas transform={`translate(${view.x}, ${view.y}) scale(${view.zoom})`}>
           {/* Modules (rendered first, behind cables) */}

@@ -80,9 +80,19 @@ const wheel = (deltaY, more) => {
   return e;
 };
 
+test("the buttons shrink the canvas in steps too, down to 25%", () => {
+  click(button("Zoom out"));
+  expect(view().zoom).toBe(0.95);
+  expect(button("Reset zoom").textContent).toBe("95%");
+  for (let i = 0; i < 20; i++) click(button("Zoom out"));
+  expect(view().zoom).toBe(0.25);
+  expect(button("Zoom out").disabled).toBe(true);
+  click(button("Reset zoom"));
+  expect(view().zoom).toBe(1);
+});
+
 test("the buttons magnify the canvas in steps, and the number goes back to 100%", () => {
   expect(view()).toEqual({ x: 0, y: 0, zoom: 1 });
-  expect(button("Zoom out").disabled).toBe(true);
   click(button("Zoom in"));
   expect(view().zoom).toBe(1.05);
   expect(button("Reset zoom").textContent).toBe("105%");
@@ -154,4 +164,34 @@ test("shift+drag over a module pans the canvas and leaves the module where it is
   expect(modules()[0].getAttribute("transform")).toBe(place);
   expect(view().x - v.x).toBeCloseTo(60);
   expect(view().y - v.y).toBeCloseTo(30);
+});
+
+const background = () => [...svg().children].find((el) => el.tagName === "rect");
+
+test.each([0.5, 1, 2])("dragging the background pans the canvas by as much as the pointer moves, at zoom %s", (zoom) => {
+  const steps = Math.round(Math.abs(zoom - 1) * 20);
+  for (let i = 0; i < steps; i++) click(button(zoom < 1 ? "Zoom out" : "Zoom in"));
+  expect(view().zoom).toBe(zoom);
+  const v = view();
+  const place = modules()[0].getAttribute("transform");
+  mouse(background(), "mousedown", 900, 400);
+  mouse(svg(), "mousemove", 850, 420);
+  mouse(svg(), "mousemove", 800, 430);
+  mouse(window, "mouseup", 100, 430); // let go over the sidebar
+  mouse(svg(), "mousemove", 700, 500);
+  expect(view().x - v.x).toBeCloseTo(-100);
+  expect(view().y - v.y).toBeCloseTo(30);
+  expect(modules()[0].getAttribute("transform")).toBe(place);
+});
+
+test("dragging a module does not pan, and the right button does not either", () => {
+  const v = view();
+  const { x, y } = corner(modules()[0]);
+  mouse(modules()[0].querySelector("rect"), "mousedown", x + 30, y + 10);
+  mouse(svg(), "mousemove", x + 90, y + 50);
+  mouse(svg(), "mouseup", x + 90, y + 50);
+  mouse(background(), "mousedown", 900, 400, { button: 2 });
+  mouse(svg(), "mousemove", 800, 430);
+  mouse(svg(), "mouseup", 800, 430);
+  expect(view()).toEqual(v);
 });

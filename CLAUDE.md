@@ -179,5 +179,5 @@ When adding a module that needs sync between params, extend this method.
 ## Known limitations (for future work)
 
 - **No MIDI input** — pitch comes from `Keyboard` (computer keys) and sequencers only.
-- **Zoom only magnifies** — 100% to 300% in steps of 5% (`canvasView.js`). It is not saved with the patch or between visits.
+- **Zoom is not saved** — 25% to 300% in steps of 5% (`canvasView.js`), back at 100% on every visit.
 - **Connection type checking is minimal** — any output can connect to any input that isn't already filled. Audio-into-modulation usually works but may sound surprising.

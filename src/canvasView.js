@@ -1,7 +1,7 @@
 // The canvas view: { x, y, zoom }. A canvas point p is drawn at x + p.x * zoom,
 // y + p.y * zoom, measured from the svg's top left corner.
 
-const MIN_ZOOM = 1;
+const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
 const STEP = 5; // percent
 
