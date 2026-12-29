@@ -1,0 +1,235 @@
+{
+  "_readme": "Notes and modulation as real signals in cables. A short melody over a slowly bending two-note drone should be heard as soon as it loads. Check: (1) turn the knob on LevAdd: the melody moves up and down, a semitone per unit, and stays in tune with itself; (2) LevAdd at 0 plays the notes as written in NoteSeqA; (3) turn MasterOsc's Pitch1 knob down to 0: both slaves stop bending, because they follow everything their master does; (4) turn MasterOsc Coarse: both slaves move and keep their fifth; (5) Amt on the LFO goes from 0 to 1, and 1 is full level.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 2,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 60
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "NoteSeqA",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "steps": 8
+      },
+      "internalState": {
+        "pitchValues": [
+          52,
+          55,
+          59,
+          62,
+          64,
+          62,
+          59,
+          55,
+          52,
+          55,
+          59,
+          62,
+          64,
+          62,
+          59,
+          55
+        ],
+        "gatePattern": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "LevAdd",
+      "x": 560,
+      "y": 20,
+      "params": {
+        "unipolar": "off",
+        "offset": 12
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "OscB",
+      "x": 560,
+      "y": 140,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "ADSREnv",
+      "x": 840,
+      "y": 20,
+      "params": {
+        "attack": 0.01,
+        "decay": 0.3,
+        "sustain": 0.4,
+        "release": 0.4
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "LFO",
+      "x": 20,
+      "y": 400,
+      "params": {
+        "rate": 0.5,
+        "waveform": "sine"
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "MasterOsc",
+      "x": 290,
+      "y": 400,
+      "params": {
+        "coarse": -24,
+        "Pitch1Atten": 0.25
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "OscSlvC",
+      "x": 560,
+      "y": 400,
+      "params": {
+        "level": 0.3
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "OscSlvD",
+      "x": 560,
+      "y": 560,
+      "params": {
+        "detune": 7,
+        "level": 0.3
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "Mixer3",
+      "x": 840,
+      "y": 400,
+      "params": {
+        "level1": 0.7,
+        "level2": 0.6,
+        "level3": 0.6
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "Output",
+      "x": 1120,
+      "y": 400,
+      "params": {
+        "level": 0.6
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_2",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Note",
+      "toId": "mod_3",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Gate",
+      "toId": "mod_5",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Slv",
+      "toId": "mod_8",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Slv",
+      "toId": "mod_9",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "InR"
+    }
+  ]
+}

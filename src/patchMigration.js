@@ -197,8 +197,11 @@ export function migrateSignals(patch) {
       const [lowest, own] = PITCHED_AT.get(module.type) || OSCILLATOR;
       const at = own((key, fallback) => readParam(module, key, fallback));
       const distance = Math.abs(reach);
-      const octaves = Math.log2(Math.max(lowest, Math.min(at + distance, 20000)) / Math.max(lowest, at - distance));
-      gain = (Math.sign(reach) * Math.max(0, octaves) * 6) / FULL_SEMITONES;
+      const [top, bottom] = [Math.min(at + distance, 20000), at - distance].map((hz) => Math.max(lowest, hz));
+      // As many semitones up as down. A sweep that ran into the bottom would
+      // rise far too high that way, so it goes up at most twice as far as it did.
+      const octaves = Math.max(0, Math.min(Math.log2(top / bottom) / 2, 2 * Math.log2(top / at)));
+      gain = (Math.sign(reach) * octaves * 12) / FULL_SEMITONES;
     }
     // FilterE is two filters in a row at 24 dB, and each input moved one of them.
     if (module.type === "FilterE" && (kind === "hz" || kind === "travel")) {

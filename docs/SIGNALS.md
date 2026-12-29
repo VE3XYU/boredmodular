@@ -118,7 +118,7 @@ A new `signalVersion` in saved patches marks the new scale. Older patches conver
 | Old setting | Becomes |
 |---|---|
 | LFO `Amt` and the knob on the input it feeds | together, the same amount of modulation on the new scale. Where the target has no knob, `Amt` keeps its value, up to 1 |
-| Swing in Hz at a pitch or filter input | semitones: the same distance from lowest to highest, centred on the knob |
+| Swing in Hz at a pitch or filter input | semitones: the same distance from lowest to highest, centred on the knob, but at most twice as far up as before |
 | A note cable into a filter's frequency input | the filter knob moves to E4, so it still lands on the note |
 | `Sync` into a sequencer's `Rst` | the sequence stops after 4 steps (or sooner, if it was shorter). `Sync` came once a beat, so a sequence clocked by `Clk4` only ever played 4 steps. One clocked by `Clk24` stays as it is |
 | Note, gate, `Slv` and clock cables | unchanged |

@@ -48,9 +48,9 @@ test("vibrato keeps its width, counted from the oscillator's coarse and fine", (
   expect(get("o", "Pitch1Atten") ** 2).toBeCloseTo(swing(225, 215), 6); // type II: half way is a quarter
 });
 
-test("a sweep below 0 Hz stops at the lowest pitch", () => {
-  const { get } = converted([["l", "LFO", { amount: 2000 }], ["f", "FilterC", { frequency: 1000 }]], [["l", "Out", "f", "FreqMod"]]);
-  expect(get("f", "FreqModAtten")).toBeCloseTo(swing(3000, 10), 6);
+test("a sweep that ran into the lowest pitch rises at most twice as far as it did", () => {
+  const { get } = converted([["l", "LFO", { amount: 700 }], ["f", "FilterC", { frequency: 700 }]], [["l", "Out", "f", "FreqMod"]]);
+  expect(get("f", "FreqModAtten")).toBeCloseTo(24 / 64, 6); // it rose an octave, to 1400 Hz
 });
 
 test("an LFO that already fits is unchanged", () => {

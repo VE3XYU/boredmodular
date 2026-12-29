@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-1. **Signals between modules:** three PRs (see below).
+1. **Signals between modules:** two more PRs, Triggers next (see below).
 2. **Everything that waits on those:** Logic, most of Control Modifier, the LFO and Envelope groups.
 3. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
 
@@ -55,7 +55,7 @@ The manual does not give these, so the values are our choice until Matthew has l
 
 The design is in `SIGNALS.md`, approved on 2026-12-29. Three PRs:
 
-- [ ] Pitch and scale
+- [x] Pitch and scale
 - [ ] Triggers
 - [ ] Clock and sequencers
 
@@ -78,9 +78,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 - `KBT` on MasterOsc, OscB, OscC, SpectralOsc and FormantOsc. It is missing from OscA, LFOA and FilterE. OscC and FormantOsc show a knob where the manual has a button.
 - LFOA: the `Rst` input, the Phase knob and the Random waveform. `SlvOut` carries audio, not a slave rate.
-- FilterC: `FreqMod` and `ResMod` reach only the LP output.
 - ShortDelay: the dry signal is always mixed into `Out`, so no setting gives the manual's plain delay.
-- FilterE: `FreqMod2` does nothing at 12 dB. At 24 dB each frequency input moves only one of the two filters, and `ResMod` only the first.
 - ADSREnv: the Log curve sounds the same as Linear.
 
 **Missing inputs, outputs and buttons**
@@ -117,4 +115,4 @@ Do not file these as gaps. Opening `.pch` files may reopen some of them.
 - Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127, except on FilterF.
 - `Output` has no bus selector, because a browser has one output.
 - No Mono button on LFOs for now, while the app plays one voice.
-- Summed modulation is not limited to ±64 units, except at pitch inputs.
+- Summed modulation is limited only at pitch inputs and filter frequencies.
