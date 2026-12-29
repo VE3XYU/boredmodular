@@ -1,0 +1,50 @@
+import { applyDropSnap, resolveDropSnap } from "./dropSnap";
+import { MODULE_WIDTH as W, getModuleHeight } from "./moduleLayout";
+
+// Dropping a module near another one puts them edge to edge. LogicInv is 30
+// tall and ADSREnv is much taller; neither needs its params for its height here.
+
+const at = (id, x, y, type = "LogicInv") => ({ id, type, x, y, params: {} });
+const H = getModuleHeight("LogicInv", {});
+
+// Drops `d` and returns where every module that moved ended up.
+const drop = (d, ...others) => {
+  const before = [d, ...others];
+  const snapped = resolveDropSnap({ ...d, ignoreId: d.id, modules: before });
+  const after = snapped ? applyDropSnap(before, d.id, snapped) : before;
+  return Object.fromEntries(after.filter((m, i) => m.x !== before[i].x || m.y !== before[i].y).map((m) => [m.id, [m.x, m.y]]));
+};
+
+test("a drop near the bottom or top of a module goes edge to edge with it", () => {
+  expect(drop(at("d", 10, H + 12), at("a", 0, 0))).toEqual({ d: [0, H] });
+  expect(drop(at("d", 10, 200 - H - 12), at("b", 0, 200))).toEqual({ d: [0, 200 - H] });
+});
+
+test("a drop far from everything stays where it is", () => {
+  expect(drop(at("d", 0, 300), at("a", 0, 0))).toEqual({});
+  expect(drop(at("d", 100, H + 5), at("a", 0, 0))).toEqual({});
+});
+
+test("a drop between two modules pushes the lower one down to make room", () => {
+  expect(drop(at("d", 0, H), at("a", 0, 0), at("b", 0, H + 5))).toEqual({ b: [0, 2 * H] });
+});
+
+test("a stack that is pushed stays together, and a gap below it takes up the push", () => {
+  const moved = drop(at("d", 0, H + 1), at("a", 0, 0), at("b", 0, H + 10), at("c", 0, 2 * H + 10), at("far", 0, 400));
+  expect(moved).toEqual({ d: [0, H], b: [0, 2 * H], c: [0, 3 * H] });
+});
+
+describe("modules in the next column", () => {
+  const right = W + 10;
+  test("do not move when the drop makes room in its own column", () => {
+    const moved = drop(at("d", 0, H + 1), at("a", 0, 0), at("b", 0, H + 10), at("r1", right, H + 10), at("r2", right, 200), at("l", -right, H + 10));
+    expect(moved).toEqual({ d: [0, H], b: [0, 2 * H] });
+  });
+  test("do not count as the module below", () => {
+    expect(drop(at("d", 0, H + 5), at("a", 0, 0), at("r", right, H + 8, "ADSREnv"), at("r2", right, 300), at("under", 0, 300))).toEqual({ d: [0, H] });
+  });
+  test("do not get in the way of a snap to the module above", () => {
+    expect(drop(at("d", 0, H + 12), at("a", 0, 0), at("r", right, H + 5))).toEqual({ d: [0, H] });
+    expect(drop(at("d", 0, H + 12), at("a", 0, 0), at("r", right, H + 2))).toEqual({ d: [0, H] });
+  });
+});

@@ -7,6 +7,7 @@ import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
+import { applyDropSnap, resolveDropSnap } from "./dropSnap";
 import { SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
@@ -37,112 +38,13 @@ import {
   SvgKnob,
   ValueBubble,
   startValueDrag,
+  trackDrag,
 } from "./PanelControls";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 let _idCounter = 0;
 const genId = () => `mod_${++_idCounter}`;
-
-// Magnetic distance for drop-snap. If a dropped module's bbox (inflated by
-// this margin on all sides) overlaps another module's bbox, the dropped
-// module snaps top-to-bottom adjacent to that neighbour. Far drops keep
-// their exact cursor position. Roughly the height of a single knob row, so
-// the user has to mean it.
-const SNAP_MARGIN = 22;
-
-// Snap will never shove a module sideways by more than this. Roughly one
-// centimetre at 96 DPI, so a misaligned column to either side does not
-// yank the dropped module to a column it was clearly not aiming at.
-const MAX_SNAP_X_SHIFT = 40;
-
-function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
-  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-}
-
-// Find the nearest above-neighbour and nearest below-neighbour for a dropped
-// module: column-aligned modules (their bbox sits within SNAP_MARGIN of the
-// dropped bbox after inflation) split by whether their centre.y is above or
-// below the dropped centre.y. Either side may be null.
-function findColumnNeighbours(dragged, others) {
-  const ix = dragged.x - SNAP_MARGIN;
-  const iy = dragged.y - SNAP_MARGIN;
-  const iw = dragged.w + 2 * SNAP_MARGIN;
-  const ih = dragged.h + 2 * SNAP_MARGIN;
-  const dcy = dragged.y + dragged.h / 2;
-  let above = null;
-  let below = null;
-  let aboveDist = Infinity;
-  let belowDist = Infinity;
-  for (const o of others) {
-    const ow = MODULE_WIDTH;
-    const oh = getModuleHeight(o.type, o.params);
-    if (!rectsOverlap(ix, iy, iw, ih, o.x, o.y, ow, oh)) continue;
-    const ocy = o.y + oh / 2;
-    if (ocy < dcy) {
-      const d = dcy - ocy;
-      if (d < aboveDist) { above = { mod: o, h: oh }; aboveDist = d; }
-    } else {
-      const d = ocy - dcy;
-      if (d < belowDist) { below = { mod: o, h: oh }; belowDist = d; }
-    }
-  }
-  return { above, below };
-}
-
-// Resolve a dropped module's final position. Returns the snapped (x, y) if a
-// neighbour is in magnetic range, otherwise null (caller keeps the raw drop
-// coordinates). When both above and below neighbours exist (the sandwich
-// case), the dropped module's top aligns with the above's bottom, and any
-// modules in the same column at or below the below-neighbour are pushed
-// downward by whatever is needed so the sandwich is exact -- their ids and
-// the shared delta are returned in `pushDown`.
-function resolveDropSnap({ x, y, type, params, ignoreId, modules }) {
-  const h = getModuleHeight(type, params);
-  const others = modules.filter((m) => m.id !== ignoreId);
-  const { above, below } = findColumnNeighbours({ x, y, w: MODULE_WIDTH, h }, others);
-  if (!above && !below) return null;
-
-  if (above && below) {
-    const snapX = above.mod.x;
-    if (Math.abs(snapX - x) > MAX_SNAP_X_SHIFT) return null;
-    const snapY = above.mod.y + above.h;
-    const cBottom = snapY + h;
-    const delta = Math.max(0, cBottom - below.mod.y);
-    let pushDown = null;
-    if (delta > 0) {
-      const ix = x - SNAP_MARGIN;
-      const iw = MODULE_WIDTH + 2 * SNAP_MARGIN;
-      const inColumn = (o) => ix < o.x + MODULE_WIDTH && ix + iw > o.x;
-      const ids = others
-        .filter((o) => inColumn(o) && o.y >= below.mod.y)
-        .map((o) => o.id);
-      if (ids.length) pushDown = { ids, deltaY: delta };
-    }
-    return { x: snapX, y: snapY, pushDown };
-  }
-
-  if (above) {
-    if (Math.abs(above.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
-    return { x: above.mod.x, y: above.mod.y + above.h, pushDown: null };
-  }
-  // below only
-  if (Math.abs(below.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
-  return { x: below.mod.x, y: below.mod.y - h, pushDown: null };
-}
-
-// Apply a resolved drop-snap to the module list: move the dragged module to
-// the snapped position and, if a pushDown was returned, shift every pushed
-// module down by the shared delta.
-function applyDropSnap(modules, draggedId, snapped) {
-  const pushIds = snapped.pushDown ? new Set(snapped.pushDown.ids) : null;
-  const delta = snapped.pushDown ? snapped.pushDown.deltaY : 0;
-  return modules.map((m) => {
-    if (m.id === draggedId) return { ...m, x: snapped.x, y: snapped.y };
-    if (pushIds && pushIds.has(m.id)) return { ...m, y: m.y + delta };
-    return m;
-  });
-}
 
 // Shared empty Set for modules with no connections — a stable identity so
 // ModuleNode's memo doesn't break on unrelated connection changes.
@@ -359,13 +261,7 @@ function StepSliders({ seq, values, min, max, perPx, fallback, color, onChange }
               e.stopPropagation();
               e.preventDefault();
               const startY = e.clientY;
-              const move = (me) => onChange(i, Math.max(min, Math.min(max, Math.round(value + (startY - me.clientY) * perPx))));
-              const up = () => {
-                window.removeEventListener("mousemove", move);
-                window.removeEventListener("mouseup", up);
-              };
-              window.addEventListener("mousemove", move);
-              window.addEventListener("mouseup", up);
+              trackDrag((me) => onChange(i, Math.max(min, Math.min(max, Math.round(value + (startY - me.clientY) * perPx)))));
             }}
           >
             <rect x={x} y={seq.y} width={seq.w} height={seq.h} fill="#1a1a1e" stroke="#333" strokeWidth={0.5} />
@@ -1009,12 +905,7 @@ export default function BoredModularEmulator() {
       setModules((prev) => {
         const snapped = resolveDropSnap({ x, y, type, params, ignoreId: id, modules: prev });
         const pos = snapped || { x, y };
-        let next = prev;
-        if (snapped && snapped.pushDown) {
-          const pushIds = new Set(snapped.pushDown.ids);
-          const delta = snapped.pushDown.deltaY;
-          next = prev.map((m) => (pushIds.has(m.id) ? { ...m, y: m.y + delta } : m));
-        }
+        const next = snapped ? applyDropSnap(prev, id, snapped) : prev;
         return [...next, { id, type, num: numberFor(type, prev), x: pos.x, y: pos.y, params }];
       });
     },
@@ -1544,14 +1435,13 @@ export default function BoredModularEmulator() {
     setIsPanning(false);
   }, [dragging]);
 
-  // Releasing the mouse over the sidebar or off-window never reaches the <svg>
-  // onMouseUp, so a drag/pan would stay stuck. Mirror the finalize logic on a
-  // window mouseup while a drag or pan is active. Gated so it's only bound when
-  // needed, and cleaned up when the interaction ends.
+  // A drag or pan can end anywhere: over the sidebar, off the window, or over a
+  // jack, which keeps mouse events to itself. So listen on the window, and in
+  // the capture phase, before anything can stop the event.
   useEffect(() => {
     if (!dragging && !isPanning) return;
-    window.addEventListener("mouseup", handleMouseUp);
-    return () => window.removeEventListener("mouseup", handleMouseUp);
+    window.addEventListener("mouseup", handleMouseUp, true);
+    return () => window.removeEventListener("mouseup", handleMouseUp, true);
   }, [dragging, isPanning, handleMouseUp]);
 
   // Audio-context recovery: refocusing the window or revealing the tab is a
@@ -1962,7 +1852,6 @@ export default function BoredModularEmulator() {
         ref={svgRef}
         style={{ flex: 1, cursor: isPanning ? "grabbing" : "default", userSelect: "none" }}
         onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
         onMouseDownCapture={refreshSvgRect}
         onMouseDown={handleSvgMouseDown}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}

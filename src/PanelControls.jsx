@@ -16,6 +16,18 @@ const GROOVE = "#5c5c5c";
 
 const stop = (e) => e.stopPropagation();
 
+// Follows the mouse until its button is let go. Jacks keep mouse events to
+// themselves, so this listens in the capture phase, before they can.
+function trackDrag(onMove, onEnd) {
+  const up = () => {
+    window.removeEventListener("mousemove", onMove, true);
+    window.removeEventListener("mouseup", up, true);
+    if (onEnd) onEnd();
+  };
+  window.addEventListener("mousemove", onMove, true);
+  window.addEventListener("mouseup", up, true);
+}
+
 // Vertical drag shared by knobs and displays; shift is fine mode.
 // `travel` is how many pixels take a control from one end to the other.
 function startValueDrag(e, { min, max, value, taper, travel = 140, onChange, onEnd }) {
@@ -36,13 +48,7 @@ function startValueDrag(e, { min, max, value, taper, travel = 140, onChange, onE
     const next = taper === "log" ? knobValue({ min, max, taper }, from + deltaRatio) : value + deltaRatio * range;
     onChange(Math.max(min, Math.min(max, roundVal(Math.max(min, Math.min(max, next))))));
   };
-  const up = () => {
-    window.removeEventListener("mousemove", move);
-    window.removeEventListener("mouseup", up);
-    if (onEnd) onEnd();
-  };
-  window.addEventListener("mousemove", move);
-  window.addEventListener("mouseup", up);
+  trackDrag(move, onEnd);
 }
 
 // 0° points up; sweep -135° (7 o'clock) clockwise through 0° to +135° (5 o'clock).
@@ -449,4 +455,5 @@ export {
   ValueBubble,
   lightColor,
   startValueDrag,
+  trackDrag,
 };
