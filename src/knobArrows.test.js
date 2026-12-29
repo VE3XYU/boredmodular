@@ -112,3 +112,35 @@ test("once hovered, the knob turns from above the cables", () => {
   expect(setParam).toHaveBeenLastCalledWith(expect.anything(), "coarse", 60);
   expect(arrow(1)).not.toBeNull();
 });
+
+// The jacks' hit areas lie on top of everything and keep mouse events to
+// themselves, so a drag has to end there too.
+describe("letting go over a jack", () => {
+  const mouse = (el, type, clientY = 0) => act(() => { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY })); });
+  const jack = () => container.querySelector("[data-port]");
+
+  test("stops turning the knob", () => {
+    mouse(knob("coarse"), "mousedown", 100);
+    mouse(jack(), "mousemove", 90);
+    expect(setParam).toHaveBeenCalled();
+    mouse(jack(), "mouseup", 90);
+    setParam.mockClear();
+    mouse(container, "mousemove", 50);
+    expect(setParam).not.toHaveBeenCalled();
+  });
+
+  test("stops moving the module", () => {
+    const module = () => container.querySelector("[data-knob=coarse]").closest("g[transform]");
+    const place = () => module().getAttribute("transform");
+    const svg = jack().closest("svg");
+    const face = [...module().querySelectorAll("text")].find((t) => /^OscB/.test(t.textContent));
+    mouse(face, "mousedown", 100);
+    const start = place();
+    mouse(svg, "mousemove", 160);
+    const moved = place();
+    expect(moved).not.toBe(start);
+    mouse(jack(), "mouseup", 160);
+    mouse(svg, "mousemove", 260);
+    expect(place()).toBe(moved);
+  });
+});

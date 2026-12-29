@@ -40,6 +40,7 @@ src/
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleNames.js            # The number after each module's name: OscA1, OscA2
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
+├── dropSnap.js               # Where a dropped module lands next to another, and what makes room for it
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, and our old Filter and Envelope
@@ -206,6 +207,7 @@ When adding a module that needs sync between params, extend this method.
 - **SVG vs HTML tagName casing**: `e.target.tagName` is **lowercase** for SVG elements (`"circle"`, `"rect"`) but **UPPERCASE** for HTML inside `<foreignObject>` (`"INPUT"`, `"SELECT"`). The keyboard handler checks for the latter to avoid stealing keys from form inputs.
 - **Oscillators always run**: every oscillator `.start()`s on creation; there's no voice allocation. Audibility is gated by amplifier envelopes, not oscillator on/off.
 - **`removeModule` cleanup**: walks `_nodes` to disconnect and tells every worklet to stop (one that listens runs until then). A processor missing from `_nodes` leaks.
+- **Jacks stop mouse events**: their hit areas lie over everything, so a `mouseup` there never bubbles to the window. Anything that follows the mouse must listen in the capture phase: use `trackDrag` (`PanelControls.jsx`).
 - **e.preventDefault() on port mousedown**: required to prevent browser text selection from interfering with cable drags. The SVG has `userSelect: "none"` for the same reason.
 
 ## Known limitations (for future work)
