@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
-import { PITCH_VERSION, migratePitch } from "./patchMigration";
+import { PITCH_VERSION, migratePitch, migrateStereo } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
@@ -1105,7 +1105,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migratePitch(patch);
+      patch = migrateStereo(migratePitch(patch));
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));

@@ -1,0 +1,73 @@
+{
+  "_readme": "StereoChorus with its L and R outputs, on headphones or stereo speakers. A steady sawtooth should be heard as soon as it loads, wide and slowly moving. Check: (1) double-click the cable from R: both ears now get the same sound, because a cable in only one Output jack plays on both sides; (2) patch R to the Output's R again: wide once more; (3) Mix at 0 is the dry sound, in the middle; (4) the chorus's M button silences both sides.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "OscB",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "waveform": "sawtooth",
+        "frequency": 164.81
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "Filter",
+      "x": 20,
+      "y": 150,
+      "params": {
+        "frequency": 1400,
+        "resonance": 1
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "Chorus",
+      "x": 305,
+      "y": 20,
+      "params": {
+        "rate": 0.6,
+        "depth": 0.004,
+        "mix": 0.7
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "Output",
+      "x": 305,
+      "y": 110,
+      "params": {
+        "level": 0.35
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Out",
+      "toId": "mod_2",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "L",
+      "toId": "mod_4",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "R",
+      "toId": "mod_4",
+      "toPort": "InR"
+    }
+  ]
+}

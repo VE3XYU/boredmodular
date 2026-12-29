@@ -245,7 +245,7 @@
     },
     {
       "fromId": "mod_12",
-      "fromPort": "Out",
+      "fromPort": "L",
       "toId": "mod_16",
       "toPort": "In3"
     },

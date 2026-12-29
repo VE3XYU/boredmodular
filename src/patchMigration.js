@@ -14,6 +14,17 @@ const NOTE_SOURCES = new Set(["Keyboard", "NoteSeqA", "NoteSeqB"]);
 // OscC has one pitch input. The others have two, once called PitchMod1 and 2.
 const isPitchInput = (type, port) => (type === "OscC" ? port === "PitchMod" : /^Pitch(Mod)?[12]$/.test(port));
 
+// The Chorus had one output, Out, before it had the manual's L and R.
+export function migrateStereo(patch) {
+  const choruses = new Set(patch.modules.filter((m) => m.type === "Chorus").map((m) => m.id));
+  return {
+    ...patch,
+    connections: (patch.connections || []).map((c) => (
+      choruses.has(c.fromId) && c.fromPort === "Out" ? { ...c, fromPort: c.toPort === "InR" ? "R" : "L" } : c
+    )),
+  };
+}
+
 export function migratePitch(patch) {
   if (patch.pitchVersion >= PITCH_VERSION) return patch;
   const types = new Map(patch.modules.map((m) => [m.id, m.type]));

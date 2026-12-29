@@ -35,7 +35,7 @@
       "id": "mod_4",
       "type": "Output",
       "x": 20,
-      "y": 215,
+      "y": 260,
       "params": {
         "level": 0.8
       }
@@ -44,7 +44,7 @@
       "id": "mod_5",
       "type": "LFO",
       "x": 20,
-      "y": 275,
+      "y": 320,
       "params": {
         "rate": 0.31,
         "amount": 0.33,
@@ -55,7 +55,7 @@
       "id": "mod_6",
       "type": "LFO",
       "x": 20,
-      "y": 370,
+      "y": 415,
       "params": {
         "rate": 0.06,
         "amount": 650,
@@ -613,6 +613,17 @@
         "feedback": 0.45,
         "mix": 0.6
       }
+    },
+    {
+      "id": "mod_38",
+      "type": "Mixer3",
+      "x": 20,
+      "y": 215,
+      "params": {
+        "level1": 0.55,
+        "level2": 0.6,
+        "level3": 0.9
+      }
     }
   ],
   "connections": [
@@ -810,8 +821,14 @@
     },
     {
       "fromId": "mod_25",
-      "fromPort": "Out",
+      "fromPort": "L",
       "toId": "mod_3",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_25",
+      "fromPort": "R",
+      "toId": "mod_38",
       "toPort": "In1"
     },
     {
@@ -848,6 +865,12 @@
       "fromId": "mod_29",
       "fromPort": "Out",
       "toId": "mod_3",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_29",
+      "fromPort": "Out",
+      "toId": "mod_38",
       "toPort": "In2"
     },
     {
@@ -929,10 +952,22 @@
       "toPort": "In3"
     },
     {
+      "fromId": "mod_37",
+      "fromPort": "Out",
+      "toId": "mod_38",
+      "toPort": "In3"
+    },
+    {
       "fromId": "mod_3",
       "fromPort": "Out",
       "toId": "mod_4",
       "toPort": "InL"
+    },
+    {
+      "fromId": "mod_38",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "InR"
     }
   ]
 }

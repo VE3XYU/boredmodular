@@ -1973,9 +1973,29 @@ class AudioEngine {
 
   // ── Effects ──────────────────────────────────────────────────────────────
 
+  // InL plays on the left and InR on the right, but a cable in only one of them
+  // plays on both sides (_updateSides). Each jack is two channels wide: with both
+  // in use, InL gives its left channel and InR its right one. That is the whole
+  // signal when it is mono, and keeps the place of one a Pan module has moved.
   _createOutput(id) {
     const gain = this.ctx.createGain();
     gain.gain.value = 0.5;
+    const whole = this._gain(1);
+    const sides = this._gain(0);
+    const merger = this.ctx.createChannelMerger(2);
+    const jacks = [0, 1].map((side) => {
+      const jack = this._gain(1);
+      jack.channelCount = 2;
+      jack.channelCountMode = "explicit";
+      const splitter = this.ctx.createChannelSplitter(2);
+      jack.connect(whole);
+      jack.connect(splitter);
+      splitter.connect(merger, side, side);
+      return { jack, splitter };
+    });
+    merger.connect(sides);
+    whole.connect(gain);
+    sides.connect(gain);
     // Output has no audio output port, so the lazy per-port mute pattern in
     // connect()/disconnect() never reaches it. Interpose a dedicated mute gain
     // between Output's level gain and the master bus so the M button still
@@ -1987,13 +2007,23 @@ class AudioEngine {
     return {
       id, type: "Output", node: gain, outputNode: null,
       outputs: {},
-      inputs: { InL: gain, InR: gain },
-      _nodes: [gain, outputMuteGain],
+      inputs: { InL: jacks[0].jack, InR: jacks[1].jack },
+      _nodes: [...jacks.flatMap((j) => [j.jack, j.splitter]), whole, sides, merger, gain, outputMuteGain],
+      _whole: whole,
+      _sides: sides,
       _outputMuteGain: outputMuteGain,
       params: {
         level: { value: 0.5, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
       },
     };
+  }
+
+  _updateSides(mod) {
+    if (!mod._sides) return;
+    const used = (port) => this.connections.some((c) => c.toId === mod.id && c.toPort === port);
+    const both = used("InL") && used("InR");
+    mod._whole.gain.setValueAtTime(both ? 0 : 1, this.ctx.currentTime);
+    mod._sides.gain.setValueAtTime(both ? 1 : 0, this.ctx.currentTime);
   }
 
   _createDelay(id) {
@@ -2048,13 +2078,14 @@ class AudioEngine {
     };
   }
 
+  // The dry signal on both sides, with a different detuned voice on each.
   _createChorus(id) {
     const input = this.ctx.createGain();
-    const output = this.ctx.createGain();
-    const dry = this.ctx.createGain();
-    const wet = this.ctx.createGain();
-    dry.gain.value = 0.7;
-    wet.gain.value = 0.5;
+    const left = this._gain(1);
+    const right = this._gain(1);
+    const dry = this._gain(0.7);
+    const wet = this._gain(0.5);
+    const wet2 = this._gain(0.5);
     const delay1 = this.ctx.createDelay(0.05);
     delay1.delayTime.value = 0.015;
     const lfo1 = this.ctx.createOscillator();
@@ -2073,16 +2104,15 @@ class AudioEngine {
     lfo2.connect(lfoGain2);
     lfoGain2.connect(delay2.delayTime);
     lfo2.start();
-    input.connect(dry); dry.connect(output);
-    input.connect(delay1); input.connect(delay2);
-    delay1.connect(wet); delay2.connect(wet);
-    wet.connect(output);
+    input.connect(dry); dry.connect(left); dry.connect(right);
+    input.connect(delay1); delay1.connect(wet); wet.connect(left);
+    input.connect(delay2); delay2.connect(wet2); wet2.connect(right);
     return {
-      id, type: "Chorus", node: input, outputNode: output,
-      outputs: { Out: output },
+      id, type: "Chorus", node: input, outputNode: left,
+      outputs: { L: left, R: right },
       inputs: { In: input },
-      _nodes: [input, output, dry, wet, delay1, delay2, lfo1, lfo2, lfoGain1, lfoGain2],
-      _lfo2: lfo2, _lfoGain2: lfoGain2,
+      _nodes: [input, left, right, dry, wet, wet2, delay1, delay2, lfo1, lfo2, lfoGain1, lfoGain2],
+      _lfo2: lfo2, _lfoGain2: lfoGain2, _wet2: wet2,
       params: {
         rate: { value: 0.8, min: 0.1, max: 5, audioParam: lfo1.frequency, label: "Rate" },
         depth: { value: 0.003, min: 0, max: 0.01, audioParam: lfoGain1.gain, label: "Depth" },
@@ -2488,6 +2518,7 @@ class AudioEngine {
       muteGain.connect(inputNode);
       this.connections.push({ fromId, fromPort, toId, toPort });
       this._updateIdle(toMod);
+      this._updateSides(toMod);
 
       // Gate target tracking: Keyboard/NoteSeq Gate -> envelope
       const isGateSource = (fromMod.type === "Keyboard" || fromMod.type === "NoteSeqA" || fromMod.type === "NoteSeqB") && fromPort === "Gate";
@@ -2579,6 +2610,7 @@ class AudioEngine {
     );
 
     this._updateIdle(toMod);
+    this._updateSides(toMod);
     if (isNoteSource) this._retune(toMod);
 
     // Gate target tracking: remove (Keyboard, NoteSeqA, NoteSeqB)
@@ -2669,6 +2701,9 @@ class AudioEngine {
     }
     if (mod.type === "Chorus" && paramName === "depth") {
       mod._lfoGain2.gain.setValueAtTime(value, this.ctx.currentTime);
+    }
+    if (mod.type === "Chorus" && paramName === "mix") {
+      mod._wet2.gain.setValueAtTime(value, this.ctx.currentTime);
     }
     // Handle waveform changes
     if (paramName === "waveform" || paramName === "filterType") {

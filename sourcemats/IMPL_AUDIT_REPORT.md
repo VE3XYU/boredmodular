@@ -165,7 +165,7 @@ Single stereo audio sink. Both `InL` and `InR` route to the same `gain` node (`A
 - **Out-F1 — Single-variant vs three spec variants.** Spec defines 3 Output modules with different IO counts. Impl ships only the 2-input shape. Severity: OOS (the other two variants are coverage gaps, listed in Module Count Summary as missing modules).
 - **Out-F2 — Missing `Dest (Selector)`.** Spec §1.7: bus pair 1/2, 3/4, or CVA. Impl always routes to a single `masterGain` (`AudioEngine.js:1565`). Severity: Minor. Disposition: `keep-as-divergence`. Rationale (cat 3 — durable design rationale): Web Audio has a single output destination per `AudioContext`; spec's bus routing presumes a multi-bus hardware architecture the impl doesn't model. No user-visible affordance is lost.
 - **Out-F3 — Missing `M (Button) Mute`.** Folds to S5.
-- **Out-F4 — `InL` and `InR` are summed mono, not stereo.** Both inputs map to the same `GainNode` (`AudioEngine.js:1569`) — there is no per-channel separation. Severity: Minor. Disposition: `fix-toward-spec (blocked: requires per-channel gain stages and a stereo merge to honour L/R as distinct; could land alongside §1.7 Dest selector if multi-bus is ever modelled)`.
+- **Out-F4 — `InL` and `InR` are summed mono, not stereo.** Both inputs map to the same `GainNode` (`AudioEngine.js:1569`) — there is no per-channel separation. Severity: Minor. Disposition: `fix-toward-spec (blocked: requires per-channel gain stages and a stereo merge to honour L/R as distinct; could land alongside §1.7 Dest selector if multi-bus is ever modelled)`. **RESOLVED 2026-12-29:** `InL` plays on the left and `InR` on the right. A cable in only one of them plays on both sides, which the spec does not describe: it keeps mono patches in the middle.
 - **Out-F5 — Default `level = 0.5`.** Spec is silent on the Level default. Severity: OOS.
 
 **Cluster summary (Output):**
@@ -885,7 +885,7 @@ Short delay (0-2.65 ms) for flanger-class effects. Has feedback and mix params, 
 
 Stereo chorus with two LFO-modulated delay lines. Impl exposes Rate, Depth, Mix params.
 
-- **Chorus-F1 — Single `Out` vs spec dual `L, R (Outputs, Red)`.** Same shape issue as Panner-F1. Severity: Critical. Disposition: `fix-toward-spec (blocked: same approach as Panner-F1 — requires ChannelSplitterNode + separate L/R output ports)`.
+- **Chorus-F1 — Single `Out` vs spec dual `L, R (Outputs, Red)`.** Same shape issue as Panner-F1. Severity: Critical. Disposition: `fix-toward-spec (blocked: same approach as Panner-F1 — requires ChannelSplitterNode + separate L/R output ports)`. **RESOLVED 2026-12-29:** `L` and `R` outputs, one delay voice each; a saved `Out` cable loads as `L` (or `R` when it goes to `InR`).
 - **Chorus-F2 — Missing `B (Button) Bypass`.** Severity: Minor. Disposition: `fix-toward-spec (blocked: depends on S5 widget-form decision)`.
 - **Chorus-F3 — Param names `rate` / `depth` / `mix` vs spec `Detune` (depth) / `Amount` (mix).** Spec calls the depth knob "Detune" and the mix knob "Amount". Severity: Minor. Disposition: `fix-toward-spec (blocked: param-name rename triggers patch-load drop; needs C5 key/label separation)`.
 - **Chorus-F4 — In port colour.** Folds to S1.
