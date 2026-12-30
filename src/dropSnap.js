@@ -2,7 +2,7 @@ import { MODULE_WIDTH, getModuleHeight } from "./moduleLayout";
 
 // Magnetic distance for drop-snap. If a dropped module's bbox (inflated by
 // this margin on all sides) overlaps another module's bbox, the dropped
-// module snaps top-to-bottom adjacent to that neighbour. Far drops keep
+// module snaps edge to edge with that neighbour. Far drops keep
 // their exact cursor position. Roughly the height of a single knob row, so
 // the user has to mean it.
 const SNAP_MARGIN = 22;
@@ -65,15 +65,12 @@ function makeRoom(column, delta) {
   return pushed;
 }
 
-// Resolve a dropped module's final position. Returns the snapped (x, y) if a
-// neighbour is in magnetic range, otherwise null (caller keeps the raw drop
-// coordinates). When both above and below neighbours exist (the sandwich
+// Where a dropped module lands in the column at `x`: against the module above
+// or below it, or null if neither is in range. When both above and below neighbours exist (the sandwich
 // case), the dropped module's top aligns with the above's bottom, and the
 // modules under it in its column make room. Where they end up is in `pushed`,
 // a Map of id to y.
-function resolveDropSnap({ x, y, type, params, ignoreId, modules }) {
-  const h = getModuleHeight(type, params);
-  const others = modules.filter((m) => m.id !== ignoreId);
+function snapInColumn(x, y, h, others) {
   const { above, below } = findColumnNeighbours({ x, y, w: MODULE_WIDTH, h }, others);
   if (!above && !below) return null;
 
@@ -94,6 +91,34 @@ function resolveDropSnap({ x, y, type, params, ignoreId, modules }) {
   // below only
   if (Math.abs(below.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
   return { x: below.mod.x, y: below.mod.y - h, pushed: new Map() };
+}
+
+// Where a dropped module would stand edge to edge with the nearest one beside
+// it, or null. A module counts if the two share some height.
+function findSideX(x, y, h, others) {
+  let best = null;
+  for (const o of others) {
+    if (y >= o.y + getModuleHeight(o.type, o.params) || y + h <= o.y) continue;
+    for (const [sideX, gap] of [[o.x + MODULE_WIDTH, x - o.x - MODULE_WIDTH], [o.x - MODULE_WIDTH, o.x - MODULE_WIDTH - x]]) {
+      if (gap > SNAP_MARGIN || gap < -MAX_SNAP_X_SHIFT) continue;
+      if (best === null || Math.abs(sideX - x) < Math.abs(best - x)) best = sideX;
+    }
+  }
+  return best;
+}
+
+// Resolve a dropped module's final position. Returns the snapped (x, y) if a
+// neighbour is in magnetic range, otherwise null (caller keeps the raw drop
+// coordinates). A module lines up with its own column first. Failing that it
+// goes against the one beside it, and then snaps in the column it arrives in.
+function resolveDropSnap({ x, y, type, params, ignoreId, modules }) {
+  const h = getModuleHeight(type, params);
+  const others = modules.filter((m) => m.id !== ignoreId);
+  const own = snapInColumn(x, y, h, others);
+  if (own) return own;
+  const sideX = findSideX(x, y, h, others);
+  if (sideX === null) return null;
+  return snapInColumn(sideX, y, h, others) || { x: sideX, y, pushed: new Map() };
 }
 
 // Apply a resolved drop-snap to the module list: move the dragged module to
