@@ -1711,6 +1711,7 @@ export default function BoredModularEmulator() {
         color: "#ccc",
         overflow: "hidden",
         userSelect: "none",
+        WebkitUserSelect: "none", // Safari ignores the unprefixed one
       }}
     >
       <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -1850,7 +1851,7 @@ export default function BoredModularEmulator() {
       {/* Canvas */}
       <svg
         ref={svgRef}
-        style={{ flex: 1, cursor: isPanning ? "grabbing" : "default", userSelect: "none" }}
+        style={{ flex: 1, cursor: isPanning ? "grabbing" : "default" }}
         onMouseMove={handleMouseMove}
         onMouseDownCapture={refreshSvgRect}
         onMouseDown={handleSvgMouseDown}

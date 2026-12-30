@@ -241,6 +241,8 @@ function ParamNumericInput({ x, y, w, h, value, color, onCommit, onCancel }) {
           padding: "0 2px",
           outline: "none",
           boxSizing: "border-box",
+          userSelect: "text",
+          WebkitUserSelect: "text", // the app root turns selection off
         }}
         onKeyDown={(e) => {
           e.stopPropagation();
