@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-**The rest:** the last of In/Out, and Vocoder.
+**The rest:** the last of In/Out, and Vocoder. MIDI input is in place, so KeyboardPatch and NoteDetect can listen to the same keys as Keyboard (`src/keyTracker.js`), and MIDIGlobal still needs MIDI clock.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -44,6 +44,8 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **Compressor's limiter:** ours goes from -12 to 11 dB and Off. The text says -30, but the picture has 0 dB at 12 o'clock. It acts at once, whatever Attack says.
 - **Compressor and Expander in stereo:** the louder side sets the gain of both. The manual says the meter shows the sum of the two.
 - **Phaser:** its LFO is a sine, and full Depth sweeps the whole range of Center Freq. Spread puts up to about 1.1 octaves between notches; at 12 o'clock it is as pictured. How sharp the notches are and how strong the feedback gets are ours too.
+- **Release velocity:** keys that do not measure it, such as the computer's, give 64 of 127, which is MIDI's stand-in.
+- **Bend:** starts at 2 semitones. The manual gives the range, 0 to 24, and pictures 1.
 - **PartialGen:** a signal of 0 or 1 partial leaves the pitch alone, 2 is the second harmonic, and -2 is half the pitch.
 
 ## Coverage
@@ -99,7 +101,6 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 - Panner: separate L and R outputs. Mixer8: -6 dB button and level light. OscSineBank: a mute per partial.
 - Bypass button on Chorus and FilterE. Presets on DrumSynth.
 - Sequencers: `Snc`, `Link` (chains up to 128 steps), Loop, Clr; `Gclk`, Record and Stop/Go on the note sequencers; Rnd on CtrlSeq and NoteSeqB; Uni on CtrlSeq; Trigger/Gate mode on EventSeq; zoom on NoteSeqB.
-- Keyboard: `Rel Vel`, and a real velocity instead of a fixed 0.8. Both need MIDI input.
 
 **Ranges and behaviour**
 
@@ -110,7 +111,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 **App**
 
-- Renaming a module (manual v3.0, page 24), MIDI input, a favicon, and remembering zoom between visits.
+- Renaming a module (manual v3.0, page 24), a favicon, and remembering zoom between visits.
 - `examples/dx7-bell.json` uses `PitchMod` on OscB, which is now `Pitch1`, so its keyboard does not control the pitch.
 - Not tested: Safari, Firefox, touch screens.
 

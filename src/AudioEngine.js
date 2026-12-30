@@ -5,6 +5,7 @@ import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./mo
 import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } from "./filterCurves";
 import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
+import { createKeyTracker } from "./keyTracker";
 import { ENVELOPE_TIMES } from "./envelopeTimes";
 import { EXPANDER_OFF, THRESHOLD_OFF } from "./dynamics";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
@@ -83,7 +84,10 @@ class AudioEngine {
     this.analyser = null;
     this.scopeData = new Float32Array(256);
     this._keyboard = null; // a ConstantSource: the last note played, for KBT
+    this._keyboardBend = null; // a ConstantSource: the pitch wheel, for KBT
     this._keyboardId = null; // the Keyboard it came from
+    this.keys = createKeyTracker();
+    this.keys.listen((event) => this._onKey(event));
     this.isRunning = false;
   }
 
@@ -256,6 +260,7 @@ class AudioEngine {
     }
     this._autoAddAttenuators(mod);
     this.modules.set(id, mod);
+    if (type === "Keyboard") this._updateBend(); // the wheel may be held
     return mod;
   }
 
@@ -322,6 +327,7 @@ class AudioEngine {
     if (mod._outputMuteGain) {
       mod._outputMuteGain.gain.value = gainValue;
     }
+    if (mod.type === "Keyboard") this._updateBend();
   }
 
   // ── Oscillators ──────────────────────────────────────────────────────────
@@ -1296,6 +1302,11 @@ class AudioEngine {
       this._keyboard = this.ctx.createConstantSource();
       this._keyboard.offset.value = 0;
       this._keyboard.start();
+      this._keyboardBend = this.ctx.createConstantSource();
+      this._keyboardBend.offset.value = 0;
+      this._keyboardBend.start();
+      this._keyboardBend.connect(this._keyboard.offset);
+      this._updateBend();
     }
     return this._keyboard;
   }
@@ -1303,6 +1314,35 @@ class AudioEngine {
   _trackKeyboard(id, signal) {
     this._keyboardId = id;
     this._keyboardSignal().offset.setValueAtTime(signal, this.ctx.currentTime);
+    this._updateBend();
+  }
+
+  // What the key tracker reports (keyTracker.js).
+  _onKey(event) {
+    if (event.type === "bend") {
+      this._updateBend();
+      return;
+    }
+    this.modules.forEach((mod) => {
+      if (mod.type !== "Keyboard" || (event.target && event.target !== mod.id)) return;
+      if (event.type === "on") mod.playNote(event.note, event);
+      else if (event.type === "up") mod.keyUp(event.note, event);
+      else mod.releaseNote(event.note, event.source);
+    });
+  }
+
+  // The pitch wheel moves Note on every Keyboard, each by its own Bend, and KBT
+  // by that of the Keyboard played last. Before any key it is the first one's
+  // that is not muted, so that the wheel works over a sequencer.
+  _updateBend() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const keyboards = [...this.modules.values()].filter((mod) => mod.type === "Keyboard");
+    const reach = (mod) => (this.keys.bendValue * mod.params.bend.value) / 64;
+    keyboards.forEach((mod) => mod._bend.offset.setValueAtTime(reach(mod), now));
+    if (!this._keyboardBend) return;
+    const played = this.modules.get(this._keyboardId) || keyboards.find((mod) => !mod._muted);
+    this._keyboardBend.offset.setValueAtTime(played && !played._muted ? reach(played) : 0, now);
   }
 
   // The B button: `input` goes on to the module's own processing, which ends in
@@ -2765,6 +2805,11 @@ class AudioEngine {
     noteOut.offset.value = 0;
     noteOut.start();
 
+    const bend = this.ctx.createConstantSource();
+    bend.offset.value = 0;
+    bend.start();
+    bend.connect(noteOut.offset);
+
     // Gate output: ConstantSourceNode, 1 when key held, 0 when released
     const gateOut = this.ctx.createConstantSource();
     gateOut.offset.value = 0;
@@ -2775,39 +2820,52 @@ class AudioEngine {
     velOut.offset.value = 0;
     velOut.start();
 
+    // Release velocity output
+    const relVelOut = this.ctx.createConstantSource();
+    relVelOut.offset.value = 0;
+    relVelOut.start();
+
+    const sounds = (note, source) => kbd._current?.note === note && kbd._current.source === source;
     const kbd = {
       id, type: "Keyboard", node: noteOut, outputNode: noteOut,
-      outputs: { Note: noteOut, Gate: gateOut, Vel: velOut },
+      outputs: { Note: noteOut, Gate: gateOut, Vel: velOut, RelVel: relVelOut },
       inputs: {},
-      _nodes: [noteOut, gateOut, velOut],
-      _currentNote: -1,
+      _nodes: [noteOut, bend, gateOut, velOut, relVelOut],
+      _bend: bend,
+      _current: null, // { note, source } of the key that sounds
       params: {
         octave: { value: 0, min: -2, max: 4, label: "Oct" },
+        bend: { value: 2, min: 0, max: 24, label: "Bend" }, // semitones
       },
       // Mute silences the outputs where they are patched. KBT has no cable, so
       // it has to look for itself.
-      playNote: (midiNote) => {
-        const signal = noteSignal(midiNote + kbd.params.octave.value * 12);
+      // An `exact` note, from MIDI, is not moved by Oct.
+      playNote: (midiNote, { source = "keys", velocity = 0.8, exact = false } = {}) => {
+        const signal = noteSignal(midiNote + (exact ? 0 : kbd.params.octave.value * 12));
         const now = this.ctx.currentTime;
         noteOut.offset.setValueAtTime(signal, now);
-        velOut.offset.setValueAtTime(0.8, now);
+        velOut.offset.setValueAtTime(velocity, now);
         gateOut.offset.cancelScheduledValues(now);
-        if (kbd._currentNote === -1) {
+        if (!kbd._current) {
           gateOut.offset.setValueAtTime(1, now);
         } else {
           // Every key starts the envelopes, and only a gate that rises does that.
           gateOut.offset.setValueAtTime(0, now);
           gateOut.offset.setValueAtTime(1, now + GATE_DROP);
         }
-        kbd._currentNote = midiNote;
+        kbd._current = { note: midiNote, source };
         if (!kbd._muted) this._trackKeyboard(id, signal);
       },
-      releaseNote: (midiNote) => {
-        if (kbd._currentNote !== midiNote) return;
+      // The key goes up. The note may last longer, while the pedal is down.
+      keyUp: (midiNote, { source, release }) => {
+        if (sounds(midiNote, source)) relVelOut.offset.setValueAtTime(release, this.ctx.currentTime);
+      },
+      releaseNote: (midiNote, source = "keys") => {
+        if (!sounds(midiNote, source)) return;
         const now = this.ctx.currentTime;
         gateOut.offset.cancelScheduledValues(now); // it may still be about to rise
         gateOut.offset.setValueAtTime(0, now);
-        kbd._currentNote = -1;
+        kbd._current = null;
       },
     };
 
@@ -2957,6 +3015,7 @@ class AudioEngine {
     this.modules.delete(id);
     if (mod._kbt) this._keyboard.disconnect(mod._kbt);
     if (this._keyboardId === id) this._trackKeyboard(null, 0);
+    else if (mod.type === "Keyboard") this._updateBend();
   }
 
   getScopeData() {
@@ -2994,6 +3053,7 @@ class AudioEngine {
       const audioValue = p.curve ? applyAttenuatorCurve(value, p.min, p.max, p.curve) : value;
       p.audioParam.setValueAtTime(audioValue, this.ctx.currentTime);
     }
+    if (mod.type === "Keyboard" && paramName === "bend") this._updateBend();
     // Handle Chorus cross-updates
     if (mod.type === "Chorus" && paramName === "rate") {
       mod._lfo2.frequency.setValueAtTime(value * 1.375, this.ctx.currentTime);

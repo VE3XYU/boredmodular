@@ -170,7 +170,58 @@ const ModuleIcon = memo(function ModuleIcon({ type }) {
 
 // ─── Toolbar ────────────────────────────────────────────────────────────────
 
-const ModuleToolbar = memo(function ModuleToolbar({ onAdd }) {
+// `status` comes from midiInput.js.
+function midiReading({ state, devices }) {
+  switch (state) {
+    case "on": return devices.length > 1 ? `${devices.length} devices` : devices[0] || "no device";
+    case "asking": return "waiting for permission";
+    case "blocked": return "blocked";
+    case "failed": return "could not start";
+    case "unsupported": return "not in this browser";
+    default: return "off";
+  }
+}
+const MIDI_HELP = {
+  off: "Click to play with a MIDI keyboard",
+  asking: "Your browser is asking whether this page may use MIDI",
+  blocked: "Allow MIDI for this page in your browser's settings, then click again",
+  failed: "Click to try again",
+  unsupported: "Chrome, Edge and Firefox on a computer have MIDI",
+};
+
+function MidiButton({ status, onClick }) {
+  const on = status.state === "on";
+  return (
+    <div
+      data-midi
+      role="button"
+      aria-pressed={on}
+      title={on ? `${status.devices.join(", ") || "Plug in a MIDI keyboard"}. Click to turn off` : MIDI_HELP[status.state]}
+      onClick={onClick}
+      style={{
+        marginLeft: "auto",
+        alignSelf: "center",
+        maxWidth: 260,
+        padding: "0 9px",
+        height: 19,
+        lineHeight: "19px",
+        flexShrink: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        background: on && status.devices.length ? "#9fd08a" : "#a4a4a4",
+        color: INK,
+        fontSize: 15,
+        boxShadow: "inset 1px 1px 0 rgba(255,255,255,0.5), inset -1px -1px 0 rgba(0,0,0,0.35)",
+        cursor: "pointer",
+      }}
+    >
+      {`MIDI: ${midiReading(status)}`}
+    </div>
+  );
+}
+
+const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi }) {
   const [chosen, setChosen] = useState(TOOLBAR_GROUPS[0].key);
   const [hint, setHint] = useState(null); // { type, x } while the pointer is on an icon
   const group = TOOLBAR_GROUPS.find((g) => g.key === chosen);
@@ -179,7 +230,7 @@ const ModuleToolbar = memo(function ModuleToolbar({ onAdd }) {
     // Plain divs, not buttons: a focused button would take the space bar, which
     // is the gate.
     <div style={{ position: "relative", zIndex: 10, height: TOOLBAR_H, flexShrink: 0, background: "#6e6e6e", borderBottom: "1px solid #000", fontFamily: FONT }}>
-      <div role="tablist" aria-label="Module groups" style={{ display: "flex", alignItems: "flex-end", height: 25, paddingLeft: 6 }}>
+      <div role="tablist" aria-label="Module groups" style={{ display: "flex", alignItems: "flex-end", height: 25, padding: "0 6px" }}>
         {TOOLBAR_GROUPS.map((g) => {
           const on = g.key === chosen;
           return (
@@ -205,6 +256,7 @@ const ModuleToolbar = memo(function ModuleToolbar({ onAdd }) {
             </div>
           );
         })}
+        <MidiButton status={midi} onClick={onMidi} />
       </div>
       <div role="tabpanel" aria-label={group.label} style={{ display: "flex", height: TOOLBAR_H - 26, padding: "3px 6px", boxSizing: "border-box", background: FACE }}>
         {group.sets.map((set, i) => (

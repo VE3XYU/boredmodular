@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
+import { createMidiInput } from "./midiInput";
 import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateEnvelopes, migrateFilter, migrateLfos, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
@@ -493,7 +494,7 @@ const ModuleNode = memo(function ModuleNode({
   // Sequencer patterns live on the engine module; re-writing "steps" mints a
   // new params snapshot so the edit shows and is saved.
   const { seq } = panel;
-  const liveMod = seq || panel.piano ? engine.current?.modules?.get(id) : null;
+  const liveMod = seq ? engine.current?.modules?.get(id) : null;
   const step = liveMod?._currentStep || 0;
   const editPattern = (arr, i, v) => {
     if (!liveMod) return;
@@ -621,7 +622,7 @@ const ModuleNode = memo(function ModuleNode({
       {panel.rateLight && <RateLight x={panel.rateLight[0]} y={panel.rateLight[1]} readHigh={readHigh} />}
 
       {panel.piano && (
-        <PianoKeys piano={panel.piano} onPlay={(n) => liveMod?.playNote?.(n)} onRelease={(n) => liveMod?.releaseNote?.(n)} />
+        <PianoKeys piano={panel.piano} onPlay={(n) => engine.current.keys.down(`piano:${id}`, n, { target: id })} onRelease={(n) => engine.current.keys.up(`piano:${id}`, n)} />
       )}
       {seq && type !== "NoteSeqB" && <StepLights step={step} seq={seq} />}
       {type === "EventSeq" && (
@@ -901,6 +902,19 @@ export default function BoredModularEmulator() {
       engineRef.current.resumeIfNeeded();
     }
   }, [audioStarted]);
+
+  // MIDI keyboards play through the same key tracker as the computer's keys.
+  const [midi, setMidi] = useState({ state: "off", devices: [] });
+  const midiRef = useRef(null);
+  useEffect(() => {
+    midiRef.current = createMidiInput(engineRef.current.keys, setMidi);
+    return () => midiRef.current.stop();
+  }, []);
+  const toggleMidi = useCallback(() => {
+    initAudio(); // notes from MIDI cannot start the sound, only a click can
+    if (midi.state === "on" || midi.state === "asking") midiRef.current.stop();
+    else midiRef.current.start();
+  }, [midi.state, initAudio]);
 
   const addModuleAt = useCallback(
     async (type, x, y) => {
@@ -1631,15 +1645,13 @@ export default function BoredModularEmulator() {
         if (shifted) e.preventDefault();
         return;
       }
-      // Musical keyboard: route to all Keyboard modules
+      // Musical keyboard: the engine passes it to all Keyboard modules
       const note = KEY_NOTE_MAP[e.key.toLowerCase()];
       if (note !== undefined && !e.repeat && !heldNotes.has(note)) {
         e.preventDefault();
         heldNotes.add(note);
         initAudio();
-        engineRef.current.modules.forEach((mod) => {
-          if (mod.type === "Keyboard" && mod.playNote) mod.playNote(note);
-        });
+        engineRef.current.keys.down("keys", note);
       }
     };
     const up = (e) => {
@@ -1652,20 +1664,14 @@ export default function BoredModularEmulator() {
       const note = KEY_NOTE_MAP[e.key.toLowerCase()];
       if (note !== undefined) {
         heldNotes.delete(note);
-        engineRef.current.modules.forEach((mod) => {
-          if (mod.type === "Keyboard" && mod.releaseNote) mod.releaseNote(note);
-        });
+        engineRef.current.keys.up("keys", note);
       }
     };
     // Stuck-notes panic: when the window loses focus or the tab is hidden
     // (Alt-Tab, screen lock), keyup events can be lost — leaving notes/gates
     // held forever. Release everything and clear local held state.
     const panic = () => {
-      heldNotes.forEach((note) => {
-        engineRef.current.modules.forEach((mod) => {
-          if (mod.type === "Keyboard" && mod.releaseNote) mod.releaseNote(note);
-        });
-      });
+      engineRef.current.keys.releaseAll("keys");
       heldNotes.clear();
       setKeyHeld(false);
       engineRef.current.releaseEnvelopes();
@@ -1752,7 +1758,7 @@ export default function BoredModularEmulator() {
 
       <SafariAdvisoryBanner />
 
-      <ModuleToolbar onAdd={addModule} />
+      <ModuleToolbar onAdd={addModule} midi={midi} onMidi={toggleMidi} />
 
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
       {/* Side panel */}

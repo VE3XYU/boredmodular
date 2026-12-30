@@ -1,0 +1,112 @@
+{
+  "_readme": "MIDI input. Click the MIDI button at the right end of the top toolbar and allow it, with a MIDI keyboard plugged in (Chrome, Edge or desktop Firefox). Check: (1) each key plays at its true pitch, and hitting it harder is louder; (2) the sustain pedal keeps the note going until you lift it; (3) the pitch wheel moves the pitch by 2 semitones: set Bend on Keyboard to 12 and it moves an octave; (4) let a key go quickly and the tail turns brighter than when you let it go slowly, if your keyboard sends release velocity; (5) hold a key and unplug the keyboard, or click the MIDI button: the note ends. Without MIDI, the computer keys A to K play as before, all equally loud, and Oct moves only them.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 6,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "octave": 0,
+        "bend": 2
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "OscA",
+      "x": 20,
+      "y": 110,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 0.7
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "FilterD",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "frequency": 700,
+        "kbt": 1,
+        "resonance": 4,
+        "FreqModAtten": 0.8
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "ADSREnv",
+      "x": 290,
+      "y": 200,
+      "params": {
+        "attack": 0.005,
+        "decay": 0.4,
+        "sustain": 40,
+        "release": 1.2
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "Output",
+      "x": 290,
+      "y": 380,
+      "params": {
+        "level": 0.6
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Note",
+      "toId": "mod_2",
+      "toPort": "Pitch1",
+      "color": "hsl(210, 70%, 55%)"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Gate",
+      "toId": "mod_4",
+      "toPort": "Gate",
+      "color": "hsl(55, 80%, 50%)"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Vel",
+      "toId": "mod_4",
+      "toPort": "Amp",
+      "color": "hsl(200, 70%, 55%)"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "RelVel",
+      "toId": "mod_3",
+      "toPort": "FreqMod",
+      "color": "hsl(230, 70%, 60%)"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "In",
+      "color": "hsl(0, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "LP",
+      "toId": "mod_4",
+      "toPort": "In",
+      "color": "hsl(10, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "InL",
+      "color": "hsl(350, 75%, 55%)"
+    }
+  ]
+}
