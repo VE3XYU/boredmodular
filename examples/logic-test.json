@@ -2,7 +2,7 @@
   "_readme": "All ten Logic modules, driven by one clock at 24 pulses a beat. As soon as it loads you should hear a kick on every beat, a bass line in 16ths, and a high triplet line that comes and goes. Check: (1) kick, bass and triplets start together and stay together: both sequences last one bar; (2) set ClkDiv from 24 to 12: the kick doubles; (3) CompareLev lets the triplets through while a slow LFO is above 0: turn it up and they play for less of the time, all the way down and they never stop; (4) LogicProc combines that with the triplet gates: AND plays them in phrases, XOR keeps them going all the time; (5) each triplet is followed by a click 150 ms later: turn the time on LogicDelay (Pulse then sets the click's gate length, which a click does not show); (6) hold a key (A to K): the note starts half a second late (PosEdgeDelay) and goes on for a second after you let go (NegEdgeDelay). A quick tap plays nothing; (7) CompareAB and LogicInv play a tick each time one slow LFO drops below another, every few seconds.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 4,
+  "signalVersion": 5,
   "modules": [
     {
       "id": "clk",
@@ -145,7 +145,8 @@
       "x": 20,
       "y": 600,
       "params": {
-        "rate": 0.25,
+        "speed": 47.694,
+        "range": "lo",
         "waveform": "triangle"
       }
     },
@@ -214,7 +215,8 @@
       "x": 320,
       "y": 290,
       "params": {
-        "rate": 0.1,
+        "speed": 31.831,
+        "range": "lo",
         "waveform": "sine"
       }
     },

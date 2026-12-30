@@ -1,4 +1,5 @@
 import AudioEngine from "./AudioEngine";
+import { masterRate } from "./lfoRates";
 import { clockInto, BLOCK, fakeContext, loadProcessor } from "./testAudio";
 import { E4_FREQ, noteFreq, noteSignal } from "./units";
 
@@ -103,8 +104,8 @@ test("keyboard tracking and a cable together stop at 128 semitones", async () =>
 });
 
 test("a full signal at LFOA RateMod moves the rate 64 semitones, in its range", async () => {
-  const mod = await patched("LFOA", "RateMod", 1, { rate: 2, range: "lo" });
-  expect(mod.node.frequency.level() / (0.2 * UP)).toBeCloseTo(1, 4);
+  const mod = await patched("LFOA", "RateMod", 1, { speed: 20, range: "lo" });
+  expect(mod.node.parameters.get("frequency").level() / (masterRate(20, "lo") * UP)).toBeCloseTo(1, 4);
 });
 
 test.each([

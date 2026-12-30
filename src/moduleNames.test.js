@@ -21,7 +21,7 @@ describe("numbering", () => {
 
   test("a patch saved before numbers is numbered in the order of its modules", () => {
     const old = ["OscA", "LFO", "OscA", "Mixer8", "Mixer3"].map((type) => ({ type }));
-    expect(named(numberModules(old))).toEqual(["OscA1", "LFO1", "OscA2", "Mixer1", "Mixer2"]);
+    expect(named(numberModules(old))).toEqual(["OscA1", "LFOC1", "OscA2", "Mixer1", "Mixer2"]);
   });
 
   test("saved numbers are kept; missing, repeated and impossible ones are replaced", () => {

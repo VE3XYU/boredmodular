@@ -304,16 +304,15 @@ const velScaleCurve = ({ lGain, brkPnt, rGain }) =>
     return [note / 127, Math.max(0, Math.min(1, 0.5 + dB / 156))];
   });
 
-const RANDOM_STEPS = [0.6, 0.2, 0.85, 0.45, 0.1, 0.7, 0.95, 0.3];
 const WAVES = {
   sine: (t) => 0.5 + 0.5 * Math.sin(2 * Math.PI * t),
-  triangle: (t) => 1 - Math.abs(((t + 0.75) % 1) * 2 - 1),
+  triangle: (t) => 1 - Math.abs(((t + 0.25) % 1) * 2 - 1),
   sawtooth: (t) => t,
-  square: (t) => (t < 0.5 ? 1 : 0),
-  random: (t) => RANDOM_STEPS[Math.floor(t * RANDOM_STEPS.length)],
+  sawDown: (t) => 1 - t,
+  square: (t, width = 0.5) => (t < width ? 1 : 0),
 };
-const lfoCurve = ({ waveform, phase }) =>
-  sample((t) => 0.1 + 0.8 * WAVES[waveform.value]((t + (phase ? phase.value / 360 : 0)) % 1));
+const lfoCurve = ({ waveform, phase, pulseWidth }) =>
+  sample((t) => 0.1 + 0.8 * (WAVES[waveform ? waveform.value : "square"] || WAVES.sine)((t + phase.value / 360 + 1) % 1, pulseWidth?.value));
 
 // Output against input, both from -1 to 1.
 const TRANSFERS = {
@@ -355,6 +354,16 @@ function LevelLight({ x, y, readLevel }) {
     return () => clearInterval(id);
   }, [readLevel]);
   return <circle data-light cx={x} cy={y} r={3} fill={color} stroke="#222" strokeWidth={0.75} pointerEvents="none" />;
+}
+
+// Lit while an LFO is above 0, which shows its rate as far as the eye can follow.
+function RateLight({ x, y, readHigh }) {
+  const [high, setHigh] = useState(false);
+  useEffect(() => {
+    const id = setInterval(() => setHigh(readHigh()), 50);
+    return () => clearInterval(id);
+  }, [readHigh]);
+  return <circle data-rate-light cx={x} cy={y} r={3} fill={high ? "#3f2" : "#174d10"} stroke="#222" strokeWidth={0.75} pointerEvents="none" />;
 }
 
 // ─── Jacks ──────────────────────────────────────────────────────────────────
@@ -461,6 +470,7 @@ export {
   PanelSlider,
   ParamNumericInput,
   Port,
+  RateLight,
   ResetMark,
   SvgKnob,
   ValueBubble,

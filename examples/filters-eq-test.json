@@ -2,7 +2,7 @@
   "_readme": "The six new filters and equalizers, all fed by one sawtooth. A dull drone should be heard as soon as it loads. Check: (1) upper 4-1Switch: 1 is FilterA (dull), 2 FilterB (thin), 3 FilterD, 4 Filter Bank (like a vowel); (2) on FilterD, play A to K: the tone keeps its brightness from key to key with KBT at Key, and gets duller up the keyboard with KBT at Off; (3) turn the small knob at FilterD's blue jack to either side and the LFO moves the cutoff; (4) lower 4-1Switch on 2 is FilterD's BP output at the same cutoff; (5) lower switch on 3 is EqMid: turn Freq and a peak sweeps through the sound; (6) lower switch on 4 is EqShelving: Hi and Lo pick the treble or the bass; (7) B on Filter Bank and the equalizers gives back the plain sawtooth; (8) Min and Max move every slider of Filter Bank at once.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 4,
+  "signalVersion": 5,
   "modules": [
     {
       "id": "mod_1",
@@ -27,8 +27,9 @@
       "x": 20,
       "y": 260,
       "params": {
-        "rate": 0.3,
         "amount": 1,
+        "speed": 50.851,
+        "range": "lo",
         "waveform": "sine"
       }
     },

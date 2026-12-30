@@ -105,7 +105,7 @@ test.each(TYPES)("%s: every param can be reached and every option chosen", (type
       expect([key, l.knobs.has(key) || l.lcds.has(key) || l.sliders.has(key)]).toEqual([key, true]);
       return;
     }
-    if (l.selects.has(key)) return;
+    if (l.selects.has(key) || Object.values(l.panel.units || {}).includes(key)) return; // a display switches its unit
     const offered = l.panel.buttons.filter((b) => b.key === key).flatMap((b) => b.toggle || [b.value]);
     expect([key, [...offered].sort()]).toEqual([key, [...p.options].sort()]);
   });
@@ -126,7 +126,7 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
     ...[...l.selects].map(([key, r]) => ({ name: `select ${key}`, ...r })),
     ...[...l.sliders].map(([key, r]) => ({ name: `slider ${key}`, ...r })),
     ...l.panel.presets.map((p) => ({ name: `preset ${p.text}`, ...p })),
-    ...(l.panel.light ? [{ name: "light", x: l.panel.light[0] - 3, y: l.panel.light[1] - 3, w: 6, h: 6 }] : []),
+    ...[l.panel.light, l.panel.rateLight].filter(Boolean).map(([x, y]) => ({ name: "light", x: x - 3, y: y - 3, w: 6, h: 6 })),
     { name: "mute", ...l.mute },
     { name: "close", ...l.close },
   ];
@@ -200,7 +200,9 @@ test.each([
   ["OscSineBank", "AM3", "level3"],
   ["FilterC", "FreqMod", "FreqModAtten"],
   ["FilterE", "ResMod", "ResModAtten"],
+  ["LFO", "RateMod", "RateModAtten"],
   ["LFOA", "RateMod", "RateModAtten"],
+  ["LFOB", "PwMod", "PwModAtten"],
   ["Mixer3", "In2", "level2"],
   ["Clip", "ClipMod", "ClipModAtten"],
   ["FilterD", "FreqMod", "FreqModAtten"],

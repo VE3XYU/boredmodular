@@ -304,7 +304,7 @@ describe("patches from when the engine stepped the sequencers itself", () => {
   test("other cables, and newer patches, are left alone", () => {
     expect(convert([C, ["d", "PercOsc"]], [["c", "Clk24", "d", "Trig"]]).cables).toEqual(["c Clk24 d Trig"]);
     const now = { signalVersion: SIGNAL_VERSION, modules: [], connections: [] };
-    expect(SIGNAL_VERSION).toBe(4);
+    expect(SIGNAL_VERSION).toBe(5);
     expect(migrateClocks(now)).toBe(now);
   });
 });

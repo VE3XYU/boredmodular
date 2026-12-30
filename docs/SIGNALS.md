@@ -76,6 +76,7 @@ The manual gives no figure for the last row, so that is our call.
 - `Slv` carries the master's pitch on the note scale, after all its pitch modulation. So an LFO on the master moves its slaves too. FM does not travel to them.
 - A slave oscillator plays the pitch it receives. A slave LFO runs five octaves below it. An LFO's `Slv` sends its rate raised by five octaves, so a slave oscillator tracks it five octaves up (p. 118).
 - ClkGen's `Slv`: 1 BPM is 1 Hz on a slave LFO set to 1:1 (p. 125).
+- With no cable at `Mst`, a slave LFO runs at its own rate, 0.64 Hz at 1:1.
 - With no cable at `Mst`, a slave oscillator rests at E4, which is what no signal means on this scale, with its own tuning on top.
 - Grey cables only fit `Slv` to `Mst`. Today `Slv` also fits audio inputs, where OscA, OscB and OscC send their sound; old patches that use it move to `Out`.
 
@@ -146,7 +147,7 @@ One PR each. The site works after every one.
 2. **Triggers.** Envelopes, PercOsc and DrumSynth watch their own inputs. Afterwards a gate through OnOff works, and an LFO can start an envelope. Gates are already real signals, so this does not have to wait for step 3.
 3. **Clock and sequencers.** Processors for both, ClkGen's `Reset` input, and `Sync` only on start and reset. The last direct calls are removed.
 
-After that the module groups can begin. LFOA's `Rst`, phase and slave rate come with the LFO group, where one processor serves every LFO.
+After that the module groups can begin. LFOA's `Rst`, phase and slave rate came with the LFO group, where one processor (`lfo-processor.js`) serves every LFO.
 
 **KBT on the oscillators stays off until its own PR.** The pitch processor makes it easy, but old patches have KBT saved as on, and it would add to the note cable they already use. That PR has to convert them.
 
