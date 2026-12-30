@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-**Opening `.pch` files:** the gaps that patches use most, then several voices (see below).
+**Opening `.pch` files:** the common area and saving the notes that sound now, then the gaps that patches use most (see below).
 
 **Put off:** Vocoder, the last module.
 
@@ -52,6 +52,9 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **KeyboardPatch:** letting go of the newest key while others are down leaves the note where it is. The pitch wheel does not move it.
 - **MIDIGlobal:** its settings are synth-wide in the original; ours are in the strip and saved with the patch. While a MIDI device is stopped but still sends its clock, `Clock` goes on and `Sync` waits. With several devices, the first to send a clock leads until another one starts.
 - **PartialGen:** a signal of 0 or 1 partial leaves the pitch alone, 2 is the second harmonic, and -2 is half the pitch.
+- **Which voice plays a key:** the manual says that the newest note replaces the first, and that the lowest one stays. Ours: a free voice is the one that has been free longest, and a note that lost its voice does not come back.
+- **LFOs without Mono:** in all voices but the first they start at a random point, so that voices do not run together.
+- **Saved notes of a `.pch` file:** with several voices we drop the first, because it repeats another in the public patches.
 
 ## Coverage
 
@@ -84,7 +87,9 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 - [x] Keyboard tracking, which patches use instead of a note cable
 - [x] The reader, a table for all 108 modules, and a message that says what differs
 - [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
-- [ ] Several voices at once. Needs its own design
+- [x] Several voices at once: a copy of the patch for each, with the number in the top bar, and Mono on the LFOs
+- [ ] Get current notes (manual, page 67): a button that saves the notes sounding now, so that a drone opens on them
+- [ ] The common area: a bar across the canvas, with modules under it that exist once and hear all voices through PolyAreaIn. Until then a patch that uses it plays one voice
 
 Not planned yet: morph groups, links to the front panel's knobs and to MIDI controllers, the patch's own portamento, key and velocity ranges, and saving `.pch` files.
 
@@ -96,7 +101,7 @@ How many of 719 public patches meet each gap (counted on 2026-12-30):
 | 300 | A signal at `AM` (OscSlvA, OscSlvE, OscC, OscSineBank) and `Amp` (PercOsc) adds to the level. The original most likely multiplies, since patches shape partials with envelopes there |
 | 210 | Noise is white or pink, with nothing between |
 | 177 | The Freq modulation knobs of FilterD, FilterE and FilterF stop at x1. The manual has them go to x2 (type III, page 33) |
-| 139 | More than one voice |
+| 30 | A common area under more than one voice |
 | 132 | Morph groups |
 | 88 | StereoChorus: Detune and Amount are only roughly the same |
 | 85 | Sequencers: `Link` and `Snc` outputs, more than 16 steps, Gate mode |
@@ -151,5 +156,5 @@ Do not file these as gaps.
 - Buses 1 and 3 both play on the left and 2 and 4 on the right, because a browser has two speakers. One cable alone in `Output` plays on both sides, except on CVA.
 - CVA works without voice areas: whatever is sent there comes out of every PolyAreaIn, and nowhere if there is none.
 - The original allows one AudioIn and one PolyAreaIn. Here there is no limit. All AudioIns share one input, the browser's default, and the On button in the strip is off whenever a patch opens.
-- No Mono button on LFOs for now, while the app plays one voice.
+- A patch gets as many voices as fit in 200 copies of modules (`MODULE_COPIES` in `src/PolyEngine.js`). The original counts the load of its processors, which a browser does not tell.
 - Summed modulation is limited only at pitch inputs and filter frequencies.

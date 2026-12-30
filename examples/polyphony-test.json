@@ -1,0 +1,22 @@
+{
+  "_readme": "Several voices at once. The top bar shows Voices R 4 C 4. Check: (1) hold A, D and G on the computer keyboard: a chord, one note per voice, and letting go of one key ends only that note; (2) each voice's filter wobbles on its own; press Mono on LFOA and they wobble together; (3) hold five keys: the newest takes the voice of the oldest, but the lowest note stays; (4) use the arrows to go down to one voice: only the newest key sounds; (5) turn a knob while a chord is held: every note follows.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 8,
+  "voices": 4,
+  "modules": [
+    { "id": "mod_1", "type": "Keyboard", "x": 20, "y": 20, "params": {} },
+    { "id": "mod_2", "type": "LFOA", "x": 20, "y": 260, "params": { "speed": 78 } },
+    { "id": "mod_3", "type": "OscA", "x": 320, "y": 20, "params": { "waveform": "sawtooth", "level": 0.4 } },
+    { "id": "mod_4", "type": "FilterE", "x": 320, "y": 260, "params": { "frequency": 700, "FreqMod1Atten": 0.35 } },
+    { "id": "mod_5", "type": "ADSREnv", "x": 620, "y": 20, "params": { "attack": 0.02, "decay": 0.4, "sustain": 0.7, "release": 0.6 } },
+    { "id": "mod_6", "type": "Output", "x": 620, "y": 260, "params": { "level": 0.4 } }
+  ],
+  "connections": [
+    { "fromId": "mod_3", "fromPort": "Out", "toId": "mod_4", "toPort": "In" },
+    { "fromId": "mod_2", "fromPort": "Out", "toId": "mod_4", "toPort": "FreqMod1" },
+    { "fromId": "mod_4", "fromPort": "Out", "toId": "mod_5", "toPort": "In" },
+    { "fromId": "mod_1", "fromPort": "Gate", "toId": "mod_5", "toPort": "Gate" },
+    { "fromId": "mod_5", "fromPort": "Out", "toId": "mod_6", "toPort": "InL" }
+  ]
+}

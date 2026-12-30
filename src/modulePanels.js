@@ -223,13 +223,14 @@ const seqNumbers = (x, baseline) =>
 // but the picture of the wave.
 const LFO_WAVES = ["sine", "triangle", "sawtooth", "sawDown", "square"];
 const rangeButtons = (x, y) => ["Hi", "Lo", "Sub"].map((text, i) => ({ key: "range", value: text.toLowerCase(), text, x, y: y + i * 14, w: 19, h: 13 }));
+const monoButton = (x, y) => ({ key: "mono", toggle: ["off", "on"], text: "Mono", x, y, w: 26, h: 13 });
 const masterLfoLeft = {
   h: 75,
   ports: { Rst: [13, 33], Slv: [13, 63], RateMod: [30, 56] },
   knobs: { RateModAtten: [52, 57, ATTEN], speed: [80, 51, LARGE], kbt: [137, 57, SMALL], phase: [183, 16, SMALL] },
   resets: { kbt: 1 },
   lcds: { speed: [47, 19, 45, 13], phase: [137, 12, 31, 13] },
-  buttons: rangeButtons(101, 24),
+  buttons: [monoButton(97, 5), ...rangeButtons(101, 24)],
   labels: [["Rst", 13, 24], ["Rate", 25, 29, "start"], ["Rate", 31, 48], ["Slv", 13, 54], ["Phase", 152, 10], ["KBT", 137, 38]],
   graph: { kind: "lfo", x: 201, y: 6, w: 47, h: 18 },
   edges: [[4, 33]],
@@ -721,14 +722,13 @@ const PANELS = {
     labels: [["Atk", 104, 34, "end"], ["Rel", 159, 34, "end"]],
     ...inBoxOut(33),
   },
-  // No exact counterpart in the manual; the LFOC panel minus what it lacks.
   LFO: {
     title: "LFOC",
     h: 60,
     ports: { Slv: [10, 48], RateMod: [35, 44], Out: [OUT_X, 48] },
     knobs: { RateModAtten: [57, 45, ATTEN], speed: [112, 34, LARGE] },
     lcds: { speed: [50, 18, 45, 13] },
-    buttons: [...rangeButtons(131, 10), ...waveButtons(156, 6, 19, 19, false, LFO_WAVES)],
+    buttons: [...rangeButtons(131, 10), monoButton(178, 32), ...waveButtons(156, 6, 19, 19, false, LFO_WAVES)],
     mute: [M_BESIDE_OUT, 48],
     rateLight: [OUT_X, 36],
     labels: [["Rate", 112, 16], ["Rate", 34, 34], ["Slv", 10, 38]],
@@ -758,7 +758,7 @@ const PANELS = {
     knobs: { speed: [102, 37, LARGE], phase: [183, 16, SMALL] },
     lcds: { speed: [41, 19, 45, 13], phase: [140, 13, 29, 13] },
     units: { speed: "unit" },
-    buttons: waveButtons(123, 38, 19, 19, false, LFO_WAVES),
+    buttons: [monoButton(50, 41), ...waveButtons(123, 38, 19, 19, false, LFO_WAVES)],
     mute: [M_BESIDE_OUT, 48],
     rateLight: [OUT_X, 36],
     labels: [["Mst", 22, 31, "start"], ["Rst", 22, 52, "start"], ["Rate", 102, 18], ["Phase", 154, 10]],
@@ -783,7 +783,7 @@ const PANELS = {
     title: "ClkRndGen",
     h: 30,
     ports: { Clk: [206, 14], Out: [OUT_X, 14] },
-    buttons: [{ key: "colored", toggle: ["off", "on"], text: "Col", x: 139, y: 8, w: 26, h: 13 }],
+    buttons: [monoButton(109, 8), { key: "colored", toggle: ["off", "on"], text: "Col", x: 139, y: 8, w: 26, h: 13 }],
     labels: [["Clk", 192, 18, "end"]],
     glyphs: [{ glyph: "randomSteps", x: 217, y: 8, w: 16, h: 14, bare: true }],
     edges: [[196, 14]],
@@ -807,7 +807,7 @@ const PANELS = {
     knobs: { pattern: [113, 41, SMALL], bank: [152, 41, SMALL] },
     lcds: { pattern: [102, 15, 23, 13], bank: [141, 15, 23, 13], steps: [178, 20, 23, 13] },
     arrows: [{ key: "steps", dir: "v", x: 204, y: 17, w: 10, h: 20 }],
-    buttons: [{ key: "delta", toggle: ["high", "low"], text: "Low", x: 228, y: 15, w: 24, h: 13 }],
+    buttons: [{ key: "delta", toggle: ["high", "low"], text: "Low", x: 228, y: 15, w: 24, h: 13 }, monoButton(182, 42)],
     labels: [["Clk", 14, 38], ["Rst", 41, 38], ["Pattern", 113, 12], ["Bank", 152, 12], ["Step", 189, 17], ["Delta", 239, 12], ["Out", OUT_X, 39]],
     lines: ["M79 25V21H102M125 21H141"],
     edges: [[5, 47], [31, 47]],

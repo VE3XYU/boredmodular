@@ -36,6 +36,8 @@ The app is split across the source files below. Two parallel systems stay in syn
 src/
 ├── index.js                  # CRA entry, renders <BoredModularEmulator />
 ├── AudioEngine.js            # AudioEngine class — all _create*() methods, connect/disconnect, setParam
+├── PolyEngine.js             # Several voices: a copy of the patch in an AudioEngine each. What the canvas talks to
+├── voiceAllocator.js         # Which voice plays a key
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + TOOLBAR_GROUPS (toolbar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleNames.js            # The number after each module's name: OscA1, OscA2
@@ -64,7 +66,7 @@ src/
 
 ### AudioEngine (imperative)
 
-`class AudioEngine` owns the Web Audio graph. Stored in `useRef` so it persists across renders. Key shape:
+`class AudioEngine` owns the Web Audio graph of one voice. The canvas holds a `PolyEngine` in a `useRef`, so it persists across renders (see "Voices"). Key shape:
 
 - `this.ctx` — single `AudioContext`, lazily initialised on first user interaction (autoplay policy)
 - `this.modules` — `Map<id, AudioModuleObject>` where each module exposes:
@@ -77,6 +79,17 @@ src/
 - `Output` plays `InL` on the left and `InR` on the right. A cable in only one of them plays on both sides (`_updateSides`), so a mono patch stays in the middle
 - **CVA:** an output module set to CVA leaves `masterGain` for the shared `_bus("cva")`, which every `PolyAreaIn` reads (`_updateDest`). That send is not a cable, so it sits on the module as `_send`, and `_loops` and `_openLoops` count it as one
 - **AudioIn:** `engine.mic` (`audioInput.js`) feeds `_bus("mic")`. Whether it is on is never a param, so no patch can turn it on. Removing the last AudioIn turns it off
+
+### Voices
+
+A patch with several voices is copied whole for each, as in the original. `PolyEngine.voices` are `AudioEngine`s; the first is the lead, whose context, volume, buses, key tracker and microphone the others share.
+
+- **Change modules through `PolyEngine`, never on a module directly**, or only one voice changes: `setParam`, `connect`, `setMute`, `editPattern`. Its `modules` are those of the voice played last, for lights and steps, and only to read.
+- With one voice, keys work as they do in a single `AudioEngine`. With more, `voiceAllocator.js` picks the voice for each key. Modules with `hearKey` hear every key in every voice.
+- `setVoices(n)` is what is asked for; `_allowed()` is what fits (`MODULE_COPIES`). A patch with a PolyAreaIn, or with modules marked `common` by the `.pch` reader, stays at one until the common area exists.
+- A new voice is made by `copyLead()`, from params, mutes, sequences and cables. State a module keeps anywhere else needs adding there.
+- **Mono** on an LFO wires the lead's into every voice (`_updateMono`). Without it the other voices' LFOs start at a random point.
+- Patches save `voices` and `restNotes`, one note for each voice.
 
 ### React state (declarative)
 
@@ -166,7 +179,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale; below 3, `migrateTriggers` gives gates a cable to `Gate` or `Trig`; below 4, `migrateClocks` moves clock cables to the output that sounds the same, and cuts off steps a `Sync` never let play; below 5, `migrateLfos` turns an LFO's `rate` in Hz into `speed` and `range`; below 7, `migrateTracking` turns KBT off where it used to do nothing.
 - `Gate` is a `ConstantSourceNode`, 0 or 1. A sequencer's gate stays up for 60 ms, EventSeq's for 20 ms.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
-- **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`. The engine passes what the tracker reports to each Keyboard and to every module with a `hearKey` method, such as KeyboardPatch and NoteDetect (`_onKey`). Those hear computer and piano keys at the pitch their Keyboard plays (`_heardNote`). A key is a source and a note, so the same note from MIDI and the computer is two keys.
+- **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`. The engine passes what the tracker reports to each Keyboard and to every module with a `hearKey` method, such as KeyboardPatch and NoteDetect (`onKey`). Those hear computer and piano keys at the pitch their Keyboard plays (`heardNote`). A key is a source and a note, so the same note from MIDI and the computer is two keys.
 - MIDI notes are `exact`: `octave` does not move them. `off` comes after `up` while the pedal is down.
 - The pitch wheel is a source of its own, added to `Note` and to KBT (`_updateBend`), so it never disturbs the note.
 
@@ -231,7 +244,7 @@ When adding a module that needs sync between params, extend this method.
 ## Gotchas worth knowing
 
 - **SVG vs HTML tagName casing**: `e.target.tagName` is **lowercase** for SVG elements (`"circle"`, `"rect"`) but **UPPERCASE** for HTML inside `<foreignObject>` (`"INPUT"`, `"SELECT"`). The keyboard handler checks for the latter to avoid stealing keys from form inputs.
-- **Oscillators always run**: every oscillator `.start()`s on creation; there's no voice allocation. Audibility is gated by amplifier envelopes, not oscillator on/off.
+- **Oscillators always run**: every oscillator `.start()`s on creation; also in voices that play no key. Audibility is gated by amplifier envelopes, not oscillator on/off.
 - **`removeModule` cleanup**: walks `_nodes` to disconnect and tells every worklet to stop (one that listens runs until then). A processor missing from `_nodes` leaks.
 - **Jacks stop mouse events**: their hit areas lie over everything, so a `mouseup` there never bubbles to the window. Anything that follows the mouse must listen in the capture phase: use `trackDrag` (`PanelControls.jsx`).
 - **e.preventDefault() on port mousedown**: required to prevent browser text selection from interfering with cable drags. The app root turns selection off for the same reason, with both `userSelect` and `WebkitUserSelect`: Safari only knows the prefixed one, and React does not add it. Playwright's WebKit accepts both, so it does not show the difference.

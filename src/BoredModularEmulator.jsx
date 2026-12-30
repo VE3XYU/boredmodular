@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
-import AudioEngine from "./AudioEngine";
+import PolyEngine from "./PolyEngine";
 import { createMidiInput } from "./midiInput";
 import ImportReport from "./ImportReport";
 import { isPch, placeModules, readPch } from "./pchImport";
@@ -432,11 +432,12 @@ const ModuleNode = memo(function ModuleNode({
     (col, midi) => {
       const mod = engine.current?.modules?.get(moduleState.id);
       if (!mod) return;
+      const edit = (list, value) => engine.current.editPattern(moduleState.id, list, col, value);
       if (mod._pitchValues[col] === midi && mod._gatePattern[col]) {
-        mod._gatePattern[col] = false;
+        edit("_gatePattern", false);
       } else {
-        mod._pitchValues[col] = midi;
-        mod._gatePattern[col] = true;
+        edit("_pitchValues", midi);
+        edit("_gatePattern", true);
       }
       onParamChange(moduleState.id, "steps", mod.params.steps.value);
     },
@@ -447,7 +448,7 @@ const ModuleNode = memo(function ModuleNode({
     (col, d) => {
       const mod = engine.current?.modules?.get(moduleState.id);
       if (!mod) return;
-      mod._pitchValues[col] = Math.max(24, Math.min(107, mod._pitchValues[col] + d));
+      engine.current.editPattern(moduleState.id, "_pitchValues", col, Math.max(24, Math.min(107, mod._pitchValues[col] + d)));
       onParamChange(moduleState.id, "steps", mod.params.steps.value);
     },
     [engine, moduleState.id, onParamChange]
@@ -505,7 +506,7 @@ const ModuleNode = memo(function ModuleNode({
   const step = liveMod?._currentStep || 0;
   const editPattern = (arr, i, v) => {
     if (!liveMod) return;
-    liveMod[arr][i] = v;
+    engine.current.editPattern(id, arr, i, v);
     setParam("steps", params.steps.value);
   };
   const toggleStep = (arr) => (i) => editPattern(arr, i, !liveMod?.[arr][i]);
@@ -855,7 +856,7 @@ function CableDragPreview({ cableDrag, mousePosRef, view }) {
 // ─── Main App ───────────────────────────────────────────────────────────────
 
 export default function BoredModularEmulator() {
-  const engineRef = useRef(new AudioEngine());
+  const engineRef = useRef(new PolyEngine());
   const svgRef = useRef(null);
   const [modules, setModules] = useState([]);
   const [connections, setConnections] = useState([]);
@@ -908,6 +909,13 @@ export default function BoredModularEmulator() {
     return () => window.removeEventListener("resize", invalidate);
   }, []);
 
+  const [voices, setVoices] = useState(() => engineRef.current.voiceCount);
+  useEffect(() => {
+    const engine = engineRef.current;
+    engine.onVoices = setVoices;
+    return () => { engine.onVoices = null; };
+  }, []);
+
   const initAudio = useCallback(() => {
     if (!audioStarted) {
       engineRef.current.init();
@@ -932,6 +940,11 @@ export default function BoredModularEmulator() {
     if (midi.state === "on" || midi.state === "asking") midiRef.current.stop();
     else midiRef.current.start();
   }, [midi.state, initAudio]);
+
+  const changeVoices = useCallback((count) => {
+    initAudio();
+    engineRef.current.setVoices(count);
+  }, [initAudio]);
 
   const addModuleAt = useCallback(
     async (type, x, y) => {
@@ -1029,7 +1042,7 @@ export default function BoredModularEmulator() {
   const [patchMsg, setPatchMsg] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [report, setReport] = useState(null); // on the .pch file that is open
-  const restNoteRef = useRef(null); // see AudioEngine.restOn
+  const restNotesRef = useRef(null); // see PolyEngine.restOn
 
   const clearPatch = useCallback(() => {
     engineRef.current.clear();
@@ -1037,7 +1050,7 @@ export default function BoredModularEmulator() {
     setConnections([]);
     setConfirmClear(false);
     setReport(null);
-    restNoteRef.current = null;
+    restNotesRef.current = null;
     setPatchMsg("Cleared");
     setTimeout(() => setPatchMsg(null), 1500);
   }, []);
@@ -1071,7 +1084,7 @@ export default function BoredModularEmulator() {
       // Clear existing
       engineRef.current.clear();
       setReport(null);
-      restNoteRef.current = null;
+      restNotesRef.current = null;
       initAudio();
 
       // Legacy Amplifier migration: the pre-split impl was a VCA with a GainMod
@@ -1097,7 +1110,7 @@ export default function BoredModularEmulator() {
         // so both the engine and the renderer (which keys MODULE_DEFS by type) agree.
         let type = m.type === "Mixer2" ? "Mixer3" : m.type;
         if (amplifierRetypes.has(m.id)) type = amplifierRetypes.get(m.id);
-        const audioMod = await engineRef.current.createModule(m.id, type);
+        const audioMod = await engineRef.current.createModule(m.id, type, { common: !!m.common });
         // Unknown-type skip: a type the engine/UI doesn't know would otherwise
         // push a phantom module that white-screens the canvas on next render.
         if (!audioMod || !MODULE_DEFS[type]) {
@@ -1147,7 +1160,7 @@ export default function BoredModularEmulator() {
         // Restore mute before reconnection so the lazy mute-gain (created on the
         // first connect from each port) starts at the right gain value.
         if (m.mute) engineRef.current.setMute(m.id, true);
-        rebuilt.push({ id: m.id, type, num: m.num, ...migratePosition(m, patch.layoutVersion), params, ...(m.mute ? { mute: true } : {}), ...(arrange ? { area: m.area } : {}) });
+        rebuilt.push({ id: m.id, type, num: m.num, ...migratePosition(m, patch.layoutVersion), params, ...(m.mute ? { mute: true } : {}), ...(m.common ? { common: true } : {}), ...(arrange ? { area: m.area } : {}) });
       }
       // Update _idCounter
       const maxId = Math.max(...patch.modules.map((m) => parseInt(m.id.split("_")[1]) || 0), 0);
@@ -1186,13 +1199,15 @@ export default function BoredModularEmulator() {
       // connections are in place, and only then let the clocks go.
       for (const m of patch.modules) {
         if (!m.internalState) continue;
-        const audioMod = engineRef.current.modules.get(m.id);
-        engineRef.current.restoreInternalState(audioMod, m.internalState);
+        engineRef.current.restoreInternalState(m.id, m.internalState);
       }
-      if (Number.isInteger(patch.restNote) && patch.restNote >= 0 && patch.restNote <= 127) {
-        restNoteRef.current = patch.restNote;
-        engineRef.current.restOn(patch.restNote);
+      // Patches saved before there were voices have one restNote.
+      const restNotes = Array.isArray(patch.restNotes) ? patch.restNotes : [patch.restNote];
+      if (restNotes.length && restNotes.every((n) => Number.isInteger(n) && n >= 0 && n <= 127)) {
+        restNotesRef.current = restNotes;
+        engineRef.current.restOn(restNotes);
       }
+      await engineRef.current.setVoices(Number.isInteger(patch.voices) ? patch.voices : 1);
       engineRef.current.startClocks();
       setModules(numberModules(arrange ? arrange(rebuilt) : rebuilt));
       setConnections(appliedConnections);
@@ -1206,7 +1221,8 @@ export default function BoredModularEmulator() {
       layoutVersion: LAYOUT_VERSION,
       pitchVersion: PITCH_VERSION,
       signalVersion: SIGNAL_VERSION,
-      ...(restNoteRef.current === null ? {} : { restNote: restNoteRef.current }),
+      ...(voices.requested > 1 ? { voices: voices.requested } : {}),
+      ...(restNotesRef.current === null ? {} : { restNotes: restNotesRef.current }),
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;
@@ -1214,7 +1230,7 @@ export default function BoredModularEmulator() {
       }),
       connections,
     };
-  }, [modules, connections]);
+  }, [modules, connections, voices.requested]);
 
   const savePatch = useCallback(() => {
     const patch = JSON.stringify(buildPatch());
@@ -1792,7 +1808,7 @@ export default function BoredModularEmulator() {
 
       <SafariAdvisoryBanner />
 
-      <ModuleToolbar onAdd={addModule} midi={midi} onMidi={toggleMidi} />
+      <ModuleToolbar onAdd={addModule} midi={midi} onMidi={toggleMidi} voices={voices} onVoices={changeVoices} />
 
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
       {/* Side panel */}

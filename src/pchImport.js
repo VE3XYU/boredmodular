@@ -9,6 +9,7 @@ import { titleOf } from "./moduleNames";
 import { PCH_MISSING, PCH_MODULES } from "./pchModules";
 import { PITCH_VERSION, SIGNAL_VERSION } from "./patchMigration";
 
+const MAX_VOICES = 32;
 const POLY = 1; // the area each voice has a copy of
 const COMMON = 0;
 const ROW = 15; // pixels
@@ -199,7 +200,7 @@ function convertArea({ modules, cables, params, custom }, area, newId, notes, mi
       notes.add(module.type, "with one cable it plays on both sides here, not on one", id);
     }
     const [x, y] = [column, row].map((n) => Math.max(0, Math.min(FARTHEST, n)));
-    return { ...module, x: x * MODULE_WIDTH, y: y * ROW, area };
+    return { ...module, x: x * MODULE_WIDTH, y: y * ROW, area, ...(area === COMMON ? { common: true } : {}) };
   });
   return { modules: converted, connections: connections.filter((c) => !cut.has(`${c.toId} ${c.toPort}`)), unfed, toMissing };
 }
@@ -222,6 +223,12 @@ function readPch(text) {
   });
   const total = (key) => parts.reduce((sum, p) => sum + p[key], 0);
 
+  // With several voices the first note is one too many: it repeats another.
+  const voices = Math.max(1, Math.min(MAX_VOICES, header?.voices || 1));
+  const saved = heldNotes.filter((_, i) => i % 3 === 0); // the others are velocities
+  const restNotes = (voices > 1 && saved.length > 1 ? saved.slice(1) : saved).slice(0, voices);
+  const common = areas[COMMON].modules.length;
+
   const differences = [];
   const say = (condition, line) => { if (condition) differences.push(line); };
   missing.forEach((n, name) => say(true, `Missing module: ${name}${n > 1 ? ` (${n} times)` : ""}`));
@@ -229,8 +236,7 @@ function readPch(text) {
   say(total("unfed"), `${count(total("unfed"), "cable")} left out, because no output feeds ${total("unfed") === 1 ? "it" : "them"}`);
   const keyboards = modules.filter((m) => m.type === "Keyboard");
   if (header) {
-    const { voices, bend, portamento, octave } = header;
-    say(voices > 1, `${voices} voices in the original, one here: of a chord you hear one note`);
+    const { bend, portamento, octave } = header;
     say(portamento > 0, "The patch's own portamento is not here");
     say(Object.entries(PLAIN_HEADER).some(([key, v]) => header[key] !== undefined && header[key] !== v), "The patch's key range and velocity range are not here: every key plays");
     keyboards.forEach((m) => {
@@ -240,21 +246,22 @@ function readPch(text) {
     say(!keyboards.length && Number.isFinite(bend) && bend !== 2, `The pitch wheel's range is 2 semitones without a Keyboard, and the patch has ${bend}`);
     say(!keyboards.length && Number.isFinite(octave) && octave !== 2, "The patch's octave shift needs a Keyboard here");
   }
-  const common = areas[COMMON].modules.length;
-  say(common, "The common area is placed under the rest. With one voice it works the same");
+  say(common, voices > 1
+    ? `The common area is placed under the rest, and does not work with ${voices} voices yet. So the patch plays one voice: of a chord you hear one note`
+    : "The common area is placed under the rest. With one voice it works the same");
   say(used.has("MorphMapDump"), "Its morph groups are not here");
   say(used.has("KnobMapDump"), "Its links to the front panel's knobs are not here");
   say(used.has("CtrlMapDump"), "Its links to MIDI controllers are not here");
   differences.push(...notes.lines());
   say(notes.reading, "Some displays count in other units than in the patch, such as Hz for notes");
 
-  const [first] = heldNotes;
   return {
     patch: {
       layoutVersion: LAYOUT_VERSION,
       pitchVersion: PITCH_VERSION,
       signalVersion: SIGNAL_VERSION,
-      ...(first >= 0 && first <= 127 ? { restNote: first } : {}),
+      ...(voices > 1 ? { voices } : {}),
+      ...(restNotes.length && restNotes.every((n) => n >= 0 && n <= 127) ? { restNotes } : {}),
       modules,
       connections,
     },

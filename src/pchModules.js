@@ -54,8 +54,7 @@ const button = (key) => pick(key, ["off", "on"]);
 const near = (words, control, lost = () => true) => ({ ...control, near: words, lost });
 const gap = (words, lost = (v) => v !== 0) => ({ gap: words, lost });
 const mute = { put: (v, m) => { if (v) m.mute = true; } };
-// Mono makes all voices of an LFO run together. With one voice there is nothing to hear.
-const mono = { put: () => {} };
+const mono = button("mono"); // makes the LFOs of all voices one
 // Which way a display counts. It changes nothing but the reading, so all of them
 // together get one line.
 const reading = { reading: true };
