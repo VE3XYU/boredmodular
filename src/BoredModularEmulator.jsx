@@ -1257,7 +1257,7 @@ export default function BoredModularEmulator() {
       const mod = modulesRef.current.find((m) => m.id === id);
       if (!mod) return;
       const at = toCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top }, viewRef.current);
-      setDragging({ id, offsetX: at.x - mod.x, offsetY: at.y - mod.y });
+      setDragging({ id, offsetX: at.x - mod.x, offsetY: at.y - mod.y, from: { x: mod.x, y: mod.y } });
     },
     [refreshSvgRect]
   );
@@ -1425,10 +1425,12 @@ export default function BoredModularEmulator() {
   // Lets go of the dragged module, or of the canvas.
   const handleMouseUp = useCallback(() => {
     if (dragging) {
-      const draggedId = dragging.id;
+      const { id: draggedId, from } = dragging;
       setModules((prev) => {
         const drag = prev.find((m) => m.id === draggedId);
         if (!drag) return prev;
+        // A click is no drop. The margin is for rounding: a pixel is far more.
+        if (Math.hypot(drag.x - from.x, drag.y - from.y) < 1e-6) return prev;
         const snapped = resolveDropSnap({
           x: drag.x,
           y: drag.y,
