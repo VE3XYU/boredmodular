@@ -192,6 +192,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - **Sliders, presets, light**: `sliders` turn like knobs, `presets` are buttons that set several params at once, and `light` shows `peakLevel()` from the engine module. `rateLight` blinks with an LFO (`isHigh()`), and `units` lets a click on a display switch what it counts in. `meter` shows `reduction()`, how many dB a module turns the sound down.
 - **Taper**: a param with `taper: "log"` turns by ratio (`knobPosition`, `knobValue`). New frequency knobs should have it.
 - **Pitch displays** show `frequency` with coarse and fine applied; dragging or typing there sets `frequency`.
+- **A slave's display** shows its whole ratio to the master: `partials`, `detune` and `fine` together (`shownValue`). The Partials arrows and typing go through `tuneTo`, which turns Detune and Fine to the ratio, as in the original. `partials` stays 1 except in older patches.
 - **Sequencer and piano widgets** take their geometry from `panel.seq` / `panel.piano` and are rendered in `ModuleNode`.
 - **Numbers** — a module's `num` is shown after its title and saved with the patch. Numbers run per printed title, so `Mixer3` and `Mixer8`, both titled Mixer, share them. A freed number is used again. The layout leaves room for two digits.
 - **Saved patches** carry `layoutVersion`. Patches without it are from the 220-wide layout; `migratePosition` rescales them on load. Bump the version if module sizes change again.
@@ -201,8 +202,8 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 `AudioEngine.setParam` sets the `value` and (if present) writes the linked `AudioParam`, then runs module-specific branches for cross-param updates:
 
 - `Chorus`: rate → `_lfo2.frequency`, depth → `_lfoGain2.gain`, mix → `_wet2.gain`
-- `FilterC`/`FilterE`: sync resonance across multiple internal filters; FilterE rewires on slope change
-- `FilterD`/`FilterF`: resonance → `_setResonance`, slope → `_setSlope`
+- `FilterC`/`FilterD`/`FilterE`: `_setTone` turns `resonance` (0 to 127) into the Q of each stage (`resonanceDb`) and sets what GC takes off (`gcGain`); FilterE rewires on slope change
+- `FilterF`: resonance → `_setResonance`, slope → `_setSlope`
 - `VocalFilter`: a new vowel → `_setVowels`, which swaps in new waveshapers
 - `FilterBank`: each `band` → its gain, every other one upside down so that all bands together are flat
 - `EqMid`: bandwidth → Q; `EqShelving`: `band` → filter type

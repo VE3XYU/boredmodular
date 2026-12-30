@@ -5,7 +5,7 @@
 
 import { memo, useEffect, useState } from "react";
 import { SIGNAL_TYPE_COLORS } from "./moduleDefs";
-import { eqGainDb, ladderDb, phaserDb } from "./filterCurves";
+import { eqGainDb, ladderDb, phaserDb, resonanceDb } from "./filterCurves";
 import { shapeAt, timePosition } from "./envelopeTimes";
 import { compressorOut, expanderOut } from "./dynamics";
 import { GLYPHS, knobPosition, knobValue } from "./modulePanels";
@@ -322,7 +322,7 @@ function multiCurve({ l1, l2, l3, l4, t1, t2, t3, t4, t5, sustainAt, segments })
 
 function filterCurve({ frequency, resonance, filterType, slope }) {
   const poles = slope && slope.value === "24dB" ? 2 : 1;
-  const q = Math.max(0.5, Math.pow(10, resonance.value / 20)); // BiquadFilter Q is in dB for LP / HP
+  const q = Math.pow(10, resonanceDb(resonance.value, poles) / 20);
   return sample((t) => {
     const w = (20 * Math.pow(1000, t)) / frequency.value;
     const w2 = w * w;

@@ -2,7 +2,7 @@
 // Web Audio API based modular synthesis engine
 
 import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
-import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } from "./filterCurves";
+import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue, gcGain, resonanceDb } from "./filterCurves";
 import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
 import { createKeyTracker } from "./keyTracker";
@@ -16,6 +16,7 @@ const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 
 const SLAVE_LIMIT = 16; // a slave goes wherever its master does
 const FILTER_LIMIT = 2; // and 128 for a filter's frequency
 const LOOP_DELAY = 128; // samples, the shortest that lets a loop of cables sound
+const RESONANCE = 42; // where FilterC and FilterE start: a peak of 4 dB
 const HEADROOM = 4; // 0 dB on a meter: 256 units, where the system clips
 const CVA = Symbol("CVA"); // the bus from the output modules to PolyAreaIn
 const BEND_SEMITONES = 2; // how far the pitch wheel reaches on a new Keyboard
@@ -57,19 +58,9 @@ const DIODE_MIX = { bypass: [1, 0], half: [0.5, 0.5], full: [0, 1] }; // [signal
 const LADDER_POLES = { "12dB": 2, "18dB": 3, "24dB": 4 };
 const LEVEL_SHIFT = { bipolar: 0, negative: -0.5, positive: 0.5 }; // 32 units either way
 
-// Gain-compensation (GComp) makeup for a resonant lowpass/highpass biquad.
-// Web Audio parameterises LP/HP resonance (the Q AudioParam) in dB, so the
-// effective linear Q is 10^(q/20); a 2nd-order resonant LP/HP then has peak
-// magnitude Qlin / sqrt(1 - 1/(4 Qlin^2)). Returning its reciprocal cancels
-// that peak, so engaging GC holds the output level constant as resonance rises
-// — the behaviour the manual documents. Validated to a 0.00 dB residual against
-// the Chromium biquad coefficient math across q = 0.1..30. Bandpass/notch are
-// 0 dB-normalised in Web Audio and take no makeup (caller passes 1).
-function filterGcMakeup(q) {
-  const qlin = Math.pow(10, q / 20);
-  if (qlin <= Math.SQRT1_2) return 1; // below the resonant threshold there is no peak
-  return Math.sqrt(Math.max(0, 1 - 1 / (4 * qlin * qlin))) / qlin;
-}
+// The lowpass and highpass take their Q in dB, the bandpass and notch as a ratio.
+const isPass = (filter) => filter.type === "lowpass" || filter.type === "highpass";
+const biquadQ = (filter, dB) => (isPass(filter) ? dB : Math.pow(10, dB / 20));
 
 // What a ClkGen sends its slaves: 1 BPM is 1 Hz on a slave LFO at 1:1 (manual,
 // page 125), and those run five octaves below the signal.
@@ -876,7 +867,7 @@ class AudioEngine {
 
     const params = {
       partials: { value: 1, min: 0.03125, max: 32, label: "Partials" },
-      detune: { value: 0, min: -24, max: 24, label: "Detune" },
+      detune: { value: 0, min: -64, max: 64, label: "Detune" },
       fine: { value: 0, min: -50, max: 50, label: "Fine" },
       level: { value: 0.8, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
     };
@@ -935,7 +926,7 @@ class AudioEngine {
 
     const params = {
       partials: { value: 1, min: 0.03125, max: 32, label: "Partials" },
-      detune: { value: 0, min: -24, max: 24, label: "Detune" },
+      detune: { value: 0, min: -64, max: 64, label: "Detune" },
       fine: { value: 0, min: -50, max: 50, label: "Fine" },
       level: { value: 0.8, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
     };
@@ -981,7 +972,7 @@ class AudioEngine {
       ...this._tuning(pitch, slaveFreq),
       params: {
         partials: { value: 1, min: 0.03125, max: 32, label: "Partials" },
-        detune: { value: 0, min: -24, max: 24, label: "Detune" },
+        detune: { value: 0, min: -64, max: 64, label: "Detune" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
         pulseWidth: { value: 0.5, min: 0.01, max: 0.99, audioParam: pulse.parameters.get('pulseWidth'), label: "PW" },
         level: { value: 0.8, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
@@ -1120,33 +1111,44 @@ class AudioEngine {
     const bp = this.ctx.createBiquadFilter();
     const hp = this.ctx.createBiquadFilter();
     lp.type = "lowpass"; bp.type = "bandpass"; hp.type = "highpass";
-    [lp, bp, hp].forEach(f => { f.frequency.value = 0; f.Q.value = 4; });
+    [lp, bp, hp].forEach(f => { f.frequency.value = 0; });
     const pitch = this._pitch(1200, FILTER_LIMIT);
     [lp, bp, hp].forEach((f) => pitch.hz.connect(f.frequency));
-    const resMod = this._travel([lp.Q, bp.Q, hp.Q], 29.9);
+    const resMod = this._gain(1);
+    const travels = [lp, bp, hp].map((f) => {
+      const travel = this._travel([f.Q], this._resonanceTravel(f, 1));
+      resMod.connect(travel);
+      return travel;
+    });
     input.connect(lp); input.connect(bp); input.connect(hp);
-    // Per-output makeup gains for gain compensation (GComp). Default 1 =
-    // passthrough, so default audio is unchanged when gainComp is "off".
+    // What GC turns down (see gcGain).
     const lpG = this.ctx.createGain();
     const bpG = this.ctx.createGain();
     const hpG = this.ctx.createGain();
     lpG.gain.value = 1; bpG.gain.value = 1; hpG.gain.value = 1;
     lp.connect(lpG); bp.connect(bpG); hp.connect(hpG);
-    return {
+    const mod = {
       id, type: "FilterC", node: input, outputNode: lpG,
       outputs: { LP: lpG, BP: bpG, HP: hpG },
       inputs: { In: input, FreqMod: pitch.node, ResMod: resMod },
-      _nodes: [input, ...pitch.nodes, resMod, lp, bp, hp, lpG, bpG, hpG],
+      _nodes: [input, ...pitch.nodes, resMod, ...travels, lp, bp, hp, lpG, bpG, hpG],
       _filters: [lp, bp, hp],
-      _makeupGains: [lpG, bpG, hpG],
       ...this._tuning(pitch, ({ frequency }) => frequency.value),
       _modTargets: new Set([pitch.node, resMod]),
       params: {
         frequency: { value: 1200, min: 10, max: 15800, label: "Freq" },
-        resonance: { value: 4, min: 0.1, max: 30, audioParam: lp.Q, label: "Res" },
+        resonance: { value: RESONANCE, min: 0, max: 127, label: "Res" },
         gainComp: { value: "off", options: ["off", "on"], label: "GComp" },
       },
+      _setTone: () => {
+        const { resonance, gainComp } = mod.params;
+        this._setResonance([lp, bp, hp], resonance.value);
+        const gain = gainComp.value === "on" ? gcGain(resonance.value, 1) : 1;
+        [lpG, hpG].forEach((g) => g.gain.setValueAtTime(gain, this.ctx.currentTime));
+      },
     };
+    mod._setTone();
+    return mod;
   }
 
   _createFilterE(id) {
@@ -1157,15 +1159,14 @@ class AudioEngine {
     const pitch = this._pitch(1200, FILTER_LIMIT);
     const kbt = this._trackingInput(pitch.node);
     [filter1, filter2].forEach((f) => pitch.hz.connect(f.frequency));
-    const resMod = this._travel([filter1.Q, filter2.Q], 29.9);
-    filter1.Q.value = 4; filter2.Q.value = 4;
+    const resMod = this._travel([filter1.Q, filter2.Q], 0); // see _setTone
     // Default 12dB: only filter1 active, filter2 bypassed
     const input = this.ctx.createGain();
     const output = this.ctx.createGain();
     input.connect(filter1);
     filter1.connect(output);
     // For 24dB, will rewire: input -> filter1 -> filter2 -> output
-    return {
+    const mod = {
       id, type: "FilterE", node: input, outputNode: output,
       outputs: { Out: output },
       inputs: { In: input, FreqMod1: pitch.node, FreqMod2: pitch.node, ResMod: resMod },
@@ -1178,12 +1179,31 @@ class AudioEngine {
       params: {
         frequency: { value: 1200, min: 10, max: 15800, label: "Freq" },
         kbt: { value: 1, min: 0, max: 2, audioParam: kbt.gain, label: "KBT" },
-        resonance: { value: 4, min: 0.1, max: 30, audioParam: filter1.Q, label: "Res" },
+        resonance: { value: RESONANCE, min: 0, max: 127, label: "Res" },
         filterType: { value: "lowpass", options: ["lowpass", "highpass", "bandpass", "notch"], label: "Type" },
         slope: { value: "12dB", options: ["12dB", "24dB"], label: "Slope" },
         gainComp: { value: "off", options: ["off", "on"], label: "GComp" },
       },
+      _setTone: () => {
+        const { resonance, gainComp, slope } = mod.params;
+        const stages = slope.value === "24dB" ? 2 : 1;
+        this._setResonance([filter1, filter2], resonance.value, stages);
+        resMod.gain.setValueAtTime(this._resonanceTravel(filter1, stages), this.ctx.currentTime);
+        const gain = gainComp.value === "on" && isPass(filter1) ? gcGain(resonance.value, stages) : 1;
+        output.gain.setValueAtTime(gain, this.ctx.currentTime);
+      },
     };
+    mod._setTone();
+    return mod;
+  }
+
+  _setResonance(filters, resonance, stages = 1) {
+    filters.forEach((f) => f.Q.setValueAtTime(biquadQ(f, resonanceDb(resonance, stages)), this.ctx.currentTime));
+  }
+
+  // How far the resonance knob can move a filter's Q.
+  _resonanceTravel(filter, stages) {
+    return biquadQ(filter, resonanceDb(127, stages)) - biquadQ(filter, resonanceDb(0, stages));
   }
 
   // Three filters on one input, all at the same frequency.
@@ -1208,17 +1228,13 @@ class AudioEngine {
       params: {
         frequency: { value: 330, min: 10, max: 15800, taper: "log", label: "Freq" },
         kbt: { value: 1, min: 0, max: 2, audioParam: kbt.gain, label: "KBT" },
-        resonance: { value: 0, min: 0, max: 30, label: "Res" },
+        resonance: { value: 0, min: 0, max: 127, label: "Res" },
       },
       _kbt: kbt,
       ...this._tuning(pitch, ({ frequency }) => frequency.value),
-      // The lowpass and highpass take their Q in dB, the bandpass as a ratio.
-      _setResonance: (dB) => {
-        [hp, lp].forEach((f) => f.Q.setValueAtTime(dB, this.ctx.currentTime));
-        bp.Q.setValueAtTime(Math.pow(10, dB / 20), this.ctx.currentTime);
-      },
+      _setTone: () => this._setResonance([hp, bp, lp], mod.params.resonance.value),
     };
-    mod._setResonance(0);
+    mod._setTone();
     return mod;
   }
 
@@ -3419,67 +3435,23 @@ class AudioEngine {
         mod.node.type = value;
       }
     }
-    // FilterC: sync freq/res across all 3 filters
-    if (mod.type === "FilterC") {
-      if (paramName === "resonance") {
-        mod._filters.forEach(f => f.Q.setValueAtTime(value, this.ctx.currentTime));
-      }
-      // GComp (Gain Compensation) — FilterC "GC" button (manual p138): "lower
-      // the gain ... if the resonance is increased ... to reduce the risk of any
-      // unwanted clipping." We cancel the biquad's actual resonance peak boost
-      // so the level stays constant as resonance rises — the documented Nord
-      // behaviour. The exact hardware curve is proprietary/unpublished, so this
-      // is a DSP-grounded reconstruction (playbook §2) pinned to the biquad's
-      // true peak-gain physics. Per type: LP/HP peak grows with Q → get the
-      // makeup; BP is 0 dB-normalised in Web Audio → none. _makeupGains = [lpG, bpG, hpG].
-      if (paramName === "resonance" || paramName === "gainComp") {
-        const on = mod.params.gainComp.value === "on";
-        const lphp = on ? filterGcMakeup(mod.params.resonance.value) : 1;
-        const [lpG, bpG, hpG] = mod._makeupGains;
-        lpG.gain.setValueAtTime(lphp, this.ctx.currentTime);
-        hpG.gain.setValueAtTime(lphp, this.ctx.currentTime);
-        bpG.gain.setValueAtTime(1, this.ctx.currentTime);
-      }
+    if (mod.type === "FilterE" && paramName === "filterType") {
+      mod._filter1.type = value;
+      mod._filter2.type = value;
     }
-    // FilterE: sync freq/res/type across both filters, handle slope change
-    if (mod.type === "FilterE") {
-      if (paramName === "resonance") {
-        mod._filter1.Q.setValueAtTime(value, this.ctx.currentTime);
-        mod._filter2.Q.setValueAtTime(value, this.ctx.currentTime);
-      } else if (paramName === "filterType") {
-        mod._filter1.type = value;
-        mod._filter2.type = value;
-      } else if (paramName === "slope") {
-        // Rewire: 12dB = filter1 -> output, 24dB = filter1 -> filter2 -> output
-        try { mod._filter1.disconnect(); } catch (e) {}
-        try { mod._filter2.disconnect(); } catch (e) {}
-        if (value === "24dB") {
-          mod._filter1.connect(mod._filter2);
-          mod._filter2.connect(mod._output);
-        } else {
-          mod._filter1.connect(mod._output);
-        }
-        mod._slope = value;
+    if (mod.type === "FilterE" && paramName === "slope") {
+      // Rewire: 12dB = filter1 -> output, 24dB = filter1 -> filter2 -> output
+      try { mod._filter1.disconnect(); } catch (e) {}
+      try { mod._filter2.disconnect(); } catch (e) {}
+      if (value === "24dB") {
+        mod._filter1.connect(mod._filter2);
+        mod._filter2.connect(mod._output);
+      } else {
+        mod._filter1.connect(mod._output);
       }
-      // GComp (Gain Compensation) — FilterE "GC" button (manual p140): cancel
-      // the resonance peak boost so the level holds constant as resonance rises
-      // (documented Nord behaviour; proprietary curve, so a DSP-grounded
-      // reconstruction — playbook §2). Applied at the downstream _output gain,
-      // which composes with the slope rewire. Only LP/HP boost; BP/notch are
-      // 0 dB-normalised → makeup 1. The 24 dB slope cascades two identical
-      // biquads, doubling the dB boost, so square the makeup. Recompute on
-      // filterType/slope as well as resonance/gainComp.
-      if (paramName === "resonance" || paramName === "gainComp" || paramName === "filterType" || paramName === "slope") {
-        const on = mod.params.gainComp.value === "on";
-        const type = mod.params.filterType.value;
-        let comp = 1;
-        if (on && (type === "lowpass" || type === "highpass")) {
-          comp = filterGcMakeup(mod.params.resonance.value);
-          if (mod.params.slope.value === "24dB") comp *= comp;
-        }
-        mod._output.gain.setValueAtTime(comp, this.ctx.currentTime);
-      }
+      mod._slope = value;
     }
+    if (mod._setTone && ["resonance", "gainComp", "filterType", "slope"].includes(paramName)) mod._setTone();
     if (mod._setResonance && paramName === "resonance") mod._setResonance(value);
     if (mod._setSlope && paramName === "slope") mod._setSlope(value);
     if (mod.type === "VocalFilter") {

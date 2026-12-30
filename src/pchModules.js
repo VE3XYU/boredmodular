@@ -20,6 +20,7 @@
 
 import { RATIOS } from "./dynamics";
 import { ENVELOPE_TIMES } from "./envelopeTimes";
+import { resonanceDb } from "./filterCurves";
 import { E4_FREQ } from "./units";
 
 const TOP = 127;
@@ -40,7 +41,8 @@ const eqHz = between(20, 16000);
 const pulseWidth = (v) => (v === 64 ? 0.5 : hold((v + 1) / 129.6, 0.01, 0.99));
 const tracking = (v) => (v === 64 ? 1 : (2 * v) / TOP);
 const bpm = (v) => (v <= 32 ? 24 + 2 * v : v <= 96 ? 56 + v : 2 * v - 40);
-const resonance = (v) => 0.1 + 29.9 * part(v); // of a Web Audio filter, in dB
+const position = (v) => v; // ours counts as the original does
+const drumResonance = (v) => Math.max(0.1, resonanceDb(v, 1));
 // The manual calls mixer knobs linear (type I).
 const mixLevel = part;
 
@@ -66,14 +68,7 @@ const coarse = (reach) => ({
 });
 const fine = to("fine", cents);
 const TUNING = [coarse(64), fine];
-// A slave's Detune: whole octaves go to our Partials, which reach further.
-const detune = {
-  put: (v, m) => {
-    const octaves = hold(Math.round((v - 64) / 12), -5, 5);
-    m.params.partials = Math.pow(2, octaves);
-    m.params.detune = v - 64 - 12 * octaves;
-  },
-};
+const detune = to("detune", (v) => v - 64);
 const kbt = to("kbt", tracking);
 const fm = to("fmDepth", (v) => 1000 * part(v));
 // The knob beside a filter's Freq input goes up to twice the signal.
@@ -185,7 +180,7 @@ export const PCH_MODULES = {
   58: define("DrumSynth", ["Trig", "VelMod", "PitchMod"], ["Out"], [
     to("masterPitch", (v) => Math.min(784, 20 * Math.pow(2, v / 24))), to("slaveRatio", (v) => Math.min(6.26, Math.pow(2, v / 48))),
     to("masterDecay", time), to("slaveDecay", time), to("masterLevel"), to("slaveLevel"),
-    to("filterFreq", filterHz), to("filterRes", resonance), to("filterSweep", (v) => 5 * part(v)), to("filterDecay", time), pick("filterMode", ["LP", "BP", "HP"]),
+    to("filterFreq", filterHz), to("filterRes", drumResonance), to("filterSweep", (v) => 5 * part(v)), to("filterDecay", time), pick("filterMode", ["LP", "BP", "HP"]),
     to("bendAmt", (v) => 5 * part(v)), to("bendDecay", time), to("click"), to("noiseLevel"), mute,
   ], { fixed: { level: 1, PitchModAtten: 1, VelModAtten: 1 } }),
 
@@ -229,14 +224,14 @@ export const PCH_MODULES = {
   // ── Filters ──
   86: define("FilterA", ["In"], ["Out"], [to("frequency", (v) => 504 * semitones(v))]),
   87: define("FilterB", ["In"], ["Out"], [to("frequency", (v) => 504 * semitones(v))]),
-  50: define("FilterC", ["In"], ["LP", "BP", "HP"], [to("frequency", filterHz), to("resonance", resonance), button("gainComp")], { custom: [reading] }),
-  49: define("FilterD", ["FreqMod", "In"], ["HP", "BP", "LP"], [to("frequency", filterHz), kbt, to("resonance", (v) => 30 * part(v)), freqMod("FreqMod")], { custom: [reading] }),
+  50: define("FilterC", ["In"], ["LP", "BP", "HP"], [to("frequency", filterHz), to("resonance", position), button("gainComp")], { custom: [reading] }),
+  49: define("FilterD", ["FreqMod", "In"], ["HP", "BP", "LP"], [to("frequency", filterHz), kbt, to("resonance", position), freqMod("FreqMod")], { custom: [reading] }),
   51: define("FilterE", ["FreqMod1", "ResMod", "In", "FreqMod2"], ["Out"], [
     pick("filterType", ["lowpass", "bandpass", "highpass", "notch"]), button("gainComp"), freqMod("FreqMod1"), to("frequency", filterHz), kbt,
-    to("ResModAtten"), to("resonance", resonance), pick("slope", ["12dB", "24dB"]), freqMod("FreqMod2"), gap("no Bypass, and it is on in the patch"),
+    to("ResModAtten"), to("resonance", position), pick("slope", ["12dB", "24dB"]), freqMod("FreqMod2"), gap("no Bypass, and it is on in the patch"),
   ], { custom: [reading] }),
   92: define("FilterF", ["FreqMod1", "FreqMod2", "In"], ["Out"], [
-    to("frequency", filterHz), kbt, to("resonance", (v) => v), freqMod("FreqMod1"), freqMod("FreqMod2"), pick("slope", ["12dB", "18dB", "24dB"]), button("bypass"),
+    to("frequency", filterHz), kbt, to("resonance", position), freqMod("FreqMod1"), freqMod("FreqMod2"), pick("slope", ["12dB", "18dB", "24dB"]), button("bypass"),
   ], { custom: [reading] }),
   45: define("VocalFilter", ["In", "VowelMod", "FreqMod"], ["Out"], [
     ...[1, 2, 3].map((n) => to(`vowel${n}`, (v) => Math.min(8, v))), to("InAtten"), to("navigator", (v) => 0.5 + centred(v) / 2),

@@ -190,11 +190,11 @@ test("FilterD has a lowpass, a bandpass and a highpass output, each 12 dB per oc
 });
 
 test("FilterD's resonance raises the cutoff on LP and HP and narrows BP", async () => {
-  await add_("FilterD", { frequency: 1000, resonance: 20 });
-  expect(db(1000, "LP")).toBeCloseTo(20, 1);
-  expect(db(1000, "HP")).toBeCloseTo(20, 1);
+  await add_("FilterD", { frequency: 1000, resonance: 127 });
+  expect(db(1000, "LP")).toBeCloseTo(18, 1);
+  expect(db(1000, "HP")).toBeCloseTo(18, 1);
   expect(db(1000, "BP")).toBeCloseTo(0, 1);
-  expect(db(500, "BP")).toBeLessThan(-22);
+  expect(db(500, "BP")).toBeLessThan(-20);
 });
 
 test("a cable in FilterD's modulation input moves all three outputs, by the knob's amount", async () => {
