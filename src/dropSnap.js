@@ -93,15 +93,17 @@ function snapInColumn(x, y, h, others) {
   return { x: below.mod.x, y: below.mod.y - h, pushed: new Map() };
 }
 
-// Where a dropped module would stand edge to edge with the nearest one beside
-// it, or null. A module counts if the two share some height.
-function findSideX(x, y, h, others) {
+// The spot edge to edge with the nearest module beside a dropped one, their tops
+// in line, or null. A module counts if the two share some height. Of several on
+// that side, the one with the nearest top is chosen.
+function findBeside(x, y, h, others) {
   let best = null;
   for (const o of others) {
     if (y >= o.y + getModuleHeight(o.type, o.params) || y + h <= o.y) continue;
     for (const [sideX, gap] of [[o.x + MODULE_WIDTH, x - o.x - MODULE_WIDTH], [o.x - MODULE_WIDTH, o.x - MODULE_WIDTH - x]]) {
       if (gap > SNAP_MARGIN || gap < -MAX_SNAP_X_SHIFT) continue;
-      if (best === null || Math.abs(sideX - x) < Math.abs(best - x)) best = sideX;
+      const nearer = best === null ? -1 : Math.abs(sideX - x) - Math.abs(best.x - x);
+      if (nearer < 0 || (nearer === 0 && Math.abs(o.y - y) < Math.abs(best.y - y))) best = { x: sideX, y: o.y };
     }
   }
   return best;
@@ -110,15 +112,19 @@ function findSideX(x, y, h, others) {
 // Resolve a dropped module's final position. Returns the snapped (x, y) if a
 // neighbour is in magnetic range, otherwise null (caller keeps the raw drop
 // coordinates). A module lines up with its own column first. Failing that it
-// goes against the one beside it, and then snaps in the column it arrives in.
+// goes against the one beside it, and then snaps in the column it arrives in. With
+// nothing to snap to there, their tops line up, unless a module is in the way.
 function resolveDropSnap({ x, y, type, params, ignoreId, modules }) {
   const h = getModuleHeight(type, params);
   const others = modules.filter((m) => m.id !== ignoreId);
   const own = snapInColumn(x, y, h, others);
   if (own) return own;
-  const sideX = findSideX(x, y, h, others);
-  if (sideX === null) return null;
-  return snapInColumn(sideX, y, h, others) || { x: sideX, y, pushed: new Map() };
+  const beside = findBeside(x, y, h, others);
+  if (!beside) return null;
+  const inColumn = snapInColumn(beside.x, y, h, others);
+  if (inColumn) return inColumn;
+  const blocked = others.some((o) => rectsOverlap(beside.x, beside.y, MODULE_WIDTH, h, o.x, o.y, MODULE_WIDTH, getModuleHeight(o.type, o.params)));
+  return { x: beside.x, y: blocked ? y : beside.y, pushed: new Map() };
 }
 
 // Apply a resolved drop-snap to the module list: move the dragged module to

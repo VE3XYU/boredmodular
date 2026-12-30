@@ -50,12 +50,25 @@ describe("modules in the next column", () => {
 });
 
 describe("a drop beside a module", () => {
-  test("goes edge to edge with it, on either side, and keeps its height", () => {
-    expect(drop(at("d", W + 15, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [W, 40] });
-    expect(drop(at("d", -W - 15, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [-W, 40] });
+  test("goes edge to edge with it, on either side, with their tops in line", () => {
+    expect(drop(at("d", W + 15, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [W, 0] });
+    expect(drop(at("d", -W - 15, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [-W, 0] });
+    expect(drop(at("d", W + 15, -20), at("a", 0, 0))).toEqual({ d: [W, 0] });
   });
   test("closes a small overlap as well", () => {
-    expect(drop(at("d", W - 30, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [W, 40] });
+    expect(drop(at("d", W - 30, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [W, 0] });
+  });
+  test("lines up with the nearest top when there are several beside it", () => {
+    const left = [at("a", 0, 0), at("b", 0, H), at("c", 0, 2 * H)];
+    expect(drop(at("d", W + 15, H + 8), ...left)).toEqual({ d: [W, H] });
+    expect(drop(at("d", W + 15, 2 * H - 8), ...left)).toEqual({ d: [W, 2 * H] });
+  });
+  test("keeps its height when another module is in the way of lining up", () => {
+    const tall = at("a", 0, 0, "ADSREnv");
+    expect(drop(at("d", W + 15, H + 30), tall, at("up", W, 0))).toEqual({ d: [W, H + 30] });
+  });
+  test("fits a gap exactly as tall as itself", () => {
+    expect(drop(at("d", W + 15, 40), at("a", 0, 0, "ADSREnv"), at("up", W, -H))).toEqual({ d: [W, 0] });
   });
   test("stays put when it is too far away, or not level with the module", () => {
     expect(drop(at("d", W + 30, 40), at("a", 0, 0, "ADSREnv"))).toEqual({});
