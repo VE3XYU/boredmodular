@@ -737,6 +737,33 @@ const MODULE_DEFS = {
     modInputs: [],
     description: "Keyboard - Play notes with keys",
   },
+  KeyboardPatch: {
+    label: "KeyboardPatch",
+    category: "io",
+    color: "#777",
+    inputs: [],
+    outputs: ["Note", "Gate", "Vel", "RelVel"],
+    modInputs: [],
+    description: "The latest key, with one gate until the last key is up",
+  },
+  NoteDetect: {
+    label: "NoteDetect",
+    category: "io",
+    color: "#777",
+    inputs: [],
+    outputs: ["Gate", "Vel", "RelVel"],
+    modInputs: [],
+    description: "A gate and velocity from one chosen key",
+  },
+  KeybSplit: {
+    label: "KeybSplit",
+    category: "io",
+    color: "#777",
+    inputs: ["NoteIn", "GateIn", "VelIn"],
+    outputs: ["Note", "Gate", "Vel"],
+    modInputs: [],
+    description: "Passes only the notes between two limits",
+  },
   Constant: {
     label: "Constant",
     category: "control",
@@ -923,7 +950,7 @@ const MODULE_DEFS = {
 // sets with a line between them. Delay
 // is our own, so it comes last in the group it suits.
 const TOOLBAR_GROUPS = [
-  { key: "io", label: "In/Out", sets: [["Keyboard"], ["Output"]] },
+  { key: "io", label: "In/Out", sets: [["Keyboard", "KeyboardPatch"], ["Output"], ["NoteDetect", "KeybSplit"]] },
   { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
   { key: "lfo", label: "LFO", sets: [["LFOA", "LFOB", "LFO"], ["LFOSlvA", "LFOSlvB", "LFOSlvC", "LFOSlvD", "LFOSlvE"], ["ClkGen"], ["ClkRndGen", "RndStepGen", "RandomGen", "RndPulsGen"], ["PatternGen"]] },
   { key: "env", label: "Env", sets: [["ADSREnv", "ADEnv", "ModEnv", "AHDEnv", "MultiEnv"], ["EnvFollower"]] },
@@ -997,6 +1024,7 @@ const PORT_SIGNAL_TYPE_OVERRIDES = {
   PartialGen: { In: "control", Out: "control" },
   ControlMixer: { In1: "control", In2: "control", Out: "control" },
   NoteVelScal: { Vel: "control", Note: "control", Out: "control" },
+  KeybSplit: { NoteIn: "control", GateIn: "logic", VelIn: "control" },
   // Logic: yellow, but for the levels that are compared.
   PosEdgeDelay: { In: "logic", Out: "logic" },
   NegEdgeDelay: { In: "logic", Out: "logic" },

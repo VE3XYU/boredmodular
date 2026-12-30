@@ -1,0 +1,262 @@
+{
+  "_readme": "KeyboardPatch, NoteDetect and KeybSplit. Play the computer keys A to K. Check: (1) A, S and D (C4 to E4) play a deep bass, and every key starts it again; (2) F, G, H and J (F4 to B4) play a higher sound through KeyboardPatch: hold F and press G before you let go, and the pitch changes without a new attack; let go of all keys first, and the next one starts afresh; (3) K (C5) plays only the drum; (4) turn NoteDetect to A4, and H plays the drum as well as its note; (5) turn Upper on the left KeybSplit up to G4, and F and G play both sounds; (6) press Z, and every key is an octave lower: the splits stay at the same notes, so F to K now play the bass. X goes back up. With a MIDI keyboard, hitting harder is louder for both sounds.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 6,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "octave": 0,
+        "bend": 2
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "KeybSplit",
+      "x": 20,
+      "y": 110,
+      "params": {
+        "lower": 0,
+        "upper": 64
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "OscA",
+      "x": 20,
+      "y": 170,
+      "params": {
+        "waveform": "sawtooth",
+        "coarse": -24,
+        "level": 0.6
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "ADSREnv",
+      "x": 20,
+      "y": 320,
+      "params": {
+        "attack": 0.005,
+        "decay": 0.3,
+        "sustain": 20,
+        "release": 0.3
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "KeyboardPatch",
+      "x": 290,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_6",
+      "type": "KeybSplit",
+      "x": 290,
+      "y": 80,
+      "params": {
+        "lower": 65,
+        "upper": 71
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "OscA",
+      "x": 290,
+      "y": 140,
+      "params": {
+        "waveform": "square",
+        "level": 0.4
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "ADSREnv",
+      "x": 290,
+      "y": 290,
+      "params": {
+        "attack": 0.005,
+        "decay": 1.2,
+        "sustain": 10,
+        "release": 0.6
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "NoteDetect",
+      "x": 560,
+      "y": 20,
+      "params": {
+        "note": 72
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "PercOsc",
+      "x": 560,
+      "y": 65,
+      "params": {
+        "frequency": 60,
+        "decay": 0.35,
+        "punch": "on",
+        "level": 0.9
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "Mixer3",
+      "x": 560,
+      "y": 170,
+      "params": {}
+    },
+    {
+      "id": "mod_12",
+      "type": "Output",
+      "x": 560,
+      "y": 260,
+      "params": {
+        "level": 0.5
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Note",
+      "toId": "mod_2",
+      "toPort": "NoteIn",
+      "color": "hsl(210, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Gate",
+      "toId": "mod_2",
+      "toPort": "GateIn",
+      "color": "hsl(55, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Vel",
+      "toId": "mod_2",
+      "toPort": "VelIn",
+      "color": "hsl(210, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Note",
+      "toId": "mod_3",
+      "toPort": "Pitch1",
+      "color": "hsl(210, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Gate",
+      "toId": "mod_4",
+      "toPort": "Gate",
+      "color": "hsl(55, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Vel",
+      "toId": "mod_4",
+      "toPort": "Amp",
+      "color": "hsl(230, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "In",
+      "color": "hsl(0, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Note",
+      "toId": "mod_6",
+      "toPort": "NoteIn",
+      "color": "hsl(190, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Gate",
+      "toId": "mod_6",
+      "toPort": "GateIn",
+      "color": "hsl(55, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Vel",
+      "toId": "mod_6",
+      "toPort": "VelIn",
+      "color": "hsl(190, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Note",
+      "toId": "mod_7",
+      "toPort": "Pitch1",
+      "color": "hsl(190, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Gate",
+      "toId": "mod_8",
+      "toPort": "Gate",
+      "color": "hsl(55, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Vel",
+      "toId": "mod_8",
+      "toPort": "Amp",
+      "color": "hsl(210, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "In",
+      "color": "hsl(0, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In1",
+      "color": "hsl(10, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In2",
+      "color": "hsl(350, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Gate",
+      "toId": "mod_10",
+      "toPort": "Trig",
+      "color": "hsl(55, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In3",
+      "color": "hsl(5, 75%, 55%)"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "InL",
+      "color": "hsl(0, 75%, 55%)"
+    }
+  ]
+}

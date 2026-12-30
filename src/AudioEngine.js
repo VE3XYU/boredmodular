@@ -139,6 +139,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/digitizer-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/phaser-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/dynamics-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/split-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -240,6 +241,9 @@ class AudioEngine {
       case "ClkDiv": mod = this._createClkDiv(id); break;
       case "ClkDivFix": mod = this._logic(id, type, ["Clk", "Rst"], ["Out8", "OutT8", "Out16"]); break;
       case "Keyboard": mod = this._createKeyboard(id); break;
+      case "KeyboardPatch": mod = this._createKeyboardPatch(id); break;
+      case "NoteDetect": mod = this._createNoteDetect(id); break;
+      case "KeybSplit": mod = this._createKeybSplit(id); break;
       case "DrumSynth": mod = this._createDrumSynth(id); break;
       case "FormantOsc": mod = this._createFormantOsc(id); break;
       case "MasterOsc": mod = this._createMasterOsc(id); break;
@@ -1323,12 +1327,35 @@ class AudioEngine {
       this._updateBend();
       return;
     }
+    const heard = event.type === "on" ? { ...event, note: this._heardNote(event) } : event;
     this.modules.forEach((mod) => {
+      mod.hearKey?.(heard, `${event.source} ${event.note}`);
       if (mod.type !== "Keyboard" || (event.target && event.target !== mod.id)) return;
       if (event.type === "on") mod.playNote(event.note, event);
       else if (event.type === "up") mod.keyUp(event.note, event);
       else mod.releaseNote(event.note, event.source);
     });
+  }
+
+  // The note a key plays, for modules without an Oct of their own. A computer key
+  // counts as the first Keyboard's, and a piano's key as that Keyboard's.
+  _heardNote({ note, exact, target }) {
+    if (exact) return note;
+    const kbd = this.modules.get(target) || [...this.modules.values()].find((mod) => mod.type === "Keyboard");
+    return note + (kbd ? kbd.params.octave.value * 12 : 0);
+  }
+
+  // A gate that is already high drops first, because envelopes start when it rises.
+  _strikeGate(gate, isHigh) {
+    const now = this.ctx.currentTime;
+    gate.offset.cancelScheduledValues(now);
+    gate.offset.setValueAtTime(isHigh ? 0 : 1, now);
+    if (isHigh) gate.offset.setValueAtTime(1, now + GATE_DROP);
+  }
+
+  _dropGate(gate) {
+    gate.offset.cancelScheduledValues(this.ctx.currentTime); // it may still be about to rise
+    gate.offset.setValueAtTime(0, this.ctx.currentTime);
   }
 
   // The pitch wheel moves Note on every Keyboard, each by its own Bend, and KBT
@@ -2845,14 +2872,7 @@ class AudioEngine {
         const now = this.ctx.currentTime;
         noteOut.offset.setValueAtTime(signal, now);
         velOut.offset.setValueAtTime(velocity, now);
-        gateOut.offset.cancelScheduledValues(now);
-        if (!kbd._current) {
-          gateOut.offset.setValueAtTime(1, now);
-        } else {
-          // Every key starts the envelopes, and only a gate that rises does that.
-          gateOut.offset.setValueAtTime(0, now);
-          gateOut.offset.setValueAtTime(1, now + GATE_DROP);
-        }
+        this._strikeGate(gateOut, !!kbd._current); // every key starts the envelopes
         kbd._current = { note: midiNote, source };
         if (!kbd._muted) this._trackKeyboard(id, signal);
       },
@@ -2862,14 +2882,83 @@ class AudioEngine {
       },
       releaseNote: (midiNote, source = "keys") => {
         if (!sounds(midiNote, source)) return;
-        const now = this.ctx.currentTime;
-        gateOut.offset.cancelScheduledValues(now); // it may still be about to rise
-        gateOut.offset.setValueAtTime(0, now);
+        this._dropGate(gateOut);
         kbd._current = null;
       },
     };
 
     return kbd;
+  }
+
+  // Sources at 0 that a module sets as keys come in.
+  _keyOutputs(id, type, names) {
+    const outputs = Object.fromEntries(names.map((name) => {
+      const source = this.ctx.createConstantSource();
+      source.offset.value = 0;
+      source.start();
+      return [name, source];
+    }));
+    const nodes = Object.values(outputs);
+    return { id, type, node: nodes[0], outputNode: nodes[0], outputs, inputs: {}, _nodes: nodes, params: {} };
+  }
+
+  // The latest key, with one gate from the first key down to the last one up.
+  // `hearKey` gets what the tracker reports (see _onKey) and the key's own name.
+  _createKeyboardPatch(id) {
+    const mod = this._keyOutputs(id, "KeyboardPatch", ["Note", "Gate", "Vel", "RelVel"]);
+    const { Note, Gate, Vel, RelVel } = mod.outputs;
+    const held = new Set();
+    let latest = null;
+    mod.hearKey = (event, key) => {
+      const now = this.ctx.currentTime;
+      if (event.type === "on") {
+        Note.offset.setValueAtTime(noteSignal(event.note), now);
+        Vel.offset.setValueAtTime(event.velocity, now);
+        if (!held.size) this._strikeGate(Gate, false);
+        held.add(key);
+        latest = key;
+      } else if (event.type === "up") {
+        if (key === latest) RelVel.offset.setValueAtTime(event.release, now);
+      } else if (held.delete(key) && !held.size) this._dropGate(Gate);
+    };
+    return mod;
+  }
+
+  // One note, whichever keys play it. Every strike starts the gate again.
+  _createNoteDetect(id) {
+    const mod = this._keyOutputs(id, "NoteDetect", ["Gate", "Vel", "RelVel"]);
+    const { Gate, Vel, RelVel } = mod.outputs;
+    const held = new Set();
+    mod.params.note = { value: 60, min: 0, max: 127, label: "Note" };
+    mod.hearKey = (event, key) => {
+      const now = this.ctx.currentTime;
+      if (event.type === "on") {
+        if (event.note !== Math.round(mod.params.note.value)) return;
+        Vel.offset.setValueAtTime(event.velocity, now);
+        this._strikeGate(Gate, held.size > 0);
+        held.add(key);
+      } else if (event.type === "up") {
+        if (held.has(key)) RelVel.offset.setValueAtTime(event.release, now);
+      } else if (held.delete(key) && !held.size) this._dropGate(Gate);
+    };
+    mod._letGo = () => {
+      if (held.size) this._dropGate(Gate);
+      held.clear();
+    };
+    return mod;
+  }
+
+  _createKeybSplit(id) {
+    const { node, jacks } = this._triggered("split-processor", 3, 3);
+    const outs = this._split(node, 3);
+    const limit = (name, value, label) => ({ value, min: 0, max: 127, audioParam: node.parameters.get(name), label });
+    return {
+      id, type: "KeybSplit", node, outputNode: outs[0],
+      outputs: { Note: outs[0], Gate: outs[1], Vel: outs[2] },
+      inputs: { NoteIn: jacks[0], GateIn: jacks[1], VelIn: jacks[2] },
+      _nodes: [node, ...jacks, ...outs],
+      params: { lower: limit("lower", 0, "Lower"), upper: limit("upper", 127, "Upper") },
+    };
   }
 
   // ── Connection Management ────────────────────────────────────────────────
@@ -3054,6 +3143,7 @@ class AudioEngine {
       p.audioParam.setValueAtTime(audioValue, this.ctx.currentTime);
     }
     if (mod.type === "Keyboard" && paramName === "bend") this._updateBend();
+    if (mod.type === "NoteDetect" && paramName === "note") mod._letGo(); // it listens for another key now
     // Handle Chorus cross-updates
     if (mod.type === "Chorus" && paramName === "rate") {
       mod._lfo2.frequency.setValueAtTime(value * 1.375, this.ctx.currentTime);
