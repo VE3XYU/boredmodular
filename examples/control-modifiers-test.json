@@ -1,0 +1,458 @@
+{
+  "_readme": "The Control Modifier modules. An arpeggio plays as soon as it loads; everything else waits for you. Check: (1) KeyQuant: click other note buttons and the arpeggio follows; switch Cont off and its rhythm becomes uneven; turn Range and it covers more or fewer octaves; (2) hold a key (A to K) and press another before letting go: the note glides there (PortamentoB). Let go first and the next one starts at its own pitch, without a glide; (3) turn NoteScaler from 1 to 12 while holding a key: a gentle vibrato becomes a wide one; (4) NoteVelScal: turn Octave up on the Keyboard: higher notes are softer. Turn R Gain to 0 and they are all as loud; (5) turn up the third knob on Mixer1: a sine steps up and down the harmonics (PartialGen), and Smooth rounds off the steps: turn it to its longest; (6) turn up the first knob on Mixer2: a square wave plays steps of three semitones (NoteQuant), an octave up because of Constant. Press Inv next to ControlMixer's second knob and it plays an octave down instead.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 4,
+  "modules": [
+    {
+      "id": "lfo",
+      "type": "LFOA",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "rate": 0.25,
+        "waveform": "triangle",
+        "range": "hi"
+      }
+    },
+    {
+      "id": "kq",
+      "type": "KeyQuant",
+      "x": 20,
+      "y": 115,
+      "params": {
+        "span": 24,
+        "cont": "on",
+        "keyC": "on",
+        "keyE": "on",
+        "keyG": "on",
+        "keyB": "on"
+      }
+    },
+    {
+      "id": "osc",
+      "type": "OscA",
+      "x": 20,
+      "y": 175,
+      "params": {
+        "waveform": "triangle",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "kb",
+      "type": "Keyboard",
+      "x": 275,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "hold",
+      "type": "NegEdgeDelay",
+      "x": 275,
+      "y": 95,
+      "params": {
+        "time": 0.03
+      }
+    },
+    {
+      "id": "port",
+      "type": "PortamentoB",
+      "x": 275,
+      "y": 125,
+      "params": {
+        "time": 0.3
+      }
+    },
+    {
+      "id": "lead",
+      "type": "OscB",
+      "x": 275,
+      "y": 155,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "flt",
+      "type": "FilterE",
+      "x": 275,
+      "y": 265,
+      "params": {
+        "frequency": 1800,
+        "resonance": 3
+      }
+    },
+    {
+      "id": "env",
+      "type": "ADSREnv",
+      "x": 275,
+      "y": 355,
+      "params": {
+        "attack": 0.01,
+        "decay": 0.3,
+        "sustain": 0.7,
+        "release": 0.3
+      }
+    },
+    {
+      "id": "nvs",
+      "type": "NoteVelScal",
+      "x": 275,
+      "y": 450,
+      "params": {
+        "brkPnt": 64,
+        "lGain": 0,
+        "rGain": -12,
+        "velSens": 0
+      }
+    },
+    {
+      "id": "vca",
+      "type": "GainControl",
+      "x": 275,
+      "y": 510,
+      "params": {
+        "level": 0
+      }
+    },
+    {
+      "id": "ramp",
+      "type": "LFOA",
+      "x": 530,
+      "y": 20,
+      "params": {
+        "rate": 0.2,
+        "waveform": "sine",
+        "range": "hi"
+      }
+    },
+    {
+      "id": "part",
+      "type": "PartialGen",
+      "x": 530,
+      "y": 115,
+      "params": {
+        "partialRange": 8
+      }
+    },
+    {
+      "id": "smooth",
+      "type": "Smooth",
+      "x": 530,
+      "y": 145,
+      "params": {
+        "time": 0.03
+      }
+    },
+    {
+      "id": "harm",
+      "type": "OscB",
+      "x": 530,
+      "y": 175,
+      "params": {
+        "waveform": "sine",
+        "level": 0.35,
+        "frequency": 110
+      }
+    },
+    {
+      "id": "step",
+      "type": "LFOA",
+      "x": 530,
+      "y": 285,
+      "params": {
+        "rate": 0.5,
+        "waveform": "triangle",
+        "range": "hi"
+      }
+    },
+    {
+      "id": "nq",
+      "type": "NoteQuant",
+      "x": 530,
+      "y": 380,
+      "params": {
+        "span": 12,
+        "grid": 3
+      }
+    },
+    {
+      "id": "cst",
+      "type": "Constant",
+      "x": 530,
+      "y": 410,
+      "params": {
+        "offset": 12
+      }
+    },
+    {
+      "id": "mix",
+      "type": "ControlMixer",
+      "x": 530,
+      "y": 440,
+      "params": {
+        "lin": "on"
+      }
+    },
+    {
+      "id": "bell",
+      "type": "OscA",
+      "x": 530,
+      "y": 470,
+      "params": {
+        "waveform": "square",
+        "level": 0.25
+      }
+    },
+    {
+      "id": "vib",
+      "type": "LFO",
+      "x": 785,
+      "y": 20,
+      "params": {
+        "rate": 5,
+        "amount": 1
+      }
+    },
+    {
+      "id": "ns",
+      "type": "NoteScaler",
+      "x": 785,
+      "y": 100,
+      "params": {
+        "span": 1
+      }
+    },
+    {
+      "id": "m3",
+      "type": "Mixer3",
+      "x": 785,
+      "y": 130,
+      "params": {
+        "level1": 0.5,
+        "level2": 0.7,
+        "level3": 0
+      }
+    },
+    {
+      "id": "mb",
+      "type": "Mixer3",
+      "x": 785,
+      "y": 160,
+      "params": {
+        "level1": 0,
+        "level2": 1,
+        "level3": 0
+      }
+    },
+    {
+      "id": "out",
+      "type": "Output",
+      "x": 785,
+      "y": 190,
+      "params": {
+        "level": 0.5
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "lfo",
+      "fromPort": "Out",
+      "toId": "kq",
+      "toPort": "In",
+      "color": "#f55"
+    },
+    {
+      "fromId": "kq",
+      "fromPort": "Out",
+      "toId": "osc",
+      "toPort": "Pitch1",
+      "color": "#fc5"
+    },
+    {
+      "fromId": "kb",
+      "fromPort": "Gate",
+      "toId": "hold",
+      "toPort": "In",
+      "color": "#5cf"
+    },
+    {
+      "fromId": "hold",
+      "fromPort": "Out",
+      "toId": "port",
+      "toPort": "Jmp",
+      "color": "#5f9"
+    },
+    {
+      "fromId": "kb",
+      "fromPort": "Note",
+      "toId": "port",
+      "toPort": "In",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "port",
+      "fromPort": "Out",
+      "toId": "lead",
+      "toPort": "Pitch1",
+      "color": "#f8a"
+    },
+    {
+      "fromId": "lead",
+      "fromPort": "Out",
+      "toId": "flt",
+      "toPort": "In",
+      "color": "#f55"
+    },
+    {
+      "fromId": "flt",
+      "fromPort": "Out",
+      "toId": "env",
+      "toPort": "In",
+      "color": "#fc5"
+    },
+    {
+      "fromId": "kb",
+      "fromPort": "Gate",
+      "toId": "env",
+      "toPort": "Gate",
+      "color": "#5cf"
+    },
+    {
+      "fromId": "kb",
+      "fromPort": "Note",
+      "toId": "nvs",
+      "toPort": "Note",
+      "color": "#5f9"
+    },
+    {
+      "fromId": "kb",
+      "fromPort": "Vel",
+      "toId": "nvs",
+      "toPort": "Vel",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "env",
+      "fromPort": "Out",
+      "toId": "vca",
+      "toPort": "In",
+      "color": "#f8a"
+    },
+    {
+      "fromId": "nvs",
+      "fromPort": "Out",
+      "toId": "vca",
+      "toPort": "Ctrl",
+      "color": "#f55"
+    },
+    {
+      "fromId": "ramp",
+      "fromPort": "Out",
+      "toId": "part",
+      "toPort": "In",
+      "color": "#fc5"
+    },
+    {
+      "fromId": "part",
+      "fromPort": "Out",
+      "toId": "smooth",
+      "toPort": "In",
+      "color": "#5cf"
+    },
+    {
+      "fromId": "smooth",
+      "fromPort": "Out",
+      "toId": "harm",
+      "toPort": "Pitch1",
+      "color": "#5f9"
+    },
+    {
+      "fromId": "step",
+      "fromPort": "Out",
+      "toId": "nq",
+      "toPort": "In",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "nq",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In1",
+      "color": "#f8a"
+    },
+    {
+      "fromId": "cst",
+      "fromPort": "Out",
+      "toId": "mix",
+      "toPort": "In2",
+      "color": "#f55"
+    },
+    {
+      "fromId": "mix",
+      "fromPort": "Out",
+      "toId": "bell",
+      "toPort": "Pitch1",
+      "color": "#fc5"
+    },
+    {
+      "fromId": "vib",
+      "fromPort": "Out",
+      "toId": "ns",
+      "toPort": "In",
+      "color": "#5cf"
+    },
+    {
+      "fromId": "ns",
+      "fromPort": "Out",
+      "toId": "lead",
+      "toPort": "Pitch2",
+      "color": "#5f9"
+    },
+    {
+      "fromId": "osc",
+      "fromPort": "Out",
+      "toId": "m3",
+      "toPort": "In1",
+      "color": "#c8f"
+    },
+    {
+      "fromId": "vca",
+      "fromPort": "Out",
+      "toId": "m3",
+      "toPort": "In2",
+      "color": "#f8a"
+    },
+    {
+      "fromId": "harm",
+      "fromPort": "Out",
+      "toId": "m3",
+      "toPort": "In3",
+      "color": "#f55"
+    },
+    {
+      "fromId": "bell",
+      "fromPort": "Out",
+      "toId": "mb",
+      "toPort": "In1",
+      "color": "#fc5"
+    },
+    {
+      "fromId": "m3",
+      "fromPort": "Out",
+      "toId": "mb",
+      "toPort": "In2",
+      "color": "#5cf"
+    },
+    {
+      "fromId": "mb",
+      "fromPort": "Out",
+      "toId": "out",
+      "toPort": "InL",
+      "color": "#5f9"
+    }
+  ]
+}

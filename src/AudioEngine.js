@@ -17,6 +17,7 @@ const EVENT_LENGTH = 0.02;
 const NOTE_LENGTH = 0.06;
 const SILENCE = 0.0001; // where a drum's decay ends
 const LOGIC_MODES = ["and", "or", "xor"]; // in logic-processor's order
+const KEY_PARAMS = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "Bb", "B"].map((note) => `key${note}`);
 const CURVE_INT = { lin: 0, log: 1, exp: 2 }; // envelope-processor
 const LFO_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
 
@@ -117,6 +118,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/clock-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/sequencer-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/logic-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/control-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -150,7 +152,16 @@ class AudioEngine {
       case "LFOA": mod = this._createLFOA(id); break;
       case "ClkGen": mod = this._createClkGen(id); break;
       case "RandomGen": mod = this._createRandomGen(id); break;
+      case "Constant": mod = this._createConstant(id); break;
+      case "Smooth": mod = this._control(id, type, ["In"], { time: { value: 0.01, min: 0.00032, max: 0.318, taper: "log", label: "Time" } }); break;
       case "PortamentoA": mod = this._createPortamentoA(id); break;
+      case "PortamentoB": mod = this._control(id, type, ["In", "Jmp"], { time: { value: 0.1, min: 0.0053, max: 1.355, taper: "log", label: "Time" } }); break;
+      case "NoteScaler": mod = this._createNoteScaler(id); break;
+      case "NoteQuant": mod = this._control(id, type, ["In"], { span: { value: 64, min: 0, max: 64, label: "Range" }, grid: { value: 0, min: 0, max: 127, label: "Notes" } }); break;
+      case "KeyQuant": mod = this._createKeyQuant(id); break;
+      case "PartialGen": mod = this._control(id, type, ["In"], { partialRange: { value: 64, min: 0, max: 64, label: "Range" } }); break;
+      case "ControlMixer": mod = this._createControlMixer(id); break;
+      case "NoteVelScal": mod = this._createNoteVelScal(id); break;
       case "Amplifier": mod = this._createAmplifier(id); break;
       case "GainControl": mod = this._createGainControl(id); break;
       case "Mixer2": // legacy alias — load patches saved before Mixer3 rename
@@ -1569,26 +1580,104 @@ class AudioEngine {
     };
   }
 
-  _createPortamentoA(id) {
-    // Slew limiter using lowpass filter
-    // Signal passes through: input → filter → output
-    const input = this.ctx.createGain();
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 20; // Low cutoff = slow glide
-    filter.Q.value = 0.5;
-    const output = this.ctx.createGain();
-    input.connect(filter);
-    filter.connect(output);
+  // ── Control Modifiers ────────────────────────────────────────────────────
 
+  // One processor does what plain gains cannot (see control-processor.js);
+  // `type` picks which. `knobs` are params that drive its own ones by name.
+  _control(id, type, inputs, knobs = {}) {
+    const { node, jacks } = this._triggered("control-processor", inputs.length, 1, { kind: type });
+    const out = this._gain(1);
+    node.connect(out);
+    Object.entries(knobs).forEach(([name, p]) => {
+      p.audioParam = node.parameters.get(name === "partialRange" ? "span" : name);
+      p.audioParam.setValueAtTime(p.value, this.ctx.currentTime);
+    });
     return {
-      id, type: "PortamentoA", node: input, outputNode: output,
-      outputs: { Out: output },
-      inputs: { In: input },
-      _nodes: [input, filter, output],
+      id, type, node, outputNode: out,
+      outputs: { Out: out },
+      inputs: Object.fromEntries(inputs.map((name, k) => [name, jacks[k]])),
+      _nodes: [node, ...jacks, out],
+      params: knobs,
+    };
+  }
+
+  _createPortamentoA(id) {
+    const mod = this._control(id, "PortamentoA", ["In", "On"], { time: { value: 0.1, min: 0.0053, max: 1.355, taper: "log", label: "Time" } });
+    mod.params.level = { value: 1, min: 0, max: 1, audioParam: mod.outputNode.gain, label: "Level" };
+    mod._gated = mod.node.parameters.get("gated");
+    return mod;
+  }
+
+  // PortamentoA's On counts only while a cable is in it (manual p. 169).
+  _updateGated(mod) {
+    if (!mod._gated) return;
+    const patched = this.connections.some((c) => c.toId === mod.id && c.toPort === "On");
+    mod._gated.setValueAtTime(patched ? 1 : 0, this.ctx.currentTime);
+  }
+
+  _createKeyQuant(id) {
+    const mod = this._control(id, "KeyQuant", ["In"], { span: { value: 64, min: 0, max: 64, label: "Range" } });
+    KEY_PARAMS.forEach((key) => { mod.params[key] = { value: "off", options: ["off", "on"], label: key.slice(3) }; });
+    mod.params.cont = { value: "off", options: ["off", "on"], label: "Cont" };
+    mod._keys = mod.node.parameters.get("keys");
+    mod._even = mod.node.parameters.get("even");
+    return mod;
+  }
+
+  _createNoteVelScal(id) {
+    return this._control(id, "NoteVelScal", ["Vel", "Note"], {
+      velSens: { value: 0, min: 0, max: 1, label: "Vel Sens" },
+      lGain: { value: 0, min: -24, max: 24, label: "L Gain" },
+      brkPnt: { value: 64, min: 0, max: 127, label: "Brk Pnt" },
+      rGain: { value: 0, min: -24, max: 24, label: "R Gain" },
+    });
+  }
+
+  _createConstant(id) {
+    const source = this.ctx.createConstantSource();
+    source.offset.value = 0;
+    source.start();
+    return {
+      id, type: "Constant", node: source, outputNode: source,
+      outputs: { Out: source },
+      inputs: {},
+      _nodes: [source],
+      _bias: source,
       params: {
-        time: { value: 0.1, min: 0.0053, max: 1.355, label: "Time" },
-        level: { value: 1, min: 0, max: 1, audioParam: output.gain, label: "Level" },
+        offset: { value: 0, min: -64, max: 64, label: "Value" },
+        unipolar: { value: "off", options: ["off", "on"], label: "Uni" },
+      },
+    };
+  }
+
+  _createNoteScaler(id) {
+    const amp = this._gain(0);
+    return {
+      id, type: "NoteScaler", node: amp, outputNode: amp,
+      outputs: { Out: amp },
+      inputs: { In: amp },
+      _nodes: [amp],
+      params: { span: { value: 0, min: 0, max: 64, label: "Range" } },
+    };
+  }
+
+  _createControlMixer(id) {
+    const sum = this._gain(1);
+    const levels = [1, 2].map(() => this._gain(1));
+    levels.forEach((level) => level.connect(sum));
+    const onOff = (label) => ({ value: "off", options: ["off", "on"], label });
+    return {
+      id, type: "ControlMixer", node: sum, outputNode: sum,
+      outputs: { Out: sum },
+      inputs: { In1: levels[0], In2: levels[1] },
+      _nodes: [sum, ...levels],
+      _levels: levels,
+      params: {
+        lin: onOff("Lin"),
+        inv1: onOff("Inv 1"),
+        level1: { value: 1, min: 0, max: 1, label: "Level 1" },
+        inv2: onOff("Inv 2"),
+        level2: { value: 1, min: 0, max: 1, label: "Level 2" },
       },
     };
   }
@@ -2492,6 +2581,7 @@ class AudioEngine {
       this.connections.push(cable);
       this._updateIdle(toMod);
       this._updateSides(toMod);
+      this._updateGated(toMod);
 
       return true;
     } catch (e) {
@@ -2536,6 +2626,7 @@ class AudioEngine {
 
     this._updateIdle(toMod);
     this._updateSides(toMod);
+    this._updateGated(toMod);
   }
 
   // Whether what a cable carries can come back to it along the other cables. A
@@ -2735,7 +2826,7 @@ class AudioEngine {
       mod._sides[0].gain.setValueAtTime(Math.max(0, -value), this.ctx.currentTime);
       mod._sides[1].gain.setValueAtTime(Math.max(0, value), this.ctx.currentTime);
     }
-    if (mod.type === "LevMult" || mod.type === "LevAdd") {
+    if (mod.type === "LevMult" || mod.type === "LevAdd" || mod.type === "Constant") {
       const { unipolar, gain, offset } = mod.params;
       const { value: position, max } = gain || offset;
       const level = (unipolar.value === "on" ? unipolarValue(position, max) : position) / max;
@@ -2818,11 +2909,20 @@ class AudioEngine {
       mod.node = newSrc;
       mod._nodes.push(newSrc);
     }
-    // PortamentoA: time -> filter frequency
-    if (mod.type === "PortamentoA" && paramName === "time") {
-      // Higher time = lower cutoff = slower glide
-      const cutoff = Math.max(0.5, 1 / (value * 2));
-      mod._nodes[1].frequency.setValueAtTime(cutoff, this.ctx.currentTime);
+    if (mod._keys) {
+      const { params } = mod;
+      const keys = KEY_PARAMS.reduce((sum, key, n) => sum + (params[key].value === "on" ? 2 ** n : 0), 0);
+      mod._keys.setValueAtTime(keys, this.ctx.currentTime);
+      mod._even.setValueAtTime(params.cont.value === "on" ? 1 : 0, this.ctx.currentTime);
+    }
+    if (mod.type === "NoteScaler") mod.node.gain.setValueAtTime(value / 64, this.ctx.currentTime);
+    if (mod.type === "ControlMixer") {
+      const { params } = mod;
+      mod._levels.forEach((level, i) => {
+        const { value: at, min, max } = params[`level${i + 1}`];
+        const amount = applyAttenuatorCurve(at, min, max, params.lin.value === "on" ? "I" : "II");
+        level.gain.setValueAtTime(params[`inv${i + 1}`].value === "on" ? -amount : amount, this.ctx.currentTime);
+      });
     }
     // FormantOsc: vowel/timbre both feed one interpolation model so that
     // changing vowel honours the live timbre and the two stay commutative.

@@ -8,7 +8,7 @@ import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./ca
 import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
 import { applyDropSnap, resolveDropSnap } from "./dropSnap";
-import { SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
+import { SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, roundParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
 import {
   LAYOUT_VERSION,
   MODULE_WIDTH,
@@ -446,7 +446,7 @@ const ModuleNode = memo(function ModuleNode({
   const { panel } = layout;
   const { type, id } = moduleState;
 
-  const setParam = (key, v) => onParamChange(id, key, isWholeParam(key) ? Math.round(v) : v);
+  const setParam = (key, v) => onParamChange(id, key, roundParam(key, v));
   const readout = (key) => formatParam(type, key, shownValue(key, params));
   const commitEdit = (key, v) => {
     setParam(key, clampTo(params[key], storedValue(key, v, params)));
