@@ -6,6 +6,7 @@ import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } 
 import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
 import { createKeyTracker } from "./keyTracker";
+import { createMidiClock } from "./midiClock";
 import { createAudioInput } from "./audioInput";
 import { ENVELOPE_TIMES } from "./envelopeTimes";
 import { EXPANDER_OFF, THRESHOLD_OFF } from "./dynamics";
@@ -92,6 +93,8 @@ class AudioEngine {
     this._gates = new WeakMap(); // gate source -> { level, at }, its last change
     this.keys = createKeyTracker();
     this.keys.listen((event) => this._onKey(event));
+    this.midiClock = createMidiClock();
+    this.midiClock.listen((event) => this.modules.forEach((mod) => mod.hearClock?.(event)));
     this._buses = {};
     this.mic = createAudioInput((stream) => {
       const source = this.ctx.createMediaStreamSource(stream);
@@ -141,6 +144,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/follower-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/hit-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/clock-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/midi-clock-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/sequencer-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/logic-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/control-processor.js`),
@@ -255,6 +259,7 @@ class AudioEngine {
       case "ClkDiv": mod = this._createClkDiv(id); break;
       case "ClkDivFix": mod = this._logic(id, type, ["Clk", "Rst"], ["Out8", "OutT8", "Out16"]); break;
       case "Keyboard": mod = this._createKeyboard(id); break;
+      case "MIDIGlobal": mod = this._createMIDIGlobal(id); break;
       case "KeyboardPatch": mod = this._createKeyboardPatch(id); break;
       case "NoteDetect": mod = this._createNoteDetect(id); break;
       case "KeybSplit": mod = this._createKeybSplit(id); break;
@@ -1810,11 +1815,46 @@ class AudioEngine {
     };
   }
 
+  // The clock of the whole patch: its own, or that of a MIDI device, which
+  // midiClock.js follows. Active is only ever the device's.
+  _createMIDIGlobal(id) {
+    const { node } = this._triggered("midi-clock-processor", 0, 2);
+    const [clock, sync] = this._split(node, 2);
+    const active = this.ctx.createConstantSource();
+    active.offset.value = this.midiClock.playing ? 1 : 0;
+    active.start();
+    const at = (name) => node.parameters.get(name);
+    const mod = {
+      id, type: "MIDIGlobal", node, outputNode: clock,
+      outputs: { Clock: clock, Sync: sync, Active: active },
+      inputs: {},
+      _nodes: [node, clock, sync, active],
+      _on: at("active"),
+      _settings: new Map([["source", [at("external"), (v) => (v === "Ext" ? 1 : 0)]]]),
+      params: {
+        source: { value: "Int", options: ["Int", "Ext"], label: "Source" },
+        bpm: { value: 120, min: 24, max: 214, audioParam: at("bpm"), label: "BPM" },
+        syncEvery: { value: 4, min: 1, max: 32, audioParam: at("sync"), label: "Sync" },
+      },
+    };
+    mod.hearClock = (event) => {
+      if (event.type === "active") {
+        this._turnGate(active, event.on ? 1 : 0);
+        return;
+      }
+      // A sleeping processor would send them all at once when it wakes.
+      if (mod.params.source.value !== "Ext" || this.ctx.state === "suspended") return;
+      const every = Math.round(mod.params.syncEvery.value) * 24;
+      node.port.postMessage(event.position !== null && event.position % every === 0);
+    };
+    return mod;
+  }
+
   // A patch being loaded holds its clocks until every cable is in place, and
   // then starts them on one beat, with every sequence at step 1.
   holdClocks() {
     this.modules.forEach((mod) => {
-      if (mod.type === "ClkGen") this._setClock(mod, 0);
+      if (mod._on) this._setClock(mod, 0);
     });
   }
 
@@ -1827,7 +1867,7 @@ class AudioEngine {
   startClocks() {
     const at = this.ctx.currentTime + CLOCK_START;
     this.modules.forEach((mod) => {
-      if (mod.type === "ClkGen" && mod.params.active.value === "on") mod._on.setValueAtTime(1, at);
+      if (mod._on && (mod.params.active?.value ?? "on") === "on") mod._on.setValueAtTime(1, at);
       if (mod._rows) {
         mod.node.port.postMessage("reset");
         mod._currentStep = 0;

@@ -1,5 +1,5 @@
-// MIDI from the browser to the key tracker (keyTracker.js). Every device and
-// every channel plays.
+// MIDI from the browser to the key tracker (keyTracker.js) and the clock tracker
+// (midiClock.js). Every device and every channel plays.
 //
 // onStatus hears { state, devices }: "off", "asking" (the browser's permission
 // question is open), "on" with the names of the devices, "blocked", "failed", or
@@ -9,9 +9,9 @@ const PEDAL = 64;
 const RESET = 121; // all controllers
 const ALL_OFF = new Set([120, 123]);
 
-function receive(keys, deviceId, data) {
+function receive({ keys, clock }, deviceId, data) {
   const [status, a, b] = data;
-  if (status >= 0xf0) return; // clock and the like, for no channel
+  if (status >= 0xf0) return clock.receive(deviceId, data); // for no channel
   const source = `midi:${deviceId}:${status & 0x0f}:`; // the last colon tells channel 1 from 10
   switch (status & 0xf0) {
     case 0x90:
@@ -36,7 +36,7 @@ function receive(keys, deviceId, data) {
   }
 }
 
-function createMidiInput(keys, onStatus, nav = navigator) {
+function createMidiInput({ keys, clock }, onStatus, nav = navigator) {
   let access = null;
   let attempt = 0; // stop() during the question makes its answer out of date
   const say = (state, devices = []) => onStatus({ state, devices });
@@ -44,7 +44,7 @@ function createMidiInput(keys, onStatus, nav = navigator) {
   const attach = () => {
     const connected = [...access.inputs.values()].filter((i) => i.state !== "disconnected");
     connected.forEach((device) => {
-      device.onmidimessage = (e) => receive(keys, device.id, e.data);
+      device.onmidimessage = (e) => receive({ keys, clock }, device.id, e.data);
     });
     say("on", connected.map((i) => i.name || "MIDI device"));
   };
@@ -60,7 +60,10 @@ function createMidiInput(keys, onStatus, nav = navigator) {
         access = granted;
         access.onstatechange = ({ port }) => {
           if (port.type !== "input") return;
-          if (port.state === "disconnected") keys.forget(`midi:${port.id}:`);
+          if (port.state === "disconnected") {
+            keys.forget(`midi:${port.id}:`);
+            clock.forget(port.id);
+          }
           attach();
         };
         attach();
@@ -79,6 +82,7 @@ function createMidiInput(keys, onStatus, nav = navigator) {
         access = null;
       }
       keys.forget("midi:");
+      clock.forget();
       say("off");
     },
   };

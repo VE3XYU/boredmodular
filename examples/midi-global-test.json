@@ -1,0 +1,279 @@
+{
+  "_readme": "MIDIGlobal, the clock of the whole patch. As soon as it loads you should hear a tick on every beat, a kick on every fourth, and a tune of 7 notes that starts again with the kick. Check on MIDIGlobal: (1) turn BPM: everything follows; (2) turn Sync to 2: the kick comes twice as often, and the tune starts again sooner; (3) set Source to Ext: the beat stops; (4) with a MIDI device or a music program that sends its clock, click MIDI at the top right and press play there: the patch follows its tempo, starting with the kick, and a high tone sounds for as long as it plays: that is Active; (5) stop it, move to another place in the song and continue: the kick still falls on every fourth beat, counted from the start of the song.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 6,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "MIDIGlobal",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "source": "Int",
+        "bpm": 120,
+        "syncEvery": 4
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "ClkDiv",
+      "x": 20,
+      "y": 110,
+      "params": {
+        "divider": 6
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "ClkDiv",
+      "x": 20,
+      "y": 190,
+      "params": {
+        "divider": 24
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "NoteSeqA",
+      "x": 20,
+      "y": 270,
+      "params": {
+        "steps": 7
+      },
+      "internalState": {
+        "pitchValues": [
+          45,
+          57,
+          48,
+          60,
+          52,
+          57,
+          64,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45,
+          45
+        ],
+        "gatePattern": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "PercOsc",
+      "x": 320,
+      "y": 20,
+      "params": {
+        "frequency": 55,
+        "decay": 0.3,
+        "punch": "on",
+        "level": 0.8
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "PercOsc",
+      "x": 320,
+      "y": 150,
+      "params": {
+        "frequency": 900,
+        "decay": 0.05,
+        "click": 0.4,
+        "level": 0.3
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "OscB",
+      "x": 320,
+      "y": 280,
+      "params": {
+        "waveform": "sawtooth"
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "ADSREnv",
+      "x": 320,
+      "y": 430,
+      "params": {
+        "attack": 0.005,
+        "decay": 0.15,
+        "sustain": 0.2,
+        "release": 0.08
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "OscC",
+      "x": 620,
+      "y": 20,
+      "params": {
+        "frequency": 880
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "ADSREnv",
+      "x": 620,
+      "y": 150,
+      "params": {
+        "attack": 0.05,
+        "decay": 0.3,
+        "sustain": 0.6,
+        "release": 0.3
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "Mixer8",
+      "x": 620,
+      "y": 310,
+      "params": {
+        "level1": 0.6,
+        "level2": 0.6,
+        "level3": 0.4,
+        "level4": 0.12
+      }
+    },
+    {
+      "id": "mod_12",
+      "type": "Output",
+      "x": 620,
+      "y": 440,
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clock",
+      "toId": "mod_2",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_2",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clock",
+      "toId": "mod_3",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_3",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_4",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_5",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Note",
+      "toId": "mod_7",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Gate",
+      "toId": "mod_8",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Active",
+      "toId": "mod_10",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "InL"
+    }
+  ]
+}

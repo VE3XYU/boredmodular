@@ -737,6 +737,15 @@ const MODULE_DEFS = {
     modInputs: [],
     description: "Keyboard - Play notes with keys",
   },
+  MIDIGlobal: {
+    label: "MIDIGlobal",
+    category: "io",
+    color: "#777",
+    inputs: [],
+    outputs: ["Clock", "Sync", "Active"],
+    modInputs: [],
+    description: "One clock for the whole patch, its own or a MIDI device's",
+  },
   KeyboardPatch: {
     label: "KeyboardPatch",
     category: "io",
@@ -986,7 +995,7 @@ const MODULE_DEFS = {
 // sets with a line between them. Delay
 // is our own, so it comes last in the group it suits.
 const TOOLBAR_GROUPS = [
-  { key: "io", label: "In/Out", sets: [["Keyboard", "KeyboardPatch", "AudioIn", "PolyAreaIn"], ["Output1", "Output", "Output4"], ["NoteDetect", "KeybSplit"]] },
+  { key: "io", label: "In/Out", sets: [["Keyboard", "KeyboardPatch", "MIDIGlobal", "AudioIn", "PolyAreaIn"], ["Output1", "Output", "Output4"], ["NoteDetect", "KeybSplit"]] },
   { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
   { key: "lfo", label: "LFO", sets: [["LFOA", "LFOB", "LFO"], ["LFOSlvA", "LFOSlvB", "LFOSlvC", "LFOSlvD", "LFOSlvE"], ["ClkGen"], ["ClkRndGen", "RndStepGen", "RandomGen", "RndPulsGen"], ["PatternGen"]] },
   { key: "env", label: "Env", sets: [["ADSREnv", "ADEnv", "ModEnv", "AHDEnv", "MultiEnv"], ["EnvFollower"]] },
@@ -1060,6 +1069,7 @@ const PORT_SIGNAL_TYPE_OVERRIDES = {
   PartialGen: { In: "control", Out: "control" },
   ControlMixer: { In1: "control", In2: "control", Out: "control" },
   NoteVelScal: { Vel: "control", Note: "control", Out: "control" },
+  MIDIGlobal: { Clock: "logic", Active: "logic" },
   KeybSplit: { NoteIn: "control", GateIn: "logic", VelIn: "control" },
   // Logic: yellow, but for the levels that are compared.
   PosEdgeDelay: { In: "logic", Out: "logic" },

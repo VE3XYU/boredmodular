@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 107 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 108 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-**The rest:** MIDIGlobal, which needs MIDI clock, then Vocoder.
+**The rest:** Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -48,13 +48,14 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **Bend:** starts at 2 semitones. The manual gives the range, 0 to 24, and pictures 1.
 - **KeybSplit:** Lower and Upper start at C-1 and G9, so a new one passes every note. The picture has E4 for both. The limits always apply, so a note bent past one of them ends.
 - **KeyboardPatch:** letting go of the newest key while others are down leaves the note where it is. The pitch wheel does not move it.
+- **MIDIGlobal:** its settings are synth-wide in the original; ours are in the strip and saved with the patch. While a MIDI device is stopped but still sends its clock, `Clock` goes on and `Sync` waits. With several devices, the first to send a clock leads until another one starts.
 - **PartialGen:** a signal of 0 or 1 partial leaves the pitch alone, 2 is the second harmonic, and -2 is half the pitch.
 
 ## Coverage
 
 | Group | Have | Missing |
 |---|---|---|
-| 1 In/Out | 9 of 10 | MIDIGlobal |
+| 1 In/Out | 10 of 10 | none |
 | 2 Oscillator | 16 of 16 | none |
 | 3 LFO | 14 of 14 | none |
 | 4 Envelope | 6 of 6 | none |
@@ -64,7 +65,7 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 8 Control Modifier | 10 of 10 | none |
 | 9 Logic | 10 of 10 | none |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **107 of 109** | **2** |
+| **Total** | **108 of 109** | **1** |
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has a module of its own, not counted: `Delay` (a long echo). It once had a `Filter` and an `Envelope` too; old patches open with FilterE and ADSREnv in their place.
 

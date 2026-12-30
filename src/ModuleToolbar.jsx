@@ -38,6 +38,7 @@ const keys = { d: [-9, -5, -1, 3, 7].map((y) => box(-11, y, 10, 2.4)).join(""), 
 const ICONS = {
   Keyboard: [keys, { t: "V", x: 6, y: 5, s: 16 }],
   KeyboardPatch: [keys, { t: "P", x: 6, y: 5, s: 16 }],
+  MIDIGlobal: [keys, { t: "G", x: 6, y: 5, s: 16 }],
   NoteDetect: [{ d: [-9, -5, 3, 7].map((y) => box(-11, y, 10, 2.4)).join(""), fill: true }, { d: box(-11, -1, 10, 2.4), fill: true, color: RED }, { d: "M10 0.2H2M5 -2.8L2 0.2L5 3.2", color: RED }],
   KeybSplit: [keys, { d: "M1 0.2H11", dash: true, color: BLUE }, { d: "M6 -2.5V-9M3.5 -6.5L6 -9L8.5 -6.5M6 3V9M3.5 6.5L6 9L8.5 6.5" }],
   AudioIn: [{ d: "M-10 0H0M-3.5 -3.5L0 0L-3.5 3.5", color: RED }, { d: circle(6, 0, 5) }, dot(6, 0)],

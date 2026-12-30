@@ -1,17 +1,19 @@
 import { createKeyTracker } from "./keyTracker";
+import { createMidiClock } from "./midiClock";
 import { createMidiInput } from "./midiInput";
 
 const input = (id, state = "connected") => ({ id, name: `Device ${id}`, type: "input", state, onmidimessage: null, close: jest.fn() });
 const accessTo = (...inputs) => ({ inputs: new Map(inputs.map((i) => [i.id, i])), onstatechange: null });
 const allow = (access) => ({ requestMIDIAccess: jest.fn(async () => access) });
 
-let events, statuses, keys;
+let events, statuses, keys, clock;
 const start = async (nav) => {
   keys = createKeyTracker();
+  clock = createMidiClock();
   events = [];
   statuses = [];
   keys.listen((e) => events.push(e));
-  const midi = createMidiInput(keys, (s) => statuses.push(s), nav);
+  const midi = createMidiInput({ keys, clock }, (s) => statuses.push(s), nav);
   await midi.start();
   return midi;
 };
@@ -78,6 +80,14 @@ describe("messages", () => {
     expect(keys.bendValue).toBe(0);
   });
 
+  test("clocks go to the clock tracker, from any device", () => {
+    const heard = [];
+    clock.listen((e) => heard.push(e));
+    send(device, 0xfa);
+    send(device, 0xf8);
+    expect(heard).toEqual([{ type: "active", on: true }, { type: "clock", position: 0 }]);
+  });
+
   test("clocks, other controllers and aftertouch do nothing", () => {
     [[0xf8], [0xfe], [0xb0, 1, 90], [0xd0, 50], [0xa0, 60, 50], [0xc0, 5]].forEach((m) => send(device, ...m));
     expect(events).toEqual([]);
@@ -85,6 +95,22 @@ describe("messages", () => {
 });
 
 describe("devices", () => {
+  test.each([
+    ["unplugged", (midi, access, device) => {
+      device.state = "disconnected";
+      access.onstatechange({ port: device });
+    }],
+    ["turned off", (midi) => midi.stop()],
+  ])("a playing song ends when its device is %s", async (_, end) => {
+    const device = input("a");
+    const access = accessTo(device);
+    const midi = await start(allow(access));
+    send(device, 0xfa);
+    expect(clock.playing).toBe(true);
+    end(midi, access, device);
+    expect(clock.playing).toBe(false);
+  });
+
   test("one plugged in later works too; one unplugged lets its notes and pedal go", async () => {
     const access = accessTo();
     await start(allow(access));
@@ -119,7 +145,7 @@ describe("devices", () => {
     const device = input("a");
     const nav = { requestMIDIAccess: () => new Promise((r) => { answer = r; }) };
     statuses = [];
-    const midi = createMidiInput(createKeyTracker(), (s) => statuses.push(s), nav);
+    const midi = createMidiInput({ keys: createKeyTracker(), clock: createMidiClock() }, (s) => statuses.push(s), nav);
     const started = midi.start();
     expect(last(statuses).state).toBe("asking");
     midi.stop();

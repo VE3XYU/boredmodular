@@ -84,7 +84,7 @@ describe("in the app", () => {
 
   test("a tab shows the icons of its group", async () => {
     expect(tab("In/Out").getAttribute("aria-selected")).toBe("true");
-    expect(icons().map((i) => i.dataset.tool)).toEqual(["Keyboard", "KeyboardPatch", "AudioIn", "PolyAreaIn", "Output1", "Output", "Output4", "NoteDetect", "KeybSplit"]);
+    expect(icons().map((i) => i.dataset.tool)).toEqual(["Keyboard", "KeyboardPatch", "MIDIGlobal", "AudioIn", "PolyAreaIn", "Output1", "Output", "Output4", "NoteDetect", "KeybSplit"]);
     await fire(tab("LFO"), "click");
     expect(tab("In/Out").getAttribute("aria-selected")).toBe("false");
     expect(tab("LFO").getAttribute("aria-selected")).toBe("true");

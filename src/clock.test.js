@@ -231,6 +231,13 @@ describe("in the engine", () => {
     expect(seq._values.slice(0, 2)).toEqual([64, -64]);
   });
 
+  test("a ClkGen with a damaged On button stays off after loading", async () => {
+    const clk = await engine.createModule("clk", "ClkGen");
+    engine.setParam("clk", "active", "banana");
+    engine.startClocks();
+    expect(clk._on.value).toBe(0);
+  });
+
   test("a loaded patch starts all its clocks on one beat, except those that are off", async () => {
     const [a, b, off] = [await engine.createModule("a", "ClkGen"), await engine.createModule("b", "ClkGen"), await engine.createModule("off", "ClkGen")];
     engine.setParam("off", "active", "off");
