@@ -21,7 +21,7 @@ import {
   migratePosition,
   sliderAsKnob,
 } from "./moduleLayout";
-import { ModuleMenu, PlacingOverlay } from "./ModuleMenu";
+import { GrabbedOverlay, ItemMenu, ModuleMenu, PlacingOverlay } from "./ModuleMenu";
 import { ModuleToolbar, TOOLBAR_H } from "./ModuleToolbar";
 import {
   ArrowPair,
@@ -382,7 +382,6 @@ const ModuleNode = memo(function ModuleNode({
   connectedPorts,
   onParamChange,
   onMuteToggle,
-  onRemove,
   overlay, // <g> above the cables, for the hovered knob and its arrows
 }) {
   const [editingParam, setEditingParam] = useState(null);
@@ -532,18 +531,6 @@ const ModuleNode = memo(function ModuleNode({
         title={moduleState.mute ? "Unmute module" : "Mute module"}
         onClick={() => onMuteToggle(id)}
       />
-      {/* Remove */}
-      <g
-        style={{ cursor: "pointer" }}
-        onMouseDown={(e) => e.stopPropagation()}
-        onClick={() => onRemove(id)}
-      >
-        <title>Remove module</title>
-        <rect x={layout.close.x} y={layout.close.y} width={layout.close.w} height={layout.close.h} fill="transparent" />
-        <text x={layout.close.x + layout.close.w / 2} y={layout.close.y + 9} textAnchor="middle" fill="#333" fontSize={14} fontWeight={700} fontFamily={FONT} pointerEvents="none">
-          ×
-        </text>
-      </g>
 
       {panel.buttons.map((b) => {
         const value = params[b.key]?.value;
@@ -826,7 +813,7 @@ function CableDragPreview({ cableDrag, mousePosRef, view }) {
 
   if (!cableDrag) return null;
   return (
-    <g pointerEvents="none">
+    <g data-cable-preview pointerEvents="none">
       <path ref={backRef} stroke="rgba(0,0,0,0.5)" strokeWidth={5} fill="none" strokeLinecap="round" />
       <path
         ref={frontRef}
@@ -857,6 +844,7 @@ export default function BoredModularEmulator() {
   const [isPanning, setIsPanning] = useState(false);
   const [menuAt, setMenuAt] = useState(null); // window position of the right-click menu
   const [placing, setPlacing] = useState(null); // type chosen there, waiting for its place
+  const [moduleMenu, setModuleMenu] = useState(null); // { id, x, y }: right-clicked module, and where in the window
   const panStart = useRef({ x: 0, y: 0, ox: 0, oy: 0 });
   const [audioStarted, setAudioStarted] = useState(false);
   const [keyHeld, setKeyHeld] = useState(false);
@@ -1319,6 +1307,7 @@ export default function BoredModularEmulator() {
   const handlePortDragStart = useCallback(
     (e, moduleId, portName, isOutput) => {
       e.preventDefault();
+      if (e.button || e.ctrlKey) return; // opens the module's menu
       // If a cable is already pending, treat this click as the drop target.
       if (cableDragRef.current) {
         handlePortDragEnd(e, moduleId, portName, isOutput);
@@ -1430,6 +1419,7 @@ export default function BoredModularEmulator() {
     return () => svg.removeEventListener("wheel", onWheel);
   }, [refreshSvgRect]);
 
+  // Lets go of the dragged module, or of the canvas.
   const handleMouseUp = useCallback(() => {
     if (dragging) {
       const draggedId = dragging.id;
@@ -1456,7 +1446,7 @@ export default function BoredModularEmulator() {
   // jack, which keeps mouse events to itself. So listen on the window, and in
   // the capture phase, before anything can stop the event.
   useEffect(() => {
-    if (!dragging && !isPanning) return;
+    if ((!dragging || dragging.grabbed) && !isPanning) return;
     window.addEventListener("mouseup", handleMouseUp, true);
     return () => window.removeEventListener("mouseup", handleMouseUp, true);
   }, [dragging, isPanning, handleMouseUp]);
@@ -1474,16 +1464,72 @@ export default function BoredModularEmulator() {
     };
   }, []);
 
-  // Right-click on the background. On a Mac, a Ctrl-click has already begun a
-  // pan by now, and its mouseup may never come.
+  // The module at a mouse event. A jack or a hovered knob is drawn apart from its
+  // module, and so is a cable across it: there, go by position. The last one is on top.
+  const moduleAt = useCallback((e) => {
+    const id = e.target.closest("[data-module]")?.dataset.module;
+    if (id) return modulesRef.current.find((m) => m.id === id);
+    const rect = refreshSvgRect();
+    const at = toCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top }, viewRef.current);
+    return [...modulesRef.current].reverse().find((m) => (
+      at.x >= m.x && at.x <= m.x + MODULE_WIDTH && at.y >= m.y && at.y <= m.y + getModuleHeight(m.type, m.params)
+    ));
+  }, [refreshSvgRect]);
+
+  // Right-click on the background or a module. On a Mac, a Ctrl-click has already
+  // begun a pan or a drag by now, and its mouseup may never come.
+  const grabbed = dragging?.grabbed;
   const handleContextMenu = useCallback((e) => {
-    if (e.target.closest("[data-canvas]")) return;
+    if (e.target.closest("input, select")) return; // the browser's own
+    if (grabbed) {
+      e.preventDefault();
+      return;
+    }
+    const mod = e.target.closest("[data-canvas]") ? moduleAt(e) : null;
+    if (!mod && e.target.closest("[data-canvas]")) return;
     e.preventDefault();
     setIsPanning(false);
+    setDragging(null);
     setPlacing(null);
-    setMenuAt({ x: e.clientX, y: e.clientY });
+    setCableDrag(null);
+    setMenuAt(mod ? null : { x: e.clientX, y: e.clientY });
+    setModuleMenu(mod ? { id: mod.id, x: e.clientX, y: e.clientY } : null);
+  }, [grabbed, moduleAt]);
+  const closeMenu = useCallback(() => {
+    setMenuAt(null);
+    setModuleMenu(null);
   }, []);
-  const closeMenu = useCallback(() => setMenuAt(null), []);
+
+  // Grab: the module hangs from the pointer, by the point that was right-clicked,
+  // until the next click.
+  const grabModule = (e) => {
+    const { id, x, y } = moduleMenu;
+    setModuleMenu(null);
+    const mod = modules.find((m) => m.id === id);
+    if (!mod) return;
+    const rect = refreshSvgRect();
+    const held = toCanvas({ x: x - rect.left, y: y - rect.top }, view);
+    const now = toCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top }, view);
+    const [offsetX, offsetY] = [held.x - mod.x, held.y - mod.y];
+    setModules((prev) => prev.map((m) => (m.id === id ? { ...m, x: now.x - offsetX, y: now.y - offsetY } : m)));
+    setDragging({ id, offsetX, offsetY, grabbed: true, from: { x: mod.x, y: mod.y } });
+  };
+  // Escape puts it back. A click outside the canvas puts it down where it is.
+  useEffect(() => {
+    if (!grabbed) return;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      setModules((prev) => prev.map((m) => (m.id === dragging.id ? { ...m, ...dragging.from } : m)));
+      setDragging(null);
+    };
+    const onDown = (e) => { if (!svgRef.current.contains(e.target)) handleMouseUp(); };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown, true);
+    };
+  }, [grabbed, dragging, handleMouseUp]);
 
   // The outline starts where the menu was clicked: the canvas has not seen the
   // pointer move since the menu covered it.
@@ -1502,10 +1548,10 @@ export default function BoredModularEmulator() {
 
   // Escape, or a press anywhere but on the canvas, calls the placement off.
   useEffect(() => {
-    if (!placing && !menuAt) return;
+    if (!placing && !menuAt && !moduleMenu) return;
     const onKey = (e) => {
       if (e.key !== "Escape") return;
-      setMenuAt(null);
+      closeMenu();
       setPlacing(null);
     };
     const onDown = (e) => { if (!svgRef.current.contains(e.target)) setPlacing(null); };
@@ -1515,7 +1561,7 @@ export default function BoredModularEmulator() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onDown, true);
     };
-  }, [placing, menuAt]);
+  }, [placing, menuAt, moduleMenu, closeMenu]);
 
   const handleSvgMouseDown = useCallback(
     (e) => {
@@ -1817,6 +1863,8 @@ export default function BoredModularEmulator() {
             <br />
             Drag the background to pan.
             <br />
+            Right-click a module to grab or delete it.
+            <br />
             Pinch or Ctrl+scroll canvas to zoom.
             <br />
             Z / X to shift Keyboard octave.
@@ -1854,7 +1902,6 @@ export default function BoredModularEmulator() {
               onDragStart={handleDragStart}
               onParamChange={handleParamChange}
               onMuteToggle={handleMuteToggle}
-              onRemove={removeModule}
               overlay={overlay}
             />
           ))}
@@ -1874,6 +1921,8 @@ export default function BoredModularEmulator() {
               listeners make a portal's <g> focusable in Chrome: no focus ring. */}
           <g ref={setOverlay} tabIndex={-1} style={{ outline: "none" }} />
         </g>
+
+        {grabbed && <GrabbedOverlay onDrop={handleMouseUp} />}
 
         {/* Empty state */}
         {modules.length === 0 && (
@@ -1895,6 +1944,18 @@ export default function BoredModularEmulator() {
 
       </div>
 
+      {moduleMenu && (
+        <ItemMenu
+          key={`${moduleMenu.id},${moduleMenu.x},${moduleMenu.y}`}
+          at={moduleMenu}
+          label="Module"
+          items={[
+            { text: "Grab", onPick: grabModule },
+            { text: "Delete", onPick: () => { setModuleMenu(null); removeModule(moduleMenu.id); } },
+          ]}
+          onClose={closeMenu}
+        />
+      )}
       {menuAt && <ModuleMenu key={`${menuAt.x},${menuAt.y}`} at={menuAt} onPick={handleMenuPick} onClose={closeMenu} />}
 
       {/* Zoom the canvas */}

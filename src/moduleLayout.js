@@ -23,7 +23,6 @@ const STRIP_SELECT_W = 40;
 
 const MUTE_W = 13;
 const MUTE_H = 12;
-const CLOSE_W = 10;
 
 const textWidth = (text, size) => text.length * CHAR_W * size;
 
@@ -142,23 +141,15 @@ function buildLayout(type, params) {
     });
   });
 
-  // Our own mute and remove controls follow the title, except where the panel
-  // has an M button of its own.
-  let x = 4 + textWidth(`${panel.title}00`, TITLE_FONT) + 4; // room for a number up to 99
-  let mute;
-  if (panel.mute) {
-    mute = { x: panel.mute[0] - MUTE_W / 2, y: panel.mute[1] - MUTE_H / 2, w: MUTE_W, h: MUTE_H };
-  } else {
-    mute = { x, y: 2, w: MUTE_W, h: 11 };
-    x += MUTE_W + 2;
-  }
-  const close = panel.close
-    ? { x: panel.close[0] - CLOSE_W / 2, y: panel.close[1] - 5.5, w: CLOSE_W, h: 11 }
-    : { x, y: 2, w: CLOSE_W, h: 11 };
+  // Our own mute button follows the title, except where the panel has an M button
+  // of its own. The room is for a number up to 99.
+  const mute = panel.mute
+    ? { x: panel.mute[0] - MUTE_W / 2, y: panel.mute[1] - MUTE_H / 2, w: MUTE_W, h: MUTE_H }
+    : { x: 4 + textWidth(`${panel.title}00`, TITLE_FONT) + 4, y: 2, w: MUTE_W, h: 11 };
 
   return {
     panel, h: panel.h + strip.h, stripY: panel.h, stripH: strip.h, stripLabels: strip.labels,
-    ports, knobs, lcds, sliders, links, selects: strip.selects, mute, close,
+    ports, knobs, lcds, sliders, links, selects: strip.selects, mute,
   };
 }
 

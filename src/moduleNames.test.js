@@ -89,6 +89,11 @@ describe("on the canvas", () => {
     await click(button(group.label));
     await click(container.querySelector(`[data-tool="${type}"]`));
   };
+  const removeFirst = async () => {
+    const face = container.querySelector("[data-module] rect");
+    await act(async () => { face.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })); });
+    await click([...container.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === "Delete"));
+  };
   const titles = () => [...container.querySelectorAll("[data-module]")].map((m) => m.querySelector("text").textContent);
 
   test("each module dropped shows its number, and a freed number is used again", async () => {
@@ -96,7 +101,7 @@ describe("on the canvas", () => {
     await add("OscA");
     await add("Clip");
     expect(titles()).toEqual(["OscA1", "OscA2", "Clip1"]);
-    await click([...container.querySelectorAll("title")].find((t) => t.textContent === "Remove module").parentNode);
+    await removeFirst();
     expect(titles()).toEqual(["OscA2", "Clip1"]);
     await add("OscA");
     expect(titles()).toEqual(["OscA2", "Clip1", "OscA1"]);
@@ -105,7 +110,7 @@ describe("on the canvas", () => {
   test("numbers survive saving and loading", async () => {
     await add("OscA");
     await add("OscA");
-    await click([...container.querySelectorAll("title")].find((t) => t.textContent === "Remove module").parentNode);
+    await removeFirst();
     await click(button("Save"));
     await add("OscA");
     await click(button("Load"));

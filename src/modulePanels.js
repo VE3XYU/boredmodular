@@ -101,7 +101,7 @@ const bankLabel = (freq) => (freq < 1000 ? String(freq) : (freq / 1000).toFixed(
 const allBands = (value) => Object.fromEntries(BANK_FREQS.map((_, i) => [`band${i + 1}`, value]));
 
 // For a long title, which leaves no room beside it.
-const BELOW_TITLE = { mute: [11, 21], close: [25, 21] };
+const BELOW_TITLE = { mute: [11, 21] };
 
 // The four Logic modules with a time knob. Between the jacks: the gate that
 // comes in, drawn grey, and the one that goes out.

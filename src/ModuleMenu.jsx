@@ -2,6 +2,8 @@
 // the toolbar's module groups, each opening a list of its modules, as in the
 // manual (v3.0, pages 24 and 86). Choosing one leaves an outline of the module at
 // the pointer until a click puts it down.
+//
+// A right-click on a module opens a short menu instead (ItemMenu).
 
 import { useEffect, useRef, useState } from "react";
 import { TOOLBAR_GROUPS } from "./moduleDefs";
@@ -19,14 +21,13 @@ const listHeight = (group) => group.sets.flat().length * ROW + (group.sets.lengt
 // Where the menu opened at `at` goes, and the list of group number `open` beside
 // it, kept inside the window. The list goes on the left if the right has no room.
 function placeMenus(at, open, win) {
-  const fit = (pos, size, room) => Math.max(0, Math.min(pos, room - size));
   const height = TOOLBAR_GROUPS.length * ROW + 2 * PAD;
-  const menu = { left: fit(at.x, GROUP_W, win.width), top: fit(at.y, height, win.height), width: GROUP_W, height };
+  const menu = { left: inWindow(at.x, GROUP_W, win.width), top: inWindow(at.y, height, win.height), width: GROUP_W, height };
   if (open === null) return { menu, sub: null };
   const h = listHeight(TOOLBAR_GROUPS[open]);
   const right = menu.left + GROUP_W - 2;
   const left = right + LIST_W <= win.width ? right : menu.left - LIST_W + 2;
-  return { menu, sub: { left, top: fit(menu.top + open * ROW, h, win.height), width: LIST_W, height: h } };
+  return { menu, sub: { left, top: inWindow(menu.top + open * ROW, h, win.height), width: LIST_W, height: h } };
 }
 
 const boxStyle = {
@@ -66,12 +67,9 @@ function Row({ on, children, ...rest }) {
   );
 }
 
-function ModuleMenu({ at, onPick, onClose }) {
-  const ref = useRef(null);
-  const [open, setOpen] = useState(null); // number of the group whose list shows
-  const [over, setOver] = useState(null); // type under the pointer
-
-  // Capture phase: jacks and knobs keep their mouse events to themselves.
+// Closes a menu at a click elsewhere. Capture phase: jacks and knobs keep their
+// mouse events to themselves.
+function useClickAway(ref, onClose) {
   useEffect(() => {
     const onDown = (e) => { if (!ref.current.contains(e.target)) onClose(); };
     window.addEventListener("mousedown", onDown, true);
@@ -80,7 +78,34 @@ function ModuleMenu({ at, onPick, onClose }) {
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("resize", onClose);
     };
-  }, [onClose]);
+  }, [ref, onClose]);
+}
+
+const inWindow = (pos, size, room) => Math.max(0, Math.min(pos, room - size));
+
+function ItemMenu({ at, label, items, onClose }) {
+  const ref = useRef(null);
+  const [over, setOver] = useState(null); // text of the item under the pointer
+  useClickAway(ref, onClose);
+  const height = items.length * ROW + 2 * PAD;
+  const box = { left: inWindow(at.x, GROUP_W, window.innerWidth), top: inWindow(at.y, height, window.innerHeight), width: GROUP_W, height };
+  return (
+    <div ref={ref} role="menu" aria-label={label} onContextMenu={(e) => e.preventDefault()} style={{ ...boxStyle, ...box }}>
+      {items.map(({ text, onPick }) => (
+        <Row key={text} on={over === text} onMouseEnter={() => setOver(text)} onMouseLeave={() => setOver(null)} onClick={onPick}>
+          {text}
+        </Row>
+      ))}
+    </div>
+  );
+}
+
+function ModuleMenu({ at, onPick, onClose }) {
+  const ref = useRef(null);
+  const [open, setOpen] = useState(null); // number of the group whose list shows
+  const [over, setOver] = useState(null); // type under the pointer
+
+  useClickAway(ref, onClose);
 
   const { menu, sub } = placeMenus(at, open, { width: window.innerWidth, height: window.innerHeight });
   const show = (i) => { setOpen(i); setOver(null); };
@@ -146,4 +171,22 @@ function PlacingOverlay({ type, mousePosRef, zoom, onPlace }) {
   );
 }
 
-export { ModuleMenu, PlacingOverlay, placeMenus };
+// Covers the canvas while a module is grabbed, so that the click that puts it down
+// does nothing else.
+function GrabbedOverlay({ onDrop }) {
+  return (
+    <rect
+      data-grabbing
+      width="100%"
+      height="100%"
+      fill="transparent"
+      style={{ cursor: "grabbing" }}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        if (e.button === 0 && !e.ctrlKey) onDrop();
+      }}
+    />
+  );
+}
+
+export { GrabbedOverlay, ItemMenu, ModuleMenu, PlacingOverlay, placeMenus };
