@@ -36,7 +36,7 @@ The app is split across the source files below. Two parallel systems stay in syn
 src/
 ├── index.js                  # CRA entry, renders <BoredModularEmulator />
 ├── AudioEngine.js            # AudioEngine class — all _create*() methods, connect/disconnect, setParam
-├── moduleDefs.js             # MODULE_DEFS (UI metadata) + CATEGORIES (sidebar order)
+├── moduleDefs.js             # MODULE_DEFS (UI metadata) + TOOLBAR_GROUPS (toolbar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleNames.js            # The number after each module's name: OscA1, OscA2
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
@@ -82,12 +82,11 @@ React state drives the SVG render; AudioEngine drives the audio. `handleParamCha
 Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, category, port names) **and** `AudioEngine._create<Type>(id)` (the audio graph + params). Adding a module requires:
 
 1. Entry in `MODULE_DEFS` (`moduleDefs.js`)
-2. Type string added to the relevant `CATEGORIES` group (sidebar order)
+2. Its place in `TOOLBAR_GROUPS` (`moduleDefs.js`), which follows the manual's ten groups, and an icon in `ICONS` (`ModuleToolbar.jsx`)
 3. `_create<Type>(id)` method on `AudioEngine` — return `{ id, type, node, outputNode, outputs, inputs, params, _nodes }` plus any system-specific fields (`...this._tuning(pitch)`, `_held`, etc.)
 4. `case "<Type>":` in `AudioEngine.createModule()` switch
 5. If the module needs cross-param updates, add a branch in `setParam`
 6. A `PANELS` entry (`modulePanels.js`). Without one the module still works: everything lands in the strip
-7. Its place in `TOOLBAR_GROUPS` (`moduleDefs.js`) and an icon in `ICONS` (`ModuleToolbar.jsx`). The toolbar follows the manual's ten groups, the sidebar our own `CATEGORIES`
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 

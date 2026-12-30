@@ -5,7 +5,7 @@ import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateFilter, migrateLfo
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
-import { MODULE_DEFS, CATEGORIES, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
+import { MODULE_DEFS, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
 import { applyDropSnap, resolveDropSnap } from "./dropSnap";
 import { SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, roundParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
@@ -1350,7 +1350,7 @@ export default function BoredModularEmulator() {
     });
   }, []);
 
-  const handleSidebarDrop = useCallback(
+  const handleModuleDrop = useCallback(
     (e) => {
       const type = e.dataTransfer.getData("application/x-bored-modular");
       if (!type || !MODULE_DEFS[type]) return;
@@ -1452,7 +1452,7 @@ export default function BoredModularEmulator() {
     setIsPanning(false);
   }, [dragging]);
 
-  // A drag or pan can end anywhere: over the sidebar, off the window, or over a
+  // A drag or pan can end anywhere: over the side panel, off the window, or over a
   // jack, which keeps mouse events to itself. So listen on the window, and in
   // the capture phase, before anything can stop the event.
   useEffect(() => {
@@ -1643,88 +1643,6 @@ export default function BoredModularEmulator() {
     return map;
   }, [connections]);
 
-  // Sidebar palette: ~250 elements that only depend on static defs and the
-  // stable addModule handler — without this, every drag mousemove rebuilt it.
-  const paletteElements = useMemo(() => (
-    CATEGORIES.map((cat) => (
-      <div key={cat.key} style={{ marginBottom: 4 }}>
-        <div
-          style={{
-            fontSize: 17,
-            color: "#bbb",
-            textTransform: "uppercase",
-            letterSpacing: 2,
-            padding: "4px 12px",
-          }}
-        >
-          {cat.label}
-        </div>
-        {cat.modules.map((type) => {
-          const d = MODULE_DEFS[type];
-          return (
-            <div
-              key={type}
-              draggable
-              onClick={() => addModule(type)}
-              onDragStart={(e) => {
-                e.dataTransfer.setData("application/x-bored-modular", type);
-                e.dataTransfer.effectAllowed = "copy";
-                const chip = e.currentTarget.querySelector("[data-drag-chip]");
-                if (chip) e.dataTransfer.setDragImage(chip, 0, 0);
-              }}
-              style={{
-                padding: "6px 12px",
-                cursor: "grab",
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                transition: "background 0.15s",
-                position: "relative",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "#1e1e22")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-            >
-              <div
-                data-drag-chip
-                style={{
-                  position: "absolute",
-                  top: -9999,
-                  left: -9999,
-                  padding: "4px 8px",
-                  background: "#1e1e22",
-                  border: "1px solid #333",
-                  borderRadius: 3,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: 15,
-                  color: "#ddd",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                <div style={{ width: 8, height: 8, borderRadius: 2, background: d.color }} />
-                {d.label}
-              </div>
-              <div
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 2,
-                  background: d.color,
-                  flexShrink: 0,
-                }}
-              />
-              <div>
-                <div style={{ fontSize: 17, color: "#eee" }}>{d.label}</div>
-                <div style={{ fontSize: 13, color: "#bbb" }}>{d.description}</div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    ))
-  ), [addModule]);
-
   // Port hit overlay: one memoized PortHitModule per module, so a drag
   // mousemove (which replaces only the dragged module's object) rebuilds one
   // module's hit shapes rather than every port closure on the canvas.
@@ -1781,7 +1699,7 @@ export default function BoredModularEmulator() {
       <ModuleToolbar onAdd={addModule} />
 
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
-      {/* Sidebar */}
+      {/* Side panel */}
       <div
         style={{
           width: 220,
@@ -1805,10 +1723,8 @@ export default function BoredModularEmulator() {
           <div style={{ fontSize: 15, color: "#bbb", marginTop: 2 }}>v0.1</div>
         </div>
 
-        {/* Module palette */}
-        <div style={{ padding: "8px 0", flex: 1 }}>
-          {paletteElements}
-        </div>
+        {/* Keeps the rest at the bottom */}
+        <div style={{ flex: 1 }} />
 
         {/* Patches */}
         <div style={{ padding: "8px 10px", borderTop: "1px solid #222" }}>
@@ -1916,7 +1832,7 @@ export default function BoredModularEmulator() {
         onMouseDownCapture={refreshSvgRect}
         onMouseDown={handleSvgMouseDown}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
-        onDrop={handleSidebarDrop}
+        onDrop={handleModuleDrop}
         onContextMenu={handleContextMenu}
       >
         {/* Grid pattern */}
@@ -1963,7 +1879,7 @@ export default function BoredModularEmulator() {
         {modules.length === 0 && (
           <g textAnchor="middle" fontSize={17} fontFamily="'Pixel Operator', 'DM Mono', monospace">
             <text x="50%" y="50%" fill="#ccc">
-              Click a module above or in the sidebar to begin patching
+              Click a module above to begin patching
             </text>
             <text x="50%" y="50%" dy={32} fill="#fff" style={{ cursor: "pointer" }} data-testid="featured-demo" onClick={() => loadDemo(featuredDemo)}>
               ▶ Play the featured demo: Polyphonic Drift

@@ -43,9 +43,10 @@ beforeEach(async () => {
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   act(() => root.render(<BoredModularEmulator />));
-  // One OscB, added from the sidebar.
-  const entry = [...container.querySelectorAll("button, div")].find((d) => !d.children.length && d.textContent.trim() === "OscB");
-  await act(async () => { entry.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  // One OscB, added from the toolbar.
+  const osc = [...container.querySelectorAll('[role="tab"]')].find((t) => t.textContent === "Osc");
+  await act(async () => { osc.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => { container.querySelector('[data-tool="OscB"]').dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 });
 

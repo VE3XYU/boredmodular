@@ -22,7 +22,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
-Not decided: when to remove the side menu. It stays while the top toolbar settles.
+The side panel goes one day. Its list of modules is gone, since the toolbar and the right-click menu have them all. Not decided: where the scope and the buttons move to.
 
 ## For Matthew to look into
 

@@ -143,7 +143,7 @@ test("a module follows the pointer when dragged on a magnified canvas", () => {
   expect(after.y - before.y).toBeCloseTo(60);
 });
 
-test("a module dropped from the sidebar lands under the pointer on a magnified canvas", async () => {
+test("a module dropped from the toolbar lands under the pointer on a magnified canvas", async () => {
   for (let i = 0; i < 20; i++) click(button("Zoom in"));
   await drop("LFO", 1100, 560);
   const c = corner(modules()[1]);
@@ -177,7 +177,7 @@ test.each([0.5, 1, 2])("dragging the background pans the canvas by as much as th
   mouse(background(), "mousedown", 900, 400);
   mouse(svg(), "mousemove", 850, 420);
   mouse(svg(), "mousemove", 800, 430);
-  mouse(window, "mouseup", 100, 430); // let go over the sidebar
+  mouse(window, "mouseup", 100, 430); // let go over the side panel
   mouse(svg(), "mousemove", 700, 500);
   expect(view().x - v.x).toBeCloseTo(-100);
   expect(view().y - v.y).toBeCloseTo(30);
