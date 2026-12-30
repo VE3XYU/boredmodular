@@ -1406,10 +1406,12 @@ class AudioEngine {
 
   // The note a patch was saved on. Everything that follows the keys starts there,
   // with no gate, until a key is played.
-  restOn(midi) {
+  restOn(midi, velocity = 0) {
     const signal = noteSignal(midi);
     this.modules.forEach((mod) => {
-      if (mod.type === "Keyboard") mod.outputs.Note.offset.setValueAtTime(signal, this.ctx.currentTime);
+      if (mod.type !== "Keyboard") return;
+      mod.outputs.Note.offset.setValueAtTime(signal, this.ctx.currentTime);
+      mod.outputs.Vel.offset.setValueAtTime(velocity, this.ctx.currentTime);
     });
     this._trackKeyboard(null, signal);
   }

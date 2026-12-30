@@ -111,6 +111,20 @@ test("the voices of a .pch file sound together, and survive saving and loading",
   expect(chord()).toEqual([52, 55, 48]);
 });
 
+test("saving keeps the notes played last, and the others as they came", async () => {
+  await open(FILE, "drone.pch");
+  act(() => {
+    app().keys.down("midi", 60, { velocity: 100 / 127, exact: true });
+    app().keys.up("midi", 60);
+  });
+  await click("Save");
+  expect(JSON.parse(localStorage.getItem("bored-patch-1"))).toMatchObject({ restNotes: [60, 55, 48], restVelocities: [100, 0, 0] });
+  act(() => app().keys.down("midi", 72, { exact: true }));
+  expect(chord()).toEqual([60, 72, 48]);
+  await click("Load");
+  expect(chord()).toEqual([60, 55, 48]);
+});
+
 test("the arrows in the top bar change the number of voices", async () => {
   await open(FILE, "drone.pch");
   await arrow("More voices");

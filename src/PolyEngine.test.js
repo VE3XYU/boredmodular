@@ -53,6 +53,66 @@ describe("a chord", () => {
   });
 });
 
+// The original kept these when a patch was stored in the synth (v3.0 manual, page 67).
+describe("the notes a patch is saved with", () => {
+  beforeEach(async () => {
+    await add("k", "Keyboard");
+    await engine.setVoices(3);
+  });
+  const velocities = () => copies("k").map((m) => Math.round(m.outputs.Vel.offset.level() * 127));
+
+  test("are none until a key is played", () => {
+    expect(engine.savedNotes()).toEqual({});
+  });
+
+  test("are the last of each voice, also after the keys go up", () => {
+    engine.keys.down("midi", 48, { velocity: 41 / 127, exact: true });
+    engine.keys.down("midi", 52, { velocity: 52 / 127, exact: true });
+    engine.keys.up("midi", 48);
+    expect(engine.savedNotes()).toEqual({ restNotes: [48, 52], restVelocities: [41, 52] });
+  });
+
+  test("stay as they came where no key was played", () => {
+    engine.restOn([48, 52, 55], [41, 52, 69]);
+    expect(engine.savedNotes()).toEqual({ restNotes: [48, 52, 55], restVelocities: [41, 52, 69] });
+    engine.keys.down("midi", 60, { velocity: 1, exact: true });
+    expect(engine.savedNotes()).toEqual({ restNotes: [60, 52, 55], restVelocities: [127, 52, 69] });
+  });
+
+  test("bring back pitch and velocity, without a gate", () => {
+    engine.restOn([48, 52, 55], [41, 52, 69]);
+    expect(velocities()).toEqual([41, 52, 69]);
+    expect(gates("k")).toEqual([0, 0, 0]);
+    engine.restOn([48]); // from before velocities were saved
+    expect(velocities()).toEqual([0, 0, 0]);
+  });
+
+  test("count the Keyboard's Oct, and stay in MIDI's range", () => {
+    engine.setParam("k", "octave", 1);
+    press(60);
+    engine.keys.down("piano:k:", 120, { target: "k" });
+    expect(engine.savedNotes().restNotes).toEqual([72, 127]);
+  });
+
+  test("are those of a single voice too", async () => {
+    await engine.setVoices(1);
+    [60, 64].forEach(press);
+    expect(engine.savedNotes().restNotes).toEqual([64]);
+  });
+
+  test("are no more than the voices asked for", async () => {
+    [60, 64, 67].forEach(press);
+    await engine.setVoices(2);
+    expect(engine.savedNotes().restNotes).toEqual([60, 64]);
+  });
+
+  test("are gone when the canvas is cleared", () => {
+    press(60);
+    engine.clear();
+    expect(engine.savedNotes()).toEqual({});
+  });
+});
+
 describe("gates", () => {
   test("Keyboard opens only the voice of its key", async () => {
     await add("k", "Keyboard");

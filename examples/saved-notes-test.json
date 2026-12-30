@@ -1,0 +1,18 @@
+{
+  "_readme": "A drone that keeps its notes. There is no envelope, so it sounds from the start, on C, E and G. Check: (1) it opens as a chord; (2) play A, F and H on the computer keyboard, one after another: the chord changes and stays after you let go; (3) Save, Clear and Load: it opens on the new notes; (4) load it again, play only one key, then Save and Load: one note is new and the other two are as they were; (5) Export and Import do the same.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 8,
+  "voices": 3,
+  "restNotes": [60, 64, 67],
+  "restVelocities": [100, 100, 100],
+  "modules": [
+    { "id": "mod_1", "type": "OscA", "x": 20, "y": 20, "params": { "waveform": "sawtooth", "level": 0.4 } },
+    { "id": "mod_2", "type": "FilterE", "x": 290, "y": 20, "params": { "frequency": 900 } },
+    { "id": "mod_3", "type": "Output", "x": 560, "y": 20, "params": { "level": 0.3 } }
+  ],
+  "connections": [
+    { "fromId": "mod_1", "fromPort": "Out", "toId": "mod_2", "toPort": "In" },
+    { "fromId": "mod_2", "fromPort": "Out", "toId": "mod_3", "toPort": "InL" }
+  ]
+}
