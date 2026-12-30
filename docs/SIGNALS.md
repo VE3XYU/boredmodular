@@ -151,7 +151,7 @@ One PR each. The site works after every one.
 
 After that the module groups can begin. LFOA's `Rst`, phase and slave rate came with the LFO group, where one processor (`lfo-processor.js`) serves every LFO.
 
-**KBT on the oscillators stays off until its own PR.** The pitch processor makes it easy, but old patches have KBT saved as on, and it would add to the note cable they already use. That PR has to convert them.
+**KBT on the oscillators and FilterE** came later, in its own PR. Older patches have it saved as on, although it did nothing, and it would add to the note cable they already use. So `migrateTracking` turns it off in them.
 
 ## Checking it
 

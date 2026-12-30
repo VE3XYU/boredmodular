@@ -1,4 +1,4 @@
-import { SIGNAL_VERSION, migrateSignals } from "./patchMigration";
+import { SIGNAL_VERSION, migrateSignals, migrateTracking } from "./patchMigration";
 import AudioEngine from "./AudioEngine";
 import { fakeContext } from "./testAudio";
 import { E4_FREQ, noteFreq } from "./units";
@@ -149,7 +149,7 @@ test("bad values, unknown modules and loops of cables pass through without NaN",
 
 // The converted patch in the engine, with a key held down.
 const loaded = async (modules, cables) => {
-  const { out } = converted(modules, cables);
+  const out = migrateTracking(converted(modules, cables).out);
   const engine = new AudioEngine();
   engine.ctx = fakeContext();
   for (const m of out.modules) {

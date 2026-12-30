@@ -45,7 +45,7 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **Compressor and Expander in stereo:** the louder side sets the gain of both. The manual says the meter shows the sum of the two.
 - **Phaser:** its LFO is a sine, and full Depth sweeps the whole range of Center Freq. Spread puts up to about 1.1 octaves between notches; at 12 o'clock it is as pictured. How sharp the notches are and how strong the feedback gets are ours too.
 - **Release velocity:** keys that do not measure it, such as the computer's, give 64 of 127, which is MIDI's stand-in.
-- **Bend:** starts at 2 semitones. The manual gives the range, 0 to 24, and pictures 1.
+- **Bend:** starts at 2 semitones. The manual gives the range, 0 to 24, and pictures 1. In a patch without a Keyboard the pitch wheel moves KBT by 2 semitones too.
 - **KeybSplit:** Lower and Upper start at C-1 and G9, so a new one passes every note. The picture has E4 for both. The limits always apply, so a note bent past one of them ends.
 - **KeyboardPatch:** letting go of the newest key while others are down leaves the note where it is. The pitch wheel does not move it.
 - **MIDIGlobal:** its settings are synth-wide in the original; ours are in the strip and saved with the patch. While a MIDI device is stopped but still sends its clock, `Clock` goes on and `Sync` waits. With several devices, the first to send a clock leads until another one starts.
@@ -94,7 +94,6 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 **Controls and inputs that do nothing, or not what they should**
 
-- `KBT` on MasterOsc, OscB, OscC, SpectralOsc and FormantOsc. It is missing from OscA and FilterE. OscC and FormantOsc show a knob where the manual has a button.
 - ShortDelay: the dry signal is always mixed into `Out`, so no setting gives the manual's plain delay.
 
 **Missing inputs, outputs and buttons**

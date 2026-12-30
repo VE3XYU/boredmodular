@@ -67,8 +67,9 @@ export function migratePitch(patch) {
 // feeds are set so that together they move the target as far as before.
 
 // 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks),
-// 5 is LFO rates (migrateLfos), 6 is where envelopes start (migrateEnvelopes).
-export const SIGNAL_VERSION = 6;
+// 5 is LFO rates (migrateLfos), 6 is where envelopes start (migrateEnvelopes),
+// 7 is keyboard tracking (migrateTracking).
+export const SIGNAL_VERSION = 7;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -412,4 +413,21 @@ const OLD_ADSR = { attack: 0.01, decay: 0.2, sustain: 0.6, release: 0.5, attackC
 export function migrateEnvelopes(patch) {
   if (patch.signalVersion >= 6) return patch;
   return { ...patch, modules: patch.modules.map((m) => (m.type === "ADSREnv" ? { ...m, params: { ...OLD_ADSR, ...m.params } } : m)) };
+}
+
+// ─── Keyboard tracking ──────────────────────────────────────────────────────
+// KBT did nothing on these modules, and OscA and FilterE had none. Patches got
+// their notes through a cable, so with KBT on they would now move twice as far.
+
+const UNTRACKED = new Map([
+  ["OscA", 0], ["OscB", 0], ["FilterE", 0],
+  ["MasterOsc", "off"], ["OscC", "off"], ["SpectralOsc", "off"], ["FormantOsc", "off"],
+]);
+
+export function migrateTracking(patch) {
+  if (patch.signalVersion >= 7) return patch;
+  return {
+    ...patch,
+    modules: patch.modules.map((m) => (UNTRACKED.has(m.type) ? { ...m, params: { ...m.params, kbt: UNTRACKED.get(m.type) } } : m)),
+  };
 }
