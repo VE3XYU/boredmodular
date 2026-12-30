@@ -1839,7 +1839,7 @@ class AudioEngine {
     };
     mod.hearClock = (event) => {
       if (event.type === "active") {
-        active.offset.setValueAtTime(event.on ? 1 : 0, this.ctx.currentTime);
+        this._turnGate(active, event.on ? 1 : 0);
         return;
       }
       // A sleeping processor would send them all at once when it wakes.
@@ -1867,7 +1867,7 @@ class AudioEngine {
   startClocks() {
     const at = this.ctx.currentTime + CLOCK_START;
     this.modules.forEach((mod) => {
-      if (mod._on && mod.params.active?.value !== "off") mod._on.setValueAtTime(1, at);
+      if (mod._on && (mod.params.active?.value ?? "on") === "on") mod._on.setValueAtTime(1, at);
       if (mod._rows) {
         mod.node.port.postMessage("reset");
         mod._currentStep = 0;

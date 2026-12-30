@@ -69,6 +69,36 @@ test("a device that is stopped can be sent to its place before it takes the lead
   expect(positions()).toEqual([0, 24]);
 });
 
+test("clocks between a song position and Continue do not move the song", () => {
+  send("a", POSITION, 16, 0);
+  ticks(3);
+  send("a", CONTINUE);
+  ticks(2);
+  expect(positions()).toEqual([null, null, null, 96, 97]);
+});
+
+test("a Stop or a song position alone does not take the lead", () => {
+  send("b", STOP);
+  send("c", POSITION, 1, 0);
+  ticks(2, "a");
+  expect(positions()).toEqual([0, 1]);
+});
+
+test("a device that said Stop before it led is stopped when it does", () => {
+  send("a", STOP);
+  ticks(2, "a");
+  expect(positions()).toEqual([null, null]);
+});
+
+test("a device takes the lead at its own place, not at the other one's", () => {
+  send("a", START);
+  ticks(3, "a");
+  send("b", POSITION, 16, 0);
+  send("b", CONTINUE);
+  ticks(2, "b");
+  expect(positions()).toEqual([0, 1, 2, 96, 97]);
+});
+
 test("the leader's song is not moved by another device", () => {
   send("a", START);
   send("b", POSITION, 4, 0);

@@ -13,9 +13,17 @@ function createMidiClock() {
   const tell = (event) => listeners.forEach((fn) => fn(event));
   let leader = null; // the one device whose clock counts; two would double it
   let position = 0; // of the next clock
-  let stopped = false; // by Stop. A device that never said Start is not stopped
+  let stopped = false; // a device that never said anything but clocks is not
   let playing = false;
+  // Other devices that are stopped, and where in their song.
+  const places = new Map();
 
+  const lead = (device) => {
+    leader = device;
+    stopped = places.has(device);
+    position = places.get(device) ?? 0;
+    places.delete(device);
+  };
   const play = (on) => {
     stopped = !on;
     if (on === playing) return;
@@ -33,27 +41,33 @@ function createMidiClock() {
     },
     receive(device, [status, low, high]) {
       const starts = status === 0xfa || status === 0xfb;
-      // The first to send anything leads, until another starts its song.
-      if (starts || leader === null || (status === 0xf2 && !playing)) {
-        if (![0xf2, 0xf8, 0xfa, 0xfb, 0xfc].includes(status)) return;
-        leader = device;
-      }
-      if (device !== leader) return;
-      if (status === 0xf8) tell({ type: "clock", position: stopped ? null : position++ });
-      else if (status === 0xf2) position = (high * 128 + low) * CLOCKS_PER_SIXTEENTH;
-      else if (status === 0xfc) play(false);
-      else if (starts) {
+      // The first to send a clock leads, until another starts its song.
+      if (device !== leader && (starts || (status === 0xf8 && leader === null))) lead(device);
+      const leads = device === leader;
+      if (starts) {
         if (status === 0xfa) position = 0;
         play(true);
+      } else if (status === 0xf8) {
+        if (leads) tell({ type: "clock", position: stopped ? null : position++ });
+      } else if (status === 0xfc) {
+        if (leads) play(false);
+        else places.set(device, places.get(device) ?? 0);
+      } else if (status === 0xf2) {
+        const place = (high * 128 + low) * CLOCKS_PER_SIXTEENTH;
+        if (!leads) places.set(device, place);
+        else {
+          position = place;
+          stopped = !playing; // it waits there for Continue
+        }
       }
     },
     // A device is gone, or all of them.
-    forget(device = leader) {
-      if (device !== leader) return;
-      leader = null;
-      position = 0;
+    forget(device) {
+      if (device === undefined) places.clear();
+      else places.delete(device);
+      if (device !== undefined && device !== leader) return;
       play(false);
-      stopped = false;
+      leader = null;
     },
   };
 }

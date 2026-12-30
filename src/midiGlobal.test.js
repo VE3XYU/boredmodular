@@ -61,6 +61,14 @@ describe("the processor", () => {
     expect(rises(sync)).toEqual([rises(clock)[1]]);
   });
 
+  test("a clock that comes just as a pulse ends still rises", () => {
+    const [clock] = run(80, { external: 1 }, (b, { clock: tick }) => {
+      if (b === 1) for (let i = 0; i < 9; i++) tick();
+      if (b === 3) tick(); // the ninth pulse, from sample 16, ends with block 2
+    });
+    expect(rises(clock)).toHaveLength(10);
+  });
+
   test("a change of source leaves nothing behind, and Internal starts on the beat", () => {
     const [clock, sync] = run(300, { external: 1, bpm: 60 }, (b, { values, clock: tick }) => {
       if (b === 99) [1, 2, 3, 4].forEach(() => tick());
@@ -130,6 +138,17 @@ describe("in the engine", () => {
     expect(active()).toBe(0);
     send(0xfb);
     expect(active()).toBe(1);
+  });
+
+  test("Active drops between a Stop and a Continue that come together", async () => {
+    const mod = await add("m");
+    const times = [];
+    send(0xfa);
+    mod.outputs.Active.offset.setValueAtTime = (v, t) => times.push([v, t]);
+    send(0xfc);
+    send(0xfb);
+    expect(times.map(([v]) => v)).toEqual([0, 1]);
+    expect(times[1][1]).toBeGreaterThan(times[0][1]);
   });
 
   test("one added while the song plays is active at once", async () => {

@@ -46,7 +46,7 @@ src/
 ├── lfoRates.js               # LFO rates: from a knob position to Hz or a ratio, and back; engine and panels share it
 ├── keyTracker.js             # Which keys are down, from the computer, the piano under a Keyboard or MIDI, and the pedal and pitch wheel
 ├── midiInput.js              # MIDI devices and their messages, passed on to the key tracker and the clock tracker
-├── midiClock.js              # The clock of a MIDI device: which device leads, and where it is in its song
+├── midiClock.js              # The clock of a MIDI device: which device leads, and where each is in its song
 ├── audioInput.js             # The microphone: permission, one stream for every AudioIn, and what went wrong
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope

@@ -25,6 +25,7 @@ class MidiClockProcessor extends AudioWorkletProcessor {
       else this.waiting.push(data);
     };
     this.external = false;
+    this.high = false; // Clock, at the last sample
     this.restart();
   }
 
@@ -50,7 +51,7 @@ class MidiClockProcessor extends AudioWorkletProcessor {
       if (this.low) this.low = false;
       else if (external) {
         // Clocks can come at the same moment. Low for a sample between them.
-        if (this.waiting.length && left[0] > 0) left.fill(0);
+        if (this.waiting.length && this.high) left.fill(0);
         else if (this.waiting.length) {
           left[0] = length;
           if (this.waiting.shift()) left[1] = length;
@@ -68,6 +69,7 @@ class MidiClockProcessor extends AudioWorkletProcessor {
         outputs[k][0][i] = left[k] > 0 ? 1 : 0;
         if (left[k] > 0) left[k]--;
       }
+      this.high = outputs[0][0][i] > 0;
     }
     return this.running;
   }
