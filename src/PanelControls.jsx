@@ -33,6 +33,7 @@ function trackDrag(onMove, onEnd) {
 // `travel` is how many pixels take a control from one end to the other.
 function startValueDrag(e, { min, max, value, taper, travel = 140, onChange, onEnd }) {
   e.stopPropagation();
+  if (e.button || e.ctrlKey) return; // opens the module's menu
   e.preventDefault();
   const range = max - min;
   const from = knobPosition({ min, max, value, taper });

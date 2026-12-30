@@ -156,11 +156,91 @@ describe("in the app", () => {
     expect(svg().querySelector("[data-canvas]").getAttribute("transform")).toBe(at);
   });
 
-  test("right-clicking a module opens nothing", async () => {
-    await choose("Audio", "RingMod");
-    await fire(placing(), "mousedown", { clientX: 420, clientY: 310 });
-    const e = await fire(modules()[0].querySelector("rect"), "contextmenu", { button: 2 });
-    expect(menus()).toHaveLength(0);
-    expect(e.defaultPrevented).toBe(false);
+  describe("on a module", () => {
+    const HOLD = { clientX: 430, clientY: 315 }; // 10, 5 from its corner
+    const grabbing = () => container.querySelector("[data-grabbing]");
+    const item = (text) => items(menus()[0]).find((i) => i.textContent === text);
+    const face = () => modules()[0].querySelector("rect");
+    beforeEach(async () => {
+      await choose("Audio", "RingMod");
+      await fire(placing(), "mousedown", { clientX: 420, clientY: 310 });
+    });
+    const grab = async () => {
+      await fire(face(), "contextmenu", { button: 2, ...HOLD });
+      await fire(item("Grab"), "click", { clientX: 440, clientY: 325 });
+    };
+
+    test("a right-click offers Grab and Delete", async () => {
+      const e = await fire(face(), "contextmenu", { button: 2, ...HOLD });
+      expect(e.defaultPrevented).toBe(true);
+      expect(items(menus()[0]).map((i) => i.textContent)).toEqual(["Grab", "Delete"]);
+      expect(menus()).toHaveLength(1);
+    });
+
+    test("so does one on a jack, and it starts no cable", async () => {
+      const jack = container.querySelector('[data-port="1"]');
+      await fire(jack, "mousedown", { button: 2, ...HOLD });
+      await fire(jack, "contextmenu", { button: 2, ...HOLD });
+      expect(item("Grab")).toBeDefined();
+      await press("Escape");
+      expect(menus()).toHaveLength(0);
+      expect(container.querySelector("[data-cable-preview]")).toBeNull();
+    });
+
+    test("Delete removes it", async () => {
+      await fire(face(), "contextmenu", { button: 2, ...HOLD });
+      await fire(item("Delete"), "click");
+      expect(modules()).toHaveLength(0);
+      expect(menus()).toHaveLength(0);
+    });
+
+    test("a grabbed module follows the pointer with no button down, until the next click", async () => {
+      await grab();
+      expect(menus()).toHaveLength(0);
+      expect(place()).toEqual([430, 320]); // held where it was right-clicked
+      await fire(window, "mouseup"); // from the click on the menu
+      await fire(svg(), "mousemove", { clientX: 610, clientY: 405 });
+      expect(place()).toEqual([600, 400]);
+      await fire(grabbing(), "mousedown", { clientX: 610, clientY: 405 });
+      expect(grabbing()).toBeNull();
+      await fire(svg(), "mousemove", { clientX: 700, clientY: 500 });
+      expect(place()).toEqual([600, 400]);
+    });
+
+    test("Escape puts it back", async () => {
+      await grab();
+      await fire(svg(), "mousemove", { clientX: 610, clientY: 405 });
+      await press("Escape");
+      expect(grabbing()).toBeNull();
+      expect(place()).toEqual([420, 310]);
+    });
+
+    test("a click outside the canvas puts it down where it is", async () => {
+      await grab();
+      await fire(svg(), "mousemove", { clientX: 610, clientY: 405 });
+      await fire(container.querySelector('[role="tab"]'), "mousedown", { button: 0 });
+      expect(grabbing()).toBeNull();
+      expect(place()).toEqual([600, 400]);
+    });
+
+    test("a right-click while holding it changes nothing", async () => {
+      await grab();
+      await fire(grabbing(), "mousedown", { button: 2 });
+      const e = await fire(grabbing(), "contextmenu", { button: 2 });
+      expect(e.defaultPrevented).toBe(true);
+      expect(menus()).toHaveLength(0);
+      expect(grabbing()).not.toBeNull();
+    });
+
+    test("a Ctrl-click that opens the menu does not leave the module on the pointer", async () => {
+      await fire(face(), "mousedown", { button: 0, ctrlKey: true, ...HOLD });
+      await fire(face(), "contextmenu", { button: 0, ctrlKey: true, ...HOLD });
+      await fire(svg(), "mousemove", { clientX: 610, clientY: 405 });
+      expect(place()).toEqual([420, 310]);
+    });
+
+    test("nothing on the module itself removes it", () => {
+      expect(modules()[0].textContent).not.toContain("×");
+    });
   });
 });

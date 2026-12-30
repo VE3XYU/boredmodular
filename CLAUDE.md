@@ -48,7 +48,7 @@ src/
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers and FilterF do to a frequency; engine and graphs share it
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
-├── ModuleMenu.jsx            # Right-click menu on the background, and placing what it chose
+├── ModuleMenu.jsx            # Right-click menus: on the background, with placing what it chose, and on a module (Grab, Delete)
 ├── ModuleToolbar.jsx         # The strip along the top: group tabs, and an icon per module
 ├── PanelControls.jsx         # SVG parts: knob, display, button, arrows, graph, jack, printed face
 └── BoredModularEmulator.jsx   # React components (Scope, sequencer widgets, ModuleNode, CableSVG) + main app

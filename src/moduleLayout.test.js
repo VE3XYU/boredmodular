@@ -128,7 +128,6 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
     ...l.panel.presets.map((p) => ({ name: `preset ${p.text}`, ...p })),
     ...[l.panel.light, l.panel.rateLight, l.panel.gateLight].filter(Boolean).map(([x, y]) => ({ name: "light", x: x - 3, y: y - 3, w: 6, h: 6 })),
     { name: "mute", ...l.mute },
-    { name: "close", ...l.close },
   ];
   jacks.forEach((a, i) => {
     expect(inside({ x: a.x - PORT_HIT_SIZE, y: a.y - PORT_HIT_SIZE, w: PORT_HIT_SIZE * 2, h: PORT_HIT_SIZE * 2 }, l.h)).toBe(true);
@@ -158,22 +157,20 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
   });
 });
 
-test.each(TYPES)("%s: a two-digit number, mute and remove leave the printed labels clear", (type) => {
+test.each(TYPES)("%s: a two-digit number and mute leave the printed labels clear", (type) => {
   const l = layoutOf(type);
   const labels = l.panel.labels.map(([text, x, y, anchor = "middle"]) => {
     const w = text.length * LABEL_FONT * (7 / 16);
     return { name: text, x: anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x, y: y - 7, w, h: 7 };
   });
   const title = { name: "title", x: 4, y: 3, w: (l.panel.title.length + 2) * TITLE_FONT * (7 / 16), h: 9 };
-  // The × itself, smaller than the area that takes the click.
-  const cross = { name: "close", x: l.close.x + l.close.w / 2 - 3, y: l.close.y + 2, w: 6, h: 7 };
-  [title, { name: "mute", ...l.mute }, cross].forEach((r) => {
+  [title, { name: "mute", ...l.mute }].forEach((r) => {
     labels.forEach((o) => {
       const hit = r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h;
       expect([r.name, o.name, hit]).toEqual([r.name, o.name, false]);
     });
   });
-  expect(title.x + title.w).toBeLessThanOrEqual(Math.min(...[l.mute, l.close].filter((r) => r.y < 8).map((r) => r.x), MODULE_WIDTH));
+  expect(title.x + title.w).toBeLessThanOrEqual(l.mute.y < 8 ? l.mute.x : MODULE_WIDTH);
 });
 
 // Jack hit areas are drawn above everything, so one over the box would take the click.
