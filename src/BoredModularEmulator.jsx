@@ -2,6 +2,8 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, mem
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
 import { createMidiInput } from "./midiInput";
+import ImportReport from "./ImportReport";
+import { isPch, placeModules, readPch } from "./pchImport";
 import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateEnvelopes, migrateFilter, migrateLfos, migratePitch, migrateSignals, migrateStereo, migrateTracking, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
@@ -1023,12 +1025,16 @@ export default function BoredModularEmulator() {
   const fileInputRef = useRef(null);
   const [patchMsg, setPatchMsg] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [report, setReport] = useState(null); // on the .pch file that is open
+  const restNoteRef = useRef(null); // see AudioEngine.restOn
 
   const clearPatch = useCallback(() => {
     engineRef.current.clear();
     setModules([]);
     setConnections([]);
     setConfirmClear(false);
+    setReport(null);
+    restNoteRef.current = null;
     setPatchMsg("Cleared");
     setTimeout(() => setPatchMsg(null), 1500);
   }, []);
@@ -1044,7 +1050,8 @@ export default function BoredModularEmulator() {
   }, [confirmClear]);
 
   const loadPatchData = useCallback(
-    async (savedPatch) => {
+    // `arrange` moves modules once their heights are known.
+    async (savedPatch, arrange) => {
       let patch = savedPatch;
       // Malformed-patch guard: validate shape BEFORE any engine teardown so a
       // bad import (e.g. a {}-shaped JSON) can't destroy the live graph and
@@ -1060,6 +1067,8 @@ export default function BoredModularEmulator() {
 
       // Clear existing
       engineRef.current.clear();
+      setReport(null);
+      restNoteRef.current = null;
       initAudio();
 
       // Legacy Amplifier migration: the pre-split impl was a VCA with a GainMod
@@ -1135,7 +1144,7 @@ export default function BoredModularEmulator() {
         // Restore mute before reconnection so the lazy mute-gain (created on the
         // first connect from each port) starts at the right gain value.
         if (m.mute) engineRef.current.setMute(m.id, true);
-        rebuilt.push({ id: m.id, type, num: m.num, ...migratePosition(m, patch.layoutVersion), params, ...(m.mute ? { mute: true } : {}) });
+        rebuilt.push({ id: m.id, type, num: m.num, ...migratePosition(m, patch.layoutVersion), params, ...(m.mute ? { mute: true } : {}), ...(arrange ? { area: m.area } : {}) });
       }
       // Update _idCounter
       const maxId = Math.max(...patch.modules.map((m) => parseInt(m.id.split("_")[1]) || 0), 0);
@@ -1177,8 +1186,12 @@ export default function BoredModularEmulator() {
         const audioMod = engineRef.current.modules.get(m.id);
         engineRef.current.restoreInternalState(audioMod, m.internalState);
       }
+      if (Number.isInteger(patch.restNote) && patch.restNote >= 0 && patch.restNote <= 127) {
+        restNoteRef.current = patch.restNote;
+        engineRef.current.restOn(patch.restNote);
+      }
       engineRef.current.startClocks();
-      setModules(numberModules(rebuilt));
+      setModules(numberModules(arrange ? arrange(rebuilt) : rebuilt));
       setConnections(appliedConnections);
     },
     [initAudio]
@@ -1190,6 +1203,7 @@ export default function BoredModularEmulator() {
       layoutVersion: LAYOUT_VERSION,
       pitchVersion: PITCH_VERSION,
       signalVersion: SIGNAL_VERSION,
+      ...(restNoteRef.current === null ? {} : { restNote: restNoteRef.current }),
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;
@@ -1262,7 +1276,12 @@ export default function BoredModularEmulator() {
       // escaping as an unhandled rejection.
       reader.onload = async (ev) => {
         try {
-          await loadPatchData(JSON.parse(ev.target.result));
+          const text = ev.target.result;
+          if (isPch(text)) {
+            const { patch, report: found } = readPch(text); // throws before anything is touched
+            await loadPatchData(patch, placeModules);
+            setReport({ name: file.name, ...found });
+          } else await loadPatchData(JSON.parse(text));
           setPatchMsg("Imported!");
           setTimeout(() => setPatchMsg(null), 1500);
         } catch (err) {
@@ -1835,7 +1854,7 @@ export default function BoredModularEmulator() {
               </div>
             ))}
           </div>
-          <input ref={fileInputRef} type="file" accept=".json" style={{ display: "none" }} onChange={importPatch} />
+          <input ref={fileInputRef} type="file" accept=".json,.pch" style={{ display: "none" }} onChange={importPatch} />
           {patchMsg && (
             <div style={{ fontSize: 15, color: "#6c6", textAlign: "center", marginTop: 4 }}>{patchMsg}</div>
           )}
@@ -1985,6 +2004,8 @@ export default function BoredModularEmulator() {
         />
       )}
       {menuAt && <ModuleMenu key={`${menuAt.x},${menuAt.y}`} at={menuAt} onPick={handleMenuPick} onClose={closeMenu} />}
+
+      {report && <ImportReport report={report} onClose={() => setReport(null)} />}
 
       {/* Zoom the canvas */}
       <div

@@ -34,4 +34,4 @@ function numberModules(modules) {
   return kept;
 }
 
-export { moduleName, numberFor, numberModules };
+export { moduleName, numberFor, numberModules, titleOf };

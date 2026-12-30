@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Browser-based modular synthesizer — a spiritual homage to the patch-cord modular tradition, not a clone of any specific hardware. Users drop modules on an SVG canvas, patch them with virtual cables (output → input), tweak params, and hear the result through the Web Audio API. The goal is usable sound design — accurate workflow and sonic character, not cycle-accurate DSP.
 
-**The goal is all 109 modules in the manual, with room to extend them and add our own.** One day the app should also open the original's `.pch` patches and sound approximately similar. `docs/ROADMAP.md` says what exists, what is next, and which gaps are known. It is the only planning document: update it in the same PR as the work.
+**The goal is all 109 modules in the manual, with room to extend them and add our own.** The app also opens the original's `.pch` patches, to sound approximately similar. `docs/ROADMAP.md` says what exists, what is next, and which gaps are known. It is the only planning document: update it in the same PR as the work.
 
 **The manual is the source of truth for module shape** — params, ranges, IO, behaviour, panel. "Homage, not a clone" covers only how the audio is produced inside a module (Web Audio approximations are fine), never a missing or changed feature. In order of authority:
 
@@ -50,6 +50,9 @@ src/
 ├── audioInput.js             # The microphone: permission, one stream for every AudioIn, and what went wrong
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope
+├── pchImport.js              # Reads a .pch file into a patch of ours, places its modules, and says what differs
+├── pchModules.js             # What every module, jack and control of a .pch file is here
+├── ImportReport.jsx          # The message with those differences
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers, FilterF and Phaser do to a frequency; engine and graphs share it
 ├── dynamics.js               # What Compressor and Expander do to a level, and the 67 positions of their ratio knob
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
@@ -95,6 +98,8 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 4. `case "<Type>":` in `AudioEngine.createModule()` switch
 5. If the module needs cross-param updates, add a branch in `setParam`
 6. A `PANELS` entry (`modulePanels.js`). Without one the module still works: everything lands in the strip
+
+**`.pch` files:** `pchModules.js` lists each module's jacks and controls in the file's order. When a module gains a control, port or range the original has, update its entry there too, and remove its `gap` or `near`. Nothing may be dropped without a line in the message: `readPch` must also leave out whatever `connect()` would refuse. `readPch` throws before the open patch is touched. The format is described at `jMod/docs/patch303.htm` in github.com/wesen/nmedit; other people's tables and patches stay out of the repo, because of their licences.
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
@@ -164,6 +169,8 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`. The engine passes what the tracker reports to each Keyboard and to every module with a `hearKey` method, such as KeyboardPatch and NoteDetect (`_onKey`). Those hear computer and piano keys at the pitch their Keyboard plays (`_heardNote`). A key is a source and a note, so the same note from MIDI and the computer is two keys.
 - MIDI notes are `exact`: `octave` does not move them. `off` comes after `up` while the pedal is down.
 - The pitch wheel is a source of its own, added to `Note` and to KBT (`_updateBend`), so it never disturbs the note.
+
+**`restNote`** in a patch is the note it was saved on. `restOn` starts `Note` and KBT there without a gate, so a drone from a `.pch` file sounds as it did.
 
 **Keyboard tracking (KBT)** on the master oscillators, `FilterD`, `FilterE`, `FilterF`, `LFOA` and `LFOB` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which sets one shared source (`_keyboardSignal`). Without a Keyboard module the keys set it directly. It feeds each module's pitch processor through a gain (`_trackingInput`) that the `kbt` knob sets; on `MasterOsc`, `OscC`, `SpectralOsc` and `FormantOsc` it is a button. The last note holds until that Keyboard is removed or the patch is cleared. Sequencers do not count as the keyboard. KBT starts on, so a `Note` cable into the same module counts the keys twice: turn one of them off.
 

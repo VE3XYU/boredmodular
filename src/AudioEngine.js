@@ -1357,6 +1357,16 @@ class AudioEngine {
     this._updateBend();
   }
 
+  // The note a patch was saved on. Everything that follows the keys starts there,
+  // with no gate, until a key is played.
+  restOn(midi) {
+    const signal = noteSignal(midi);
+    this.modules.forEach((mod) => {
+      if (mod.type === "Keyboard") mod.outputs.Note.offset.setValueAtTime(signal, this.ctx.currentTime);
+    });
+    this._trackKeyboard(null, signal);
+  }
+
   // What the key tracker reports (keyTracker.js).
   _onKey(event) {
     if (event.type === "bend") {
@@ -2553,8 +2563,8 @@ class AudioEngine {
     const out = mod._outputMuteGain;
     if (mod._send) {
       const { delay } = mod._send;
-      out.disconnect(delay || this._bus("cva"));
-      if (delay) delay.disconnect(this._bus("cva"));
+      if (delay) this._dropDelay(delay, out, this._bus("cva"));
+      else out.disconnect(this._bus("cva"));
       mod._send = null;
       out.connect(this.masterGain);
       this._openLoops();
@@ -3231,8 +3241,8 @@ class AudioEngine {
       (c) => c.fromId === fromId && c.fromPort === fromPort && c.toId === toId && c.toPort === toPort
     )?.delay;
     try {
-      sourceNode.disconnect(delay || inputNode);
-      if (delay) delay.disconnect(inputNode);
+      if (delay) this._dropDelay(delay, sourceNode, inputNode);
+      else sourceNode.disconnect(inputNode);
     } catch (e) {
       if (e.name !== "InvalidAccessError") {
         console.error("AudioEngine.disconnect: unexpected error", e);
@@ -3281,16 +3291,31 @@ class AudioEngine {
 
   _join(cable) {
     const [source, input] = this._endsOf(cable);
-    if (cable.delay) source.connect(cable.delay).connect(input);
+    if (cable.delay) {
+      source.connect(cable.delay.input);
+      cable.delay.output.connect(input);
+    }
     else source.connect(input);
   }
 
   // Web Audio silences a loop that has no delay in it, so the cable that closes
-  // one goes through a short delay.
+  // one goes through a short delay. It also clips at the headroom there, as the
+  // original does, or feedback that gains level each time round would never stop.
   _loopDelay() {
-    const delay = this.ctx.createDelay(1);
-    delay.delayTime.value = LOOP_DELAY / this.ctx.sampleRate;
-    return delay;
+    const input = this._gain(1 / HEADROOM);
+    const clip = this.ctx.createWaveShaper(); // holds what comes in to -1..1
+    clip.curve = new Float32Array([-1, 1]);
+    const up = this._gain(HEADROOM);
+    const output = this.ctx.createDelay(1);
+    output.delayTime.value = LOOP_DELAY / this.ctx.sampleRate;
+    input.connect(clip).connect(up).connect(output);
+    return { input, up, output };
+  }
+
+  _dropDelay({ input, up, output }, source, target) {
+    source.disconnect(input);
+    up.disconnect(output);
+    output.disconnect(target);
   }
 
   // Give cables that are no longer part of a loop their direct connection back.
@@ -3298,8 +3323,7 @@ class AudioEngine {
     [...this.connections, ...this._sends()].forEach((c) => {
       if (!c.delay || this._loops(c)) return;
       const [source, input] = this._endsOf(c);
-      source.disconnect(c.delay);
-      c.delay.disconnect(input);
+      this._dropDelay(c.delay, source, input);
       delete c.delay;
       this._join(c);
     });
