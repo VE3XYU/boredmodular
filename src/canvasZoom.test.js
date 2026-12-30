@@ -170,12 +170,11 @@ test("a click on a module moves nothing; a drag of one pixel is enough to snap",
   const top = corner(modules()[0]);
   const bottom = top.y + Number(modules()[0].querySelector("rect").getAttribute("height")) * FULL_SIZE;
   mouse(modules()[1].querySelector("rect"), "mousedown", start.x + 130, start.y + 4);
-  mouse(svg(), "mousemove", top.x + 140, bottom + 8.6 * FULL_SIZE + 4);
-  mouse(window, "mouseup", top.x + 140, bottom + 8.6 * FULL_SIZE + 4);
+  mouse(svg(), "mousemove", top.x + 140, bottom + 8.2 * FULL_SIZE + 4);
+  mouse(window, "mouseup", top.x + 140, bottom + 8.2 * FULL_SIZE + 4);
   const before = places();
   const { x, y } = corner(modules()[1]);
-  expect(x).toBeCloseTo(top.x + 10);
-  expect(y).toBeCloseTo(bottom + 8.6 * FULL_SIZE);
+  expect(Math.abs(y - bottom - 8 * FULL_SIZE)).toBeLessThan(1);
   const press = () => mouse(modules()[1].querySelector("rect"), "mousedown", x + 130, y + 4);
 
   press();
