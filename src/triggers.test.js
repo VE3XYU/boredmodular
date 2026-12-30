@@ -216,20 +216,20 @@ describe("in the engine", () => {
   test("a second key drops the gate for a moment, so the envelope starts again", async () => {
     const kbd = await add("kbd", "Keyboard");
     const set = jest.spyOn(kbd.outputs.Gate.offset, "setValueAtTime");
-    const cancel = jest.spyOn(kbd.outputs.Gate.offset, "cancelScheduledValues");
     kbd.playNote(60);
     expect(set.mock.calls).toEqual([[1, 0]]);
     set.mockClear();
+    engine.ctx.currentTime = 1;
     kbd.playNote(64);
-    expect(set.mock.calls).toEqual([[0, 0], [1, expect.any(Number)]]);
-    expect(set.mock.calls[1][1]).toBeGreaterThan(0);
+    expect(set.mock.calls).toEqual([[0, 1], [1, expect.any(Number)]]);
+    const back = set.mock.calls[1][1];
+    expect(back).toBeGreaterThan(1);
     set.mockClear();
-    cancel.mockClear();
     kbd.releaseNote(60); // not the one that sounds
     expect(set).not.toHaveBeenCalled();
-    kbd.releaseNote(64); // even before the gate is back up
-    expect(cancel).toHaveBeenCalled();
-    expect(set.mock.calls).toEqual([[0, 0]]);
+    kbd.releaseNote(64); // before the gate is back up: the note still sounds, briefly
+    expect(set.mock.calls).toEqual([[0, expect.any(Number)]]);
+    expect(set.mock.calls[0][1]).toBeGreaterThan(back);
   });
 
   test("text where a drum expects a number does not stop a patch from loading", async () => {

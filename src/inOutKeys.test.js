@@ -74,7 +74,7 @@ describe("KeyboardPatch", () => {
     await add("k2", "Keyboard", { octave: -1 });
     engine.keys.down("keys", 60);
     expect(out(patch, "Note")).toBe(signal(72));
-    engine.keys.down("piano:k2", 60, { target: "k2" });
+    engine.keys.down("piano:k2:", 60, { target: "k2" });
     expect(out(patch, "Note")).toBe(signal(48));
     midiDown(60);
     expect(out(patch, "Note")).toBe(signal(60));
@@ -141,6 +141,61 @@ describe("NoteDetect", () => {
     expect(out(detect, "Gate")).toBe(0);
     engine.keys.up(MIDI, 60, 0.9);
     expect(all()).toEqual([0, 0.5, 0]);
+  });
+});
+
+test("moving the knob within the same note keeps the gate", async () => {
+  const detect = await add("d", "NoteDetect");
+  midiDown(60);
+  engine.setParam("d", "note", 60);
+  expect(out(detect, "Gate")).toBe(1);
+});
+
+test("a piano key that is down ends when its Keyboard is removed, and no other key does", async () => {
+  const patch = await add("p", "KeyboardPatch");
+  await add("k1", "Keyboard");
+  await add("k10", "Keyboard");
+  engine.keys.down("piano:k1:", 60, { target: "k1" });
+  engine.keys.down("piano:k10:", 62, { target: "k10" });
+  engine.removeModule("k1");
+  expect(out(patch, "Gate")).toBe(1);
+  engine.removeModule("k10");
+  expect(out(patch, "Gate")).toBe(0);
+});
+
+// Web Audio only looks at the clock every few ms, so a sequencer's messages can
+// share a moment. Each strike must still reach an envelope as a rise.
+describe.each(["Keyboard", "KeyboardPatch", "NoteDetect"])("fast notes on %s", (type) => {
+  let edges;
+  beforeEach(async () => {
+    edges = [];
+    const { offset } = (await add("m", type)).outputs.Gate;
+    offset.setValueAtTime = (v, t) => edges.push([v, +t.toFixed(4)]);
+    offset.cancelScheduledValues = (t) => { edges = edges.filter((e) => e[1] < t); };
+    engine.ctx.currentTime = 1;
+  });
+  const up = () => engine.keys.up(MIDI, 60);
+
+  test("a note with no length still sounds", () => {
+    midiDown(60); up();
+    expect(edges).toEqual([[1, 1], [0, 1.005]]);
+  });
+  test("a note that follows at once starts again", () => {
+    midiDown(60);
+    engine.ctx.currentTime = 2;
+    up(); midiDown(60);
+    expect(edges).toEqual([[1, 1], [0, 2], [1, 2.005]]);
+    engine.ctx.currentTime = 2.001;
+    up();
+    expect(edges.slice(3)).toEqual([[0, 2.01]]);
+  });
+  test("slower notes are not delayed", () => {
+    midiDown(60);
+    engine.ctx.currentTime = 1.02;
+    up();
+    engine.ctx.currentTime = 1.04;
+    midiDown(60);
+    expect(edges).toEqual([[1, 1], [0, 1.02], [1, 1.04]]);
   });
 });
 

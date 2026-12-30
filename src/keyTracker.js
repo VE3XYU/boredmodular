@@ -1,5 +1,5 @@
 // Which keys are down, whoever pressed them: the computer keyboard ("keys"), the
-// piano under a Keyboard ("piano:<id>") or MIDI ("midi:<device>:<channel>:").
+// piano under a Keyboard ("piano:<id>:") or MIDI ("midi:<device>:<channel>:").
 // Modules listen here and never ask where a key came from.
 //
 // Listeners hear:

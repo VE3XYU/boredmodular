@@ -86,6 +86,7 @@ class AudioEngine {
     this._keyboard = null; // a ConstantSource: the last note played, for KBT
     this._keyboardBend = null; // a ConstantSource: the pitch wheel, for KBT
     this._keyboardId = null; // the Keyboard it came from
+    this._gates = new WeakMap(); // gate source -> { level, at }, its last change
     this.keys = createKeyTracker();
     this.keys.listen((event) => this._onKey(event));
     this.isRunning = false;
@@ -1345,17 +1346,24 @@ class AudioEngine {
     return note + (kbd ? kbd.params.octave.value * 12 : 0);
   }
 
-  // A gate that is already high drops first, because envelopes start when it rises.
-  _strikeGate(gate, isHigh) {
-    const now = this.ctx.currentTime;
-    gate.offset.cancelScheduledValues(now);
-    gate.offset.setValueAtTime(isHigh ? 0 : 1, now);
-    if (isHigh) gate.offset.setValueAtTime(1, now + GATE_DROP);
+  // Envelopes start when a gate rises. So a gate that is still high drops first,
+  // and every change waits until the one before it has lasted GATE_DROP: messages
+  // from a sequencer can come at the same moment. Hands are slower than that.
+  _strikeGate(gate) {
+    this._dropGate(gate);
+    this._turnGate(gate, 1);
   }
 
   _dropGate(gate) {
-    gate.offset.cancelScheduledValues(this.ctx.currentTime); // it may still be about to rise
-    gate.offset.setValueAtTime(0, this.ctx.currentTime);
+    if (this._gates.get(gate)?.level) this._turnGate(gate, 0);
+  }
+
+  _turnGate(gate, level) {
+    const last = this._gates.get(gate);
+    const now = this.ctx.currentTime;
+    const at = last ? Math.max(now, last.at + GATE_DROP) : now;
+    gate.offset.setValueAtTime(level, at);
+    this._gates.set(gate, { level, at });
   }
 
   // The pitch wheel moves Note on every Keyboard, each by its own Bend, and KBT
@@ -2872,7 +2880,7 @@ class AudioEngine {
         const now = this.ctx.currentTime;
         noteOut.offset.setValueAtTime(signal, now);
         velOut.offset.setValueAtTime(velocity, now);
-        this._strikeGate(gateOut, !!kbd._current); // every key starts the envelopes
+        this._strikeGate(gateOut); // every key starts the envelopes
         kbd._current = { note: midiNote, source };
         if (!kbd._muted) this._trackKeyboard(id, signal);
       },
@@ -2914,7 +2922,7 @@ class AudioEngine {
       if (event.type === "on") {
         Note.offset.setValueAtTime(noteSignal(event.note), now);
         Vel.offset.setValueAtTime(event.velocity, now);
-        if (!held.size) this._strikeGate(Gate, false);
+        if (!held.size) this._strikeGate(Gate);
         held.add(key);
         latest = key;
       } else if (event.type === "up") {
@@ -2935,14 +2943,14 @@ class AudioEngine {
       if (event.type === "on") {
         if (event.note !== Math.round(mod.params.note.value)) return;
         Vel.offset.setValueAtTime(event.velocity, now);
-        this._strikeGate(Gate, held.size > 0);
+        this._strikeGate(Gate);
         held.add(key);
       } else if (event.type === "up") {
         if (held.has(key)) RelVel.offset.setValueAtTime(event.release, now);
       } else if (held.delete(key) && !held.size) this._dropGate(Gate);
     };
     mod._letGo = () => {
-      if (held.size) this._dropGate(Gate);
+      this._dropGate(Gate);
       held.clear();
     };
     return mod;
@@ -3090,6 +3098,7 @@ class AudioEngine {
   removeModule(id) {
     const mod = this.modules.get(id);
     if (!mod) return;
+    this.keys.forget(`piano:${id}:`); // the piano goes, and cannot let go of its keys itself
     // Disconnect everything
     const toRemove = this.connections.filter((c) => c.fromId === id || c.toId === id);
     toRemove.forEach((c) => this.disconnect(c.fromId, c.fromPort, c.toId, c.toPort));
@@ -3137,13 +3146,15 @@ class AudioEngine {
         value = clamped;
       }
     }
+    const before = p.value;
     p.value = value;
     if (p.audioParam) {
       const audioValue = p.curve ? applyAttenuatorCurve(value, p.min, p.max, p.curve) : value;
       p.audioParam.setValueAtTime(audioValue, this.ctx.currentTime);
     }
     if (mod.type === "Keyboard" && paramName === "bend") this._updateBend();
-    if (mod.type === "NoteDetect" && paramName === "note") mod._letGo(); // it listens for another key now
+    // Another key from here on. A drag also reports values that round to the same.
+    if (mod.type === "NoteDetect" && paramName === "note" && Math.round(before) !== Math.round(value)) mod._letGo();
     // Handle Chorus cross-updates
     if (mod.type === "Chorus" && paramName === "rate") {
       mod._lfo2.frequency.setValueAtTime(value * 1.375, this.ctx.currentTime);

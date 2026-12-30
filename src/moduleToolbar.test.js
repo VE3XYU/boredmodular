@@ -155,7 +155,7 @@ describe("in the app", () => {
       await fire(key, "mousedown");
       const [on] = heard.mock.calls.splice(0).map(([e]) => e);
       expect(on).toMatchObject({ type: "on", note: 60 });
-      expect(on.source).toBe(`piano:${on.target}`);
+      expect(on.source).toBe(`piano:${on.target}:`);
       await fire(key, "mouseup");
       expect(events().map(([type]) => type)).toEqual(["up", "off"]);
     });
