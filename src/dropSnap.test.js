@@ -80,9 +80,32 @@ describe("a drop beside a module", () => {
   test("lines up with its own column first", () => {
     expect(drop(at("d", W + 12, H + 5), at("a", 0, 0, "ADSREnv"), at("up", W + 10, 0))).toEqual({ d: [W + 10, H] });
   });
-  test("snaps to a module above it there too, and pushes the one below", () => {
-    // 45 to the right of its column: only the neighbour on the left brings it within reach.
+  test("fits between a module above and one below it, and pushes that one", () => {
     const moved = drop(at("d", W + 20, H + 5), at("a", 0, 0, "ADSREnv"), at("up", W - 25, 0), at("under", W - 25, H + 8));
-    expect(moved).toEqual({ d: [W - 25, H], under: [W - 25, 2 * H] });
+    expect(moved).toEqual({ d: [W, H], under: [W - 25, 2 * H] });
+  });
+
+  // Polyphonic Drift: the next column starts 20 to the right, with 15 between
+  // the modules in it.
+  describe("whose neighbours stand in a column a little further away", () => {
+    const S = getModuleHeight("NoteSeqA", {});
+    const clk = at("clk", 0, 0, "ClkGen");
+    const keys = at("keys", 0, 60, "Keyboard");
+    const osc = at("osc", W + 20, S + 15);
+    const seq = (x, y) => at("seq", x, y, "NoteSeqA");
+
+    test("lines up with it, and not with the module below", () => {
+      [-10, 5, 10, 18].forEach((dx) => [-10, 1, 10, 20].forEach((y) => {
+        expect([dx, y, drop(seq(W + dx, y), clk, keys, osc)]).toEqual([dx, y, { seq: [W, 0] }]);
+      }));
+    });
+    test("goes under the module above, but stays edge to edge", () => {
+      const above = at("above", W + 20, 0, "NoteSeqA");
+      expect(drop(at("osc", W + 6, S + 12), clk, keys, above)).toEqual({ osc: [W, S] });
+    });
+    test("stays in that column when it is dropped closer to it, under a module", () => {
+      const above = at("above", W + 20, 0, "NoteSeqA");
+      expect(drop(at("osc", W + 17, S + 12), clk, keys, above)).toEqual({ osc: [W + 20, S] });
+    });
   });
 });
