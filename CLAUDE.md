@@ -46,6 +46,7 @@ src/
 ├── lfoRates.js               # LFO rates: from a knob position to Hz or a ratio, and back; engine and panels share it
 ├── keyTracker.js             # Which keys are down, from the computer, the piano under a Keyboard or MIDI, and the pedal and pitch wheel
 ├── midiInput.js              # MIDI devices and their messages, passed on to the key tracker
+├── audioInput.js             # The microphone: permission, one stream for every AudioIn, and what went wrong
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers, FilterF and Phaser do to a frequency; engine and graphs share it
@@ -70,6 +71,8 @@ src/
   - Optional method hooks: `playNote()`/`releaseNote()` (Keyboard), `_baseFreq(params)` (anything tuned, see "Pitch")
 - Final chain: modules → user patches → `Output` → `masterGain` → `analyser` → `ctx.destination`
 - `Output` plays `InL` on the left and `InR` on the right. A cable in only one of them plays on both sides (`_updateSides`), so a mono patch stays in the middle
+- **CVA:** an output module set to CVA leaves `masterGain` for the shared `_bus("cva")`, which every `PolyAreaIn` reads (`_updateDest`). That send is not a cable, so it sits on the module as `_send`, and `_loops` and `_openLoops` count it as one
+- **AudioIn:** `engine.mic` (`audioInput.js`) feeds `_bus("mic")`. Whether it is on is never a param, so no patch can turn it on. Removing the last AudioIn turns it off
 
 ### React state (declarative)
 
@@ -94,7 +97,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (104 total, by category)
+### Modules (108 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
@@ -105,7 +108,7 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 - **Effects** (16): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`, `SampleHold`, `Phaser`, `Compressor`, `Expander`, `Digitizer`
 - **Control** (10): `Constant`, `Smooth`, `PortamentoA`, `PortamentoB`, `NoteScaler`, `NoteQuant`, `KeyQuant`, `PartialGen`, `ControlMixer`, `NoteVelScal`
 - **Logic** (10): `PosEdgeDelay`, `NegEdgeDelay`, `Pulse`, `LogicDelay`, `LogicInv`, `LogicProc`, `CompareLev`, `CompareAB`, `ClkDiv`, `ClkDivFix`
-- **I/O** (5): `Keyboard` (playable), `KeyboardPatch` (latest key, one gate), `NoteDetect`, `KeybSplit`, `Output`
+- **I/O** (9): `Keyboard` (playable), `KeyboardPatch` (latest key, one gate), `NoteDetect`, `KeybSplit`, `Output` (the manual's 2 outputs), `Output1`, `Output4`, `PolyAreaIn`, `AudioIn`
 
 ### Port semantics
 

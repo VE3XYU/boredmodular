@@ -935,6 +935,42 @@ const MODULE_DEFS = {
     modInputs: [],
     description: "Divides 24 pulses a beat into 8ths, 8th triplets and 16ths",
   },
+  AudioIn: {
+    label: "AudioIn",
+    category: "io",
+    color: "#777",
+    inputs: [],
+    outputs: ["L", "R"],
+    modInputs: [],
+    description: "Sound from a microphone or audio interface",
+  },
+  PolyAreaIn: {
+    label: "PolyAreaIn",
+    category: "io",
+    color: "#777",
+    inputs: [],
+    outputs: ["L", "R"],
+    modInputs: [],
+    description: "Receives what output modules send to CVA",
+  },
+  Output1: {
+    label: "1 Out",
+    category: "io",
+    color: "#555",
+    inputs: ["In"],
+    outputs: [],
+    modInputs: [],
+    description: "One sound to one speaker, or to PolyAreaIn",
+  },
+  Output4: {
+    label: "4 Out",
+    category: "io",
+    color: "#555",
+    inputs: ["In1", "In2", "In3", "In4"],
+    outputs: [],
+    modInputs: [],
+    description: "Four sounds: 1 and 3 left, 2 and 4 right",
+  },
   Output: {
     label: "Out",
     category: "io",
@@ -950,7 +986,7 @@ const MODULE_DEFS = {
 // sets with a line between them. Delay
 // is our own, so it comes last in the group it suits.
 const TOOLBAR_GROUPS = [
-  { key: "io", label: "In/Out", sets: [["Keyboard", "KeyboardPatch"], ["Output"], ["NoteDetect", "KeybSplit"]] },
+  { key: "io", label: "In/Out", sets: [["Keyboard", "KeyboardPatch", "AudioIn", "PolyAreaIn"], ["Output1", "Output", "Output4"], ["NoteDetect", "KeybSplit"]] },
   { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
   { key: "lfo", label: "LFO", sets: [["LFOA", "LFOB", "LFO"], ["LFOSlvA", "LFOSlvB", "LFOSlvC", "LFOSlvD", "LFOSlvE"], ["ClkGen"], ["ClkRndGen", "RndStepGen", "RandomGen", "RndPulsGen"], ["PatternGen"]] },
   { key: "env", label: "Env", sets: [["ADSREnv", "ADEnv", "ModEnv", "AHDEnv", "MultiEnv"], ["EnvFollower"]] },

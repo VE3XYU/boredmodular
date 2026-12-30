@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 103 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 107 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-**The rest:** the last of In/Out in two PRs, then Vocoder. First sound: 1 Output, 4 Outputs, PolyAreaIn, AudioIn, and destination buttons on `Output`. Then MIDIGlobal, which needs MIDI clock.
+**The rest:** MIDIGlobal, which needs MIDI clock, then Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -54,7 +54,7 @@ The manual does not give these, so the values are our choice until Matthew has l
 
 | Group | Have | Missing |
 |---|---|---|
-| 1 In/Out | 5 of 10 | MIDIGlobal, AudioIn, PolyAreaIn, 1 Output, 4 Outputs |
+| 1 In/Out | 9 of 10 | MIDIGlobal |
 | 2 Oscillator | 16 of 16 | none |
 | 3 LFO | 14 of 14 | none |
 | 4 Envelope | 6 of 6 | none |
@@ -64,7 +64,7 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 8 Control Modifier | 10 of 10 | none |
 | 9 Logic | 10 of 10 | none |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **103 of 109** | **6** |
+| **Total** | **107 of 109** | **2** |
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has a module of its own, not counted: `Delay` (a long echo). It once had a `Filter` and an `Envelope` too; old patches open with FilterE and ADSREnv in their place.
 
@@ -123,6 +123,8 @@ Do not file these as gaps. Opening `.pch` files may reopen some of them.
 
 - Extra controls the manual lacks, such as `level` on oscillators, `frequency` in Hz, modulation depth knobs, feedback and mix on ShortDelay, and a curve per ADSREnv segment. They sit in the strip under the panel.
 - Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127, except on FilterF.
-- `Output` has no bus selector, because a browser has one output.
+- Buses 1 and 3 both play on the left and 2 and 4 on the right, because a browser has two speakers. One cable alone in `Output` plays on both sides, except on CVA.
+- CVA works without voice areas: whatever is sent there comes out of every PolyAreaIn, and nowhere if there is none.
+- The original allows one AudioIn and one PolyAreaIn. Here there is no limit. All AudioIns share one input, the browser's default, and the On button in the strip is off whenever a patch opens.
 - No Mono button on LFOs for now, while the app plays one voice.
 - Summed modulation is limited only at pitch inputs and filter frequencies.

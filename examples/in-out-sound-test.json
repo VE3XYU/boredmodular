@@ -1,0 +1,169 @@
+{
+  "_readme": "1 Output, 4 Outputs, PolyAreaIn, AudioIn and the buttons on Output. Hold a computer key from A to K. Check: (1) you hear a chorus sound, and the upper bar on PolyAreaIn moves: the sound gets there from 1 output1, with no cable; (2) every key also plays a click on the right only: that is input 2 of 4 outputs, and moving its cable to input 1 puts it on the left; (3) on 1 output1, click 1 (plain sound, on the left), 2 (on the right), then the L under CVA again; (4) click +6dB on PolyAreaIn, and the chorus sound is louder; (5) on Output, click CVA: the chorus sound now goes round in a loop you cannot hear, and only the click is left; click 1/2 to hear it again; (6) put on headphones first, then click On at the bottom of AudioIn and allow the microphone: your voice goes through the same chorus. Without headphones it can howl. The microphone is off again whenever a patch is opened.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 6,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "octave": 0,
+        "bend": 2
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "OscA",
+      "x": 20,
+      "y": 110,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "ADSREnv",
+      "x": 20,
+      "y": 260,
+      "params": {
+        "attack": 0.01,
+        "decay": 0.3,
+        "sustain": 0.6,
+        "release": 0.3
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "Output1",
+      "x": 20,
+      "y": 400,
+      "params": {
+        "dest": "CVA L",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "PercOsc",
+      "x": 300,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_6",
+      "type": "Output4",
+      "x": 300,
+      "y": 170,
+      "params": {
+        "level": 0.4
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "AudioIn",
+      "x": 300,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "mod_8",
+      "type": "Output1",
+      "x": 300,
+      "y": 310,
+      "params": {
+        "dest": "CVA L",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "PolyAreaIn",
+      "x": 580,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_10",
+      "type": "Chorus",
+      "x": 580,
+      "y": 70,
+      "params": {}
+    },
+    {
+      "id": "mod_11",
+      "type": "Output",
+      "x": 580,
+      "y": 190,
+      "params": {
+        "dest": "1/2",
+        "level": 0.5
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Note",
+      "toId": "mod_2",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Gate",
+      "toId": "mod_3",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Gate",
+      "toId": "mod_5",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "L",
+      "toId": "mod_8",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "L",
+      "toId": "mod_10",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "L",
+      "toId": "mod_11",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "R",
+      "toId": "mod_11",
+      "toPort": "InR"
+    }
+  ]
+}
