@@ -21,11 +21,12 @@ class FakeNode {
   constructor() {
     this.sources = new Set();
   }
-  connect(target) {
-    target.sources.add(this);
+  connect(target, output, input) {
+    (target.inputs?.[input] || target.sources).add(this);
+    return target;
   }
-  disconnect(target) {
-    if (target) target.sources.delete(this);
+  disconnect(target, output, input) {
+    if (target) (target.inputs?.[input] || target.sources).delete(this);
   }
   input(channel) {
     return [...this.sources].reduce((sum, s) => sum + s.level(channel), 0);
@@ -40,7 +41,7 @@ class FakeGain extends FakeNode {
 // Channel 0 is left, 1 is right. A mono source has the same level in both.
 class FakeSplitter extends FakeNode {
   connect(target, output, input) {
-    target.inputs[input].add({ level: () => this.input(output) });
+    (target.inputs?.[input] || target.sources).add({ level: () => this.input(output) });
   }
 }
 class FakeMerger extends FakeNode {
@@ -87,6 +88,12 @@ class FakeShaper extends FakeNode {
   }
 }
 
+class FakeAnalyser extends FakeNode {
+  getFloatTimeDomainData(samples) {
+    samples.fill(this.input());
+  }
+}
+
 let engine;
 
 // A source module whose outputs hold steady levels.
@@ -115,6 +122,7 @@ beforeEach(() => {
     createChannelMerger: () => new FakeMerger(),
     createDelay: () => new FakeDelay(),
     createOscillator: () => new FakeOscillator(),
+    createAnalyser: () => new FakeAnalyser(),
   };
   addSource("src", { A: 0.5, B: 0.25, C: -0.5, D: 1 });
 });
@@ -491,5 +499,118 @@ describe("Output", () => {
     engine.connect("src", "C", "o", "InR");
     engine.setMute("o", true);
     expect(heard().map(Math.abs)).toEqual([0, 0]);
+  });
+});
+
+describe("the output buses", () => {
+  const heard = () => [0, 1].map((channel) => engine.masterGain.level(channel));
+  const received = (id = "p") => [out(id, "L"), out(id, "R")];
+  const add = async (id, type, params = {}) => {
+    const mod = await engine.createModule(id, type);
+    Object.entries(params).forEach(([key, v]) => engine.setParam(id, key, v));
+    return mod;
+  };
+
+  beforeEach(async () => {
+    engine.masterGain = new FakeGain();
+    await add("p", "PolyAreaIn");
+  });
+
+  test.each([
+    ["1", [0.5, 0], [0, 0]],
+    ["2", [0, 0.5], [0, 0]],
+    ["3", [0.5, 0], [0, 0]],
+    ["4", [0, 0.5], [0, 0]],
+    ["CVA L", [0, 0], [0.5, 0]],
+    ["CVA R", [0, 0], [0, 0.5]],
+  ])("1 output on %s", async (dest, speakers, cva) => {
+    await add("o", "Output1", { level: 1, dest });
+    engine.connect("src", "A", "o", "In");
+    expect([heard(), received()]).toEqual([speakers, cva]);
+  });
+
+  test("1 output starts on bus 1 at half level, and can be sent somewhere else and back", async () => {
+    const mod = await add("o", "Output1");
+    engine.connect("src", "D", "o", "In");
+    expect([mod.params.dest.value, mod.params.level.value]).toEqual(["1", 0.5]);
+    expect(heard()).toEqual([0.5, 0]);
+    ["CVA R", "2", "CVA L", "CVA R", "4", "1"].forEach((dest) => engine.setParam("o", "dest", dest));
+    expect([heard(), received()]).toEqual([[0.5, 0], [0, 0]]);
+  });
+
+  test("4 outputs plays 1 and 3 on the left, 2 and 4 on the right", async () => {
+    await add("o", "Output4", { level: 1 });
+    ["A", "B", "C", "D"].forEach((port, i) => engine.connect("src", port, "o", `In${i + 1}`));
+    expect(heard()).toEqual([0, 1.25]); // 0.5 - 0.5, 0.25 + 1
+    engine.setParam("o", "level", 0.5);
+    expect(heard()).toEqual([0, 0.625]);
+  });
+
+  test.each(["Output1", "Output4"])("%s is silenced by its M button", async (type) => {
+    const mod = await add("o", type, { level: 1 });
+    engine.connect("src", "A", "o", Object.keys(mod.inputs)[0]);
+    expect(heard()).toEqual([0.5, 0]);
+    engine.setMute("o", true);
+    expect(heard()).toEqual([0, 0]);
+  });
+
+  test("Output starts on 1/2, sounds the same on 3/4, and leaves the speakers on CVA", async () => {
+    const mod = await add("o", "Output", { level: 1 });
+    expect(mod.params.dest.value).toBe("1/2");
+    engine.connect("src", "A", "o", "InL");
+    engine.connect("src", "C", "o", "InR");
+    engine.setParam("o", "dest", "3/4");
+    expect([heard(), received()]).toEqual([[0.5, -0.5], [0, 0]]);
+    engine.setParam("o", "dest", "CVA");
+    expect([heard(), received()]).toEqual([[0, 0], [0.5, -0.5]]);
+  });
+
+  test("one cable alone stays on its own side on CVA, and plays on both sides again after", async () => {
+    await add("o", "Output", { level: 1, dest: "CVA" });
+    engine.connect("src", "A", "o", "InR");
+    expect(received()).toEqual([0, 0.5]);
+    engine.setParam("o", "dest", "1/2");
+    expect([heard(), received()]).toEqual([[0.5, 0.5], [0, 0]]);
+  });
+
+  test("a destination no button offers plays as the first one", async () => {
+    await add("o", "Output1", { level: 1, dest: "toString" });
+    engine.connect("src", "A", "o", "In");
+    expect(heard()).toEqual([0.5, 0]);
+  });
+
+  test("PolyAreaIn adds up everything sent to CVA, and every one of them gets it all", async () => {
+    await add("p2", "PolyAreaIn");
+    await add("o", "Output1", { level: 1, dest: "CVA L" });
+    await add("o2", "Output1", { level: 1, dest: "CVA L" });
+    engine.connect("src", "A", "o", "In");
+    engine.connect("src", "B", "o2", "In");
+    expect([received("p"), received("p2")]).toEqual([[0.75, 0], [0.75, 0]]);
+    engine.removeModule("o2");
+    expect(received()).toEqual([0.5, 0]);
+  });
+
+  test("+6 dB doubles it, and nothing gets past 0 dB", async () => {
+    addSource("loud", { Out: 3 });
+    const mod = engine.modules.get("p");
+    await add("o", "Output1", { level: 1, dest: "CVA L" });
+    engine.connect("loud", "Out", "o", "In");
+    expect(received()).toEqual([3, 0]);
+    expect(mod.peakLevels()).toEqual([3, 0]);
+    engine.setParam("p", "boost", "on");
+    expect(received()).toEqual([4, 0]);
+    expect(mod.peakLevels()).toEqual([6, 0]); // the meter shows that it clips
+    engine.setParam("p", "boost", "off");
+    expect(received()).toEqual([3, 0]);
+  });
+
+  test("a removed PolyAreaIn takes nothing more from the bus", async () => {
+    const before = engine._bus("cva");
+    const listeners = () => engine.modules.get("p").node.sources.size;
+    expect(listeners()).toBe(1);
+    const gone = engine.modules.get("p");
+    engine.removeModule("p");
+    expect(gone.node.sources.size).toBe(0);
+    expect(engine._bus("cva")).toBe(before);
   });
 });

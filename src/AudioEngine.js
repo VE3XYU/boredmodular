@@ -6,6 +6,7 @@ import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } 
 import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
 import { createKeyTracker } from "./keyTracker";
+import { createAudioInput } from "./audioInput";
 import { ENVELOPE_TIMES } from "./envelopeTimes";
 import { EXPANDER_OFF, THRESHOLD_OFF } from "./dynamics";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
@@ -14,6 +15,8 @@ const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 
 const SLAVE_LIMIT = 16; // a slave goes wherever its master does
 const FILTER_LIMIT = 2; // and 128 for a filter's frequency
 const LOOP_DELAY = 128; // samples, the shortest that lets a loop of cables sound
+const HEADROOM = 4; // 0 dB on a meter: 256 units, where the system clips
+const CVA = Symbol("CVA"); // the bus from the output modules to PolyAreaIn
 const GATE_DROP = 0.005; // seconds a gate goes low between two keys
 const CLOCK_START = 0.05; // seconds until a loaded patch starts, so its clocks do so together
 // How long a sequencer's gate stays up, in seconds.
@@ -89,6 +92,12 @@ class AudioEngine {
     this._gates = new WeakMap(); // gate source -> { level, at }, its last change
     this.keys = createKeyTracker();
     this.keys.listen((event) => this._onKey(event));
+    this._buses = {};
+    this.mic = createAudioInput((stream) => {
+      const source = this.ctx.createMediaStreamSource(stream);
+      source.connect(this._bus("mic"));
+      return source;
+    });
     this.isRunning = false;
   }
 
@@ -214,6 +223,10 @@ class AudioEngine {
       case "Switch1to4": mod = this._createSwitch1to4(id); break;
       case "Noise": mod = this._createNoise(id); break;
       case "Output": mod = this._createOutput(id); break;
+      case "Output1": mod = this._createOutput1(id); break;
+      case "Output4": mod = this._createOutput4(id); break;
+      case "PolyAreaIn": mod = this._createPolyAreaIn(id); break;
+      case "AudioIn": mod = this._createAudioIn(id); break;
       case "Delay": mod = this._createDelay(id); break;
       case "ShortDelay": mod = this._createShortDelay(id); break;
       case "Panner": mod = this._createPanner(id); break;
@@ -2332,8 +2345,7 @@ class AudioEngine {
   // in use, InL gives its left channel and InR its right one. That is the whole
   // signal when it is mono, and keeps the place of one a Pan module has moved.
   _createOutput(id) {
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0.5;
+    const gain = this._gain(1);
     const whole = this._gain(1);
     const sides = this._gain(0);
     const merger = this.ctx.createChannelMerger(2);
@@ -2350,32 +2362,151 @@ class AudioEngine {
     merger.connect(sides);
     whole.connect(gain);
     sides.connect(gain);
-    // Output has no audio output port, so the lazy per-port mute pattern in
-    // connect()/disconnect() never reaches it. Interpose a dedicated mute gain
-    // between Output's level gain and the master bus so the M button still
-    // does something meaningful on Output (silences the final mix).
-    const outputMuteGain = this.ctx.createGain();
-    outputMuteGain.gain.value = 1;
+    return this._sending(id, "Output", { InL: jacks[0].jack, InR: jacks[1].jack }, gain, {
+      _nodes: [...jacks.flatMap((j) => [j.jack, j.splitter]), whole, sides, merger],
+      _outputWhole: whole,
+      _outputSides: sides,
+    }, { dest: { value: "1/2", options: ["1/2", "3/4", "CVA"], label: "Destination" } });
+  }
+
+  // What the output modules share: a level, and a stereo signal that leaves for
+  // the speakers. They have no output jack, so the mute in connect() never
+  // reaches them, and M needs a gain of its own.
+  _sending(id, type, inputs, gain, parts, params = {}) {
+    gain.gain.value = 0.5;
+    const outputMuteGain = this._gain(1);
     gain.connect(outputMuteGain);
     outputMuteGain.connect(this.masterGain);
     return {
-      id, type: "Output", node: gain, outputNode: null,
+      id, type, node: gain, outputNode: null,
       outputs: {},
-      inputs: { InL: jacks[0].jack, InR: jacks[1].jack },
-      _nodes: [...jacks.flatMap((j) => [j.jack, j.splitter]), whole, sides, merger, gain, outputMuteGain],
-      _outputWhole: whole,
-      _outputSides: sides,
+      inputs,
+      ...parts,
+      _nodes: [...parts._nodes, gain, outputMuteGain],
       _outputMuteGain: outputMuteGain,
       params: {
+        ...params,
         level: { value: 0.5, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
       },
     };
   }
 
+  // A jack that is one channel wide, whatever goes in.
+  _monoJack() {
+    const jack = this._gain(1);
+    jack.channelCount = 1;
+    jack.channelCountMode = "explicit";
+    return jack;
+  }
+
+  // Buses 1 and 3 are the left speaker, 2 and 4 the right one.
+  _createOutput1(id) {
+    const jack = this._monoJack();
+    const merger = this.ctx.createChannelMerger(2);
+    const gain = this._gain(1);
+    jack.connect(merger, 0, 0);
+    merger.connect(gain);
+    return this._sending(id, "Output1", { In: jack }, gain, { _nodes: [jack, merger], _side: 0, _merger: merger }, {
+      dest: { value: "1", options: ["1", "2", "3", "4", "CVA L", "CVA R"], label: "Dest" },
+    });
+  }
+
+  _createOutput4(id) {
+    const jacks = [0, 1, 2, 3].map(() => this._monoJack());
+    const merger = this.ctx.createChannelMerger(2);
+    const gain = this._gain(1);
+    jacks.forEach((jack, k) => jack.connect(merger, 0, k % 2));
+    merger.connect(gain);
+    return this._sending(id, "Output4", Object.fromEntries(jacks.map((jack, k) => [`In${k + 1}`, jack])), gain, { _nodes: [...jacks, merger] });
+  }
+
+  // A stereo signal that modules share without a cable: "cva", from the output
+  // modules to PolyAreaIn, and "mic", to AudioIn.
+  _bus(name) {
+    if (!this._buses[name]) {
+      const bus = this._gain(name === "mic" ? HEADROOM : 1); // the loudest input reads 0 dB
+      bus.channelCount = 2;
+      bus.channelCountMode = "explicit"; // so a mono microphone is on both sides
+      this._buses[name] = bus;
+    }
+    return this._buses[name];
+  }
+
+  // PolyAreaIn and AudioIn: the two sides of a bus, with a meter on each.
+  _fromBus(id, type, name, finish) {
+    const input = this._gain(1);
+    this._bus(name).connect(input);
+    const splitter = this.ctx.createChannelSplitter(2);
+    input.connect(splitter);
+    const sides = this._split(splitter, 2);
+    const meters = sides.map((side) => this._levelMeter(side));
+    const ends = sides.map(finish);
+    const outs = ends.map((nodes) => nodes[nodes.length - 1]);
+    return {
+      id, type, node: input, outputNode: outs[0],
+      outputs: { L: outs[0], R: outs[1] },
+      inputs: {},
+      _nodes: [input, splitter, ...sides, ...ends.flat(), ...meters.map((m) => m.meter)],
+      _fromBus: name,
+      peakLevels: () => meters.map((m) => m.peakLevel()),
+      params: {},
+    };
+  }
+
+  _createPolyAreaIn(id) {
+    const mod = this._fromBus(id, "PolyAreaIn", "cva", (side) => {
+      const down = this._gain(1 / HEADROOM);
+      const clip = this.ctx.createWaveShaper();
+      clip.curve = new Float32Array([-1, 1]); // straight up to 0 dB, and flat from there
+      const up = this._gain(HEADROOM);
+      side.connect(down);
+      down.connect(clip);
+      clip.connect(up);
+      return [down, clip, up];
+    });
+    mod.params.boost = { value: "off", options: ["off", "on"], label: "+6dB" };
+    return mod;
+  }
+
+  _createAudioIn(id) {
+    return this._fromBus(id, "AudioIn", "mic", (side) => [side]);
+  }
+
+  // Send an output module's sound where its button says: the speakers, or the
+  // bus to PolyAreaIn. The send to that bus is part of any loop it closes.
+  _updateDest(mod) {
+    const { value, options } = mod.params.dest;
+    const dest = options.includes(value) ? value : options[0];
+    if (mod.type === "Output1") {
+      const side = options.indexOf(dest) % 2;
+      if (side !== mod._side) {
+        mod.inputs.In.disconnect(mod._merger, 0, mod._side);
+        mod.inputs.In.connect(mod._merger, 0, side);
+        mod._side = side;
+      }
+    }
+    this._updateSides(mod);
+    if (dest.startsWith("CVA") === !!mod._send) return;
+    const out = mod._outputMuteGain;
+    if (mod._send) {
+      const { delay } = mod._send;
+      out.disconnect(delay || this._bus("cva"));
+      if (delay) delay.disconnect(this._bus("cva"));
+      mod._send = null;
+      out.connect(this.masterGain);
+      this._openLoops();
+    } else {
+      out.disconnect(this.masterGain);
+      mod._send = { fromId: mod.id, fromPort: "", toId: CVA, toPort: "" };
+      if (this._loops(mod._send)) mod._send.delay = this._loopDelay();
+      this._join(mod._send);
+    }
+  }
+
   _updateSides(mod) {
     if (mod.type !== "Output") return;
     const used = (port) => this.connections.some((c) => c.toId === mod.id && c.toPort === port);
-    const both = used("InL") && used("InR");
+    const both = mod.params.dest.value === "CVA" || (used("InL") && used("InR"));
     mod._outputWhole.gain.setValueAtTime(both ? 0 : 1, this.ctx.currentTime);
     mod._outputSides.gain.setValueAtTime(both ? 1 : 0, this.ctx.currentTime);
   }
@@ -2999,11 +3130,10 @@ class AudioEngine {
 
     try {
       // Mute stops a module's sound, not the pitch its slaves follow.
-      const source = fromPort === "Slv" ? outputNode : this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
+      if (fromPort !== "Slv") this._getOrCreateMuteGain(fromMod, fromPort, outputNode);
       const cable = { fromId, fromPort, toId, toPort };
       if (this._loops(cable)) cable.delay = this._loopDelay();
-      if (cable.delay) source.connect(cable.delay).connect(inputNode);
-      else source.connect(inputNode);
+      this._join(cable);
       this.connections.push(cable);
       this._updateIdle(toMod);
       this._updateSides(toMod);
@@ -3063,7 +3193,8 @@ class AudioEngine {
   // Slv output only depends on its module's pitch inputs, any other on them all.
   // A loop that already has a delay in it does not count.
   _loops(cable) {
-    const cables = [...this.connections.filter((c) => c !== cable && !c.delay), cable];
+    const bus = [...this.modules.values()].filter((m) => m._fromBus === "cva").map((m) => ({ fromId: CVA, fromPort: "", toId: m.id, toPort: "" }));
+    const cables = [...[...this.connections, ...this._sends(), ...bus].filter((c) => c !== cable && !c.delay), cable];
     const reached = new Set([cable]);
     for (const { toId, toPort } of reached) { // grows while it runs
       const onward = cables.filter((c) => c.fromId === toId && (c.fromPort !== "Slv" || /^(Pitch|Mst|RateMod)/.test(toPort)));
@@ -3071,6 +3202,24 @@ class AudioEngine {
       onward.forEach((c) => reached.add(c));
     }
     return false;
+  }
+
+  // The output modules that send to PolyAreaIn, each as a cable to the bus.
+  _sends() {
+    return [...this.modules.values()].flatMap((m) => m._send || []);
+  }
+
+  // Where a cable, or a send to the bus, starts and ends.
+  _endsOf({ fromId, fromPort, toId, toPort }) {
+    const from = this.modules.get(fromId);
+    if (toId === CVA) return [from._outputMuteGain, this._bus("cva")];
+    return [from._muteGains?.[fromPort] || from.outputs[fromPort], this.modules.get(toId).inputs[toPort]];
+  }
+
+  _join(cable) {
+    const [source, input] = this._endsOf(cable);
+    if (cable.delay) source.connect(cable.delay).connect(input);
+    else source.connect(input);
   }
 
   // Web Audio silences a loop that has no delay in it, so the cable that closes
@@ -3083,15 +3232,13 @@ class AudioEngine {
 
   // Give cables that are no longer part of a loop their direct connection back.
   _openLoops() {
-    this.connections.forEach((c) => {
+    [...this.connections, ...this._sends()].forEach((c) => {
       if (!c.delay || this._loops(c)) return;
-      const from = this.modules.get(c.fromId);
-      const input = this.modules.get(c.toId).inputs[c.toPort];
-      const source = from._muteGains?.[c.fromPort] || from.outputs[c.fromPort];
+      const [source, input] = this._endsOf(c);
       source.disconnect(c.delay);
       c.delay.disconnect(input);
-      source.connect(input);
       delete c.delay;
+      this._join(c);
     });
   }
 
@@ -3111,6 +3258,8 @@ class AudioEngine {
       if (n.port) n.port.postMessage("stop");
     });
     this.modules.delete(id);
+    if (mod._fromBus) this._bus(mod._fromBus).disconnect(mod.node);
+    if (mod.type === "AudioIn" && ![...this.modules.values()].some((m) => m.type === "AudioIn")) this.mic.stop();
     if (mod._kbt) this._keyboard.disconnect(mod._kbt);
     if (this._keyboardId === id) this._trackKeyboard(null, 0);
     else if (mod.type === "Keyboard") this._updateBend();
@@ -3155,6 +3304,8 @@ class AudioEngine {
     if (mod.type === "Keyboard" && paramName === "bend") this._updateBend();
     // Another key from here on. A drag also reports values that round to the same.
     if (mod.type === "NoteDetect" && paramName === "note" && Math.round(before) !== Math.round(value)) mod._letGo();
+    if (paramName === "dest") this._updateDest(mod);
+    if (mod.type === "PolyAreaIn" && paramName === "boost") mod.node.gain.setValueAtTime(value === "on" ? 2 : 1, this.ctx.currentTime);
     // Handle Chorus cross-updates
     if (mod.type === "Chorus" && paramName === "rate") {
       mod._lfo2.frequency.setValueAtTime(value * 1.375, this.ctx.currentTime);

@@ -19,6 +19,8 @@
 //   units    paramKey -> the param that says what its display counts in; a click there switches it
 //   gateLight   [x, y] is lit while the Gate or Trig jack is high
 //   meter    { x, y, w, h, marks: [[dB, x], ...], light } fills from the right by how far the module turns the sound down
+//   levels   { x, w, h, ys, numbersY, marks: [[dB, x], ...] } the level bars of two channels
+//   mic      true adds a row underneath with the button for the microphone
 //   mute     centre of the M button (default: after the title)
 //   labels   [text, x, baseline, anchor]; anchor is middle unless given
 //   attenFirst   attenuators sit left of their jacks instead of right: true, or the ports where they do
@@ -107,6 +109,12 @@ const allBands = (value) => Object.fromEntries(BANK_FREQS.map((_, i) => [`band${
 
 // For a long title, which leaves no room beside it.
 const BELOW_TITLE = { mute: [11, 21] };
+
+// AudioIn and PolyAreaIn: a level bar for each side, and the dB numbers between.
+const inputMeter = (x) => ({
+  x, w: 99, h: 4, ys: [4, 21], numbersY: 18,
+  marks: [[30, 1.5], [20, 15.5], [10, 27.5], [7, 43], [5, 54], [3, 66], [2, 77], [1, 86], [0, 96.5]].map(([dB, at]) => [dB, x + at]),
+});
 
 // The four Logic modules with a time knob. Between the jacks: the gate that
 // comes in, drawn grey, and the one that goes out.
@@ -1280,13 +1288,48 @@ const PANELS = {
     lcds: { lower: [56, 19, 30, 13], upper: [158, 19, 30, 13] },
     labels: [["Lower", 102, 12], ["Upper", 142, 12], ["Note", 225, 12], ["Gate", 225, 25], ["Vel", 225, 38]],
   },
+  AudioIn: {
+    title: "AudioIn",
+    h: 30,
+    ports: { L: [228, 20], R: [OUT_X, 20] },
+    levels: inputMeter(117),
+    mic: true,
+    labels: [["Left", 99, 11], ["Right", 99, 25], ["L", 228, 11], ["R", OUT_X, 11]],
+  },
+  PolyAreaIn: {
+    title: "PolyAreaIn",
+    h: 30,
+    ports: { L: [229, 20], R: [OUT_X, 20] },
+    levels: inputMeter(93),
+    buttons: [{ key: "boost", toggle: ["off", "on"], text: "+6dB", x: 198, y: 13, w: 24, h: 13 }],
+    labels: [["L", 86, 11], ["R", 86, 25], ["L", 229, 11], ["R", OUT_X, 11]],
+    ...BELOW_TITLE,
+  },
+  Output1: {
+    title: "1 output",
+    h: 45,
+    ports: { In: [206, 28] },
+    knobs: { level: [234, 26, LARGE] },
+    buttons: ["1", "2", "3", "4", "CVA L", "CVA R"].map((value, i) => ({ key: "dest", value, text: value.slice(-1), x: 33 + i * 22, y: 22, w: 22, h: 13 })),
+    mute: [180, 28],
+    frames: [{ x: 124, y: 12, w: 40, h: 10, solid: true }],
+    labels: [["Dest", 17, 32], ["CVA", 144, 20], ["Mix", 206, 18], ["Level", 233, 10]],
+  },
+  Output4: {
+    title: "4 outputs",
+    h: 45,
+    ports: { In1: [116, 27], In2: [146, 27], In3: [176, 27], In4: [206, 27] },
+    knobs: { level: [234, 26, LARGE] },
+    labels: [["1", 116, 17], ["2", 146, 17], ["3", 176, 17], ["4", 206, 17], ["Mix bus", 87, 31], ["Level", 233, 10]],
+  },
   Output: {
     title: "Output",
     h: 45,
     ports: { InL: [179, 28], InR: [206, 28] },
     knobs: { level: [234, 26, LARGE] },
+    buttons: ["1/2", "3/4", "CVA"].map((value, i) => ({ key: "dest", value, text: value, x: [59, 85, 110][i], y: 22, w: 25, h: 13 })),
     mute: [147, 28],
-    labels: [["Mix Bus", 193, 17], ["L", 167, 32], ["R", 194, 32], ["Level", 233, 10]],
+    labels: [["Destination", 30, 32], ["Mix Bus", 193, 17], ["L", 167, 32], ["R", 194, 32], ["Level", 233, 10]],
   },
 };
 

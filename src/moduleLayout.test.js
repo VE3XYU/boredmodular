@@ -127,6 +127,7 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
     ...[...l.sliders].map(([key, r]) => ({ name: `slider ${key}`, ...r })),
     ...l.panel.presets.map((p) => ({ name: `preset ${p.text}`, ...p })),
     ...[l.panel.light, l.panel.rateLight, l.panel.gateLight, l.panel.meter?.light].filter(Boolean).map(([x, y]) => ({ name: "light", x: x - 3, y: y - 3, w: 6, h: 6 })),
+    ...(l.mic ? [{ name: "microphone", ...l.mic }] : []),
     { name: "mute", ...l.mute },
   ];
   jacks.forEach((a, i) => {

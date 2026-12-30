@@ -82,8 +82,14 @@ function layoutStrip(def, params, panel, top) {
     selects.set(key, { x: at.x + labelW + 3, y: at.y - 7, w: STRIP_SELECT_W, h: 14 });
   });
 
-  const used = labels.length > 0;
-  return { knobs, jacks, selects, labels, h: used ? (row + 1) * STRIP_ROW_H : 0 };
+  let mic = null; // the button; what it says goes beside it
+  if (panel.mic) {
+    const at = reserve(MODULE_WIDTH - 2 * STRIP_GAP);
+    mic = { x: at.x, y: at.y - 7, w: 24, h: 14 };
+  }
+
+  const used = labels.length > 0 || mic;
+  return { knobs, jacks, selects, labels, mic, h: used ? (row + 1) * STRIP_ROW_H : 0 };
 }
 
 const EMPTY_PANEL = { title: "", h: 30 };
@@ -98,6 +104,7 @@ const EMPTY_PANEL = { title: "", h: 30 };
 //   ports    portName -> { x, y }
 //   knobs    paramKey -> { x, y, r }
 //   lcds, selects, sliders   paramKey -> { x, y, w, h }
+//   mic      the microphone's button, or null
 //   links    bars drawn between a jack and its attenuator
 const _bySnapshot = new WeakMap();
 const _byShape = new Map();
@@ -149,7 +156,7 @@ function buildLayout(type, params) {
 
   return {
     panel, h: panel.h + strip.h, stripY: panel.h, stripH: strip.h, stripLabels: strip.labels,
-    ports, knobs, lcds, sliders, links, selects: strip.selects, mute,
+    ports, knobs, lcds, sliders, links, selects: strip.selects, mic: strip.mic, mute,
   };
 }
 

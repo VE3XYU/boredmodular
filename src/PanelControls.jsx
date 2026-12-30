@@ -472,6 +472,86 @@ function GainMeter({ x, y, w, h, marks, light, read }) {
   );
 }
 
+// AudioIn and PolyAreaIn: how far a level reaches along the numbers, which are
+// dB below the headroom. Under 30 dB it falls to nothing over 10 more, and above
+// 0 dB the bar is full.
+function levelWidth({ x, w, marks }, peak) {
+  if (peak > HEADROOM) return w;
+  const dB = -20 * Math.log10(peak / HEADROOM);
+  const points = [[40, x], ...marks];
+  if (!(dB < 40)) return 0;
+  const next = Math.max(1, points.findIndex(([level]) => level <= dB));
+  const [[low, from], [high, to]] = [points[next - 1], points[next]];
+  return from + ((to - from) * (low - dB)) / (low - high) - x;
+}
+
+// Where along the bar each colour begins, unlit and lit.
+const LEVEL_ZONES = [[0, "#174d10", "#3f2"], [60, "#4a4a10", "#fd0"], [89, "#4d1010", "#f22"]];
+
+function LevelMeters({ read, ...meter }) {
+  const { x, w, h, ys, numbersY, marks } = meter;
+  const [peaks, setPeaks] = useState([0, 0]);
+  useEffect(() => {
+    const id = setInterval(() => setPeaks((was) => {
+      const now = read();
+      return now.every((v, i) => v === was[i]) ? was : now;
+    }), 66);
+    return () => clearInterval(id);
+  }, [read]);
+  return (
+    <g pointerEvents="none">
+      {ys.map((y, side) => {
+        const reach = levelWidth(meter, peaks[side]);
+        return (
+          <g key={y}>
+            {LEVEL_ZONES.map(([from, unlit, lit], i) => {
+              const width = (LEVEL_ZONES[i + 1]?.[0] ?? w) - from;
+              return (
+                <g key={from}>
+                  <rect x={x + from} y={y} width={width} height={h} fill={unlit} />
+                  <rect data-level={side} x={x + from} y={y} width={Math.max(0, Math.min(width, reach - from))} height={h} fill={lit} />
+                </g>
+              );
+            })}
+            <rect x={x} y={y} width={w} height={h} fill="none" stroke="#222" strokeWidth={0.5} />
+          </g>
+        );
+      })}
+      {marks.map(([dB, at]) => (
+        <text key={dB} x={at} y={numbersY} textAnchor="middle" fill={INK} fontSize={LABEL_FONT} fontFamily={FONT}>{dB}</text>
+      ))}
+    </g>
+  );
+}
+
+// AudioIn: the button that turns the microphone on, and what became of it.
+const MIC_ROOM = 46; // characters beside the button
+const MIC_TEXT = {
+  off: "Microphone off",
+  asking: "Waiting for your permission",
+  blocked: "Blocked. Allow it in the browser's settings",
+  missing: "No microphone found",
+  failed: "The microphone did not start",
+  lost: "The microphone was disconnected",
+  unsupported: "This browser has no microphone input",
+};
+const micText = ({ state, name }) => {
+  const text = MIC_TEXT[state] || name || "Microphone on";
+  return text.length > MIC_ROOM ? `${text.slice(0, MIC_ROOM - 2)}..` : text;
+};
+
+function MicButton({ x, y, w, h, mic, onToggle }) {
+  const [status, setStatus] = useState(mic.status);
+  useEffect(() => mic.listen(setStatus), [mic]);
+  const on = status.state === "on" || status.state === "asking";
+  return (
+    <g data-mic={status.state}>
+      <PanelButton x={x} y={y} w={w} h={h} on={on} text="On" title={on ? "Turn the microphone off" : "Turn the microphone on"} onClick={() => onToggle(!on)} />
+      <text x={x + w + 6} y={y + h / 2 + 3.5} fill={INK} fontSize={STRIP_FONT} fontFamily={FONT} pointerEvents="none">{micText(status)}</text>
+    </g>
+  );
+}
+
 // ─── Jacks ──────────────────────────────────────────────────────────────────
 
 function Port({ x, y, isOutput, signalType, isConnected }) {
@@ -573,6 +653,8 @@ export {
   GainMeter,
   LcdDisplay,
   LevelLight,
+  LevelMeters,
+  MicButton,
   PanelButton,
   PanelFace,
   PanelGraph,
@@ -584,7 +666,9 @@ export {
   ResetMark,
   SvgKnob,
   ValueBubble,
+  levelWidth,
   lightColor,
+  micText,
   reductionWidth,
   startValueDrag,
   trackDrag,
