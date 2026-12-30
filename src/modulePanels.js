@@ -264,15 +264,15 @@ const PANELS = {
     h: 90,
     ports: { Slv: [15, 47], Pitch1: [11, 74], Pitch2: [53, 74], FmMod: [98, 74], Sync: [148, 74], PWMod: [181, 65], Out: [OUT_X, 78] },
     knobs: {
-      coarse: [82, 40, LARGE], fine: [115, 41, SMALL], pulseWidth: [193, 39, SMALL], pwModDepth: [203, 66, ATTEN],
+      coarse: [82, 40, LARGE], fine: [115, 41, SMALL], kbt: [148, 41, SMALL], pulseWidth: [193, 39, SMALL], pwModDepth: [203, 66, ATTEN],
       Pitch1Atten: [33, 75, ATTEN], Pitch2Atten: [75, 75, ATTEN], fmDepth: [120, 75, ATTEN],
     },
-    resets: { fine: 0, pulseWidth: 0.5 },
+    resets: { fine: 0, kbt: 1, pulseWidth: 0.5 },
     lcds: { frequency: [10, 26, 53, 13] },
     buttons: waveButtons(229, 9, 21, 14, true, ["square", "sawtooth", "triangle", "sine"]),
     mute: [M_BESIDE_OUT, 78],
     labels: [
-      ["Freq", 10, 23, "start"], ["Slv", 24, 51, "start"], ["Coarse", 82, 22], ["Fine", 115, 22], ["PWidth", 193, 19],
+      ["Freq", 10, 23, "start"], ["Slv", 24, 51, "start"], ["Coarse", 82, 22], ["Fine", 115, 22], ["KBT", 148, 22], ["PWidth", 193, 19],
       ["Pitch", 13, 65], ["Pitch", 53, 65], ["FMA", 99, 65], ["Sync", 148, 65],
     ],
     frames: [{ x: 170, y: 9, w: 47, h: 71 }],
@@ -302,14 +302,15 @@ const PANELS = {
     ports: { Slv: [13, 47], PitchMod: [49, 43], AM: [186, 12], FMA: [172, 43], Out: [OUT_X, 48] },
     knobs: {
       PitchModAtten: [71, 44, ATTEN], coarse: [104, 39, LARGE], fine: [135, 43, SMALL],
-      fmDepth: [194, 44, ATTEN], kbt: [212, 25, ATTEN],
+      fmDepth: [194, 44, ATTEN],
     },
     resets: { fine: 0 },
     lcds: { frequency: [32, 18, 53, 13] },
+    buttons: [{ key: "kbt", toggle: ["off", "on"], text: "KBT", x: 200, y: 13, w: 24, h: 14 }],
     mute: [M_BESIDE_OUT, 48],
     labels: [
       ["Freq", 6, 23, "start"], ["Slv", 22, 51, "start"], ["Coarse", 104, 23], ["Fine", 135, 23],
-      ["AM", 178, 16, "end"], ["FMA", 172, 34], ["KBT", 212, 13],
+      ["AM", 178, 16, "end"], ["FMA", 172, 34],
     ],
     frames: [{ x: 3, y: 14, w: 149, h: 42 }],
     glyphs: [waveBox("sine")],
@@ -343,12 +344,13 @@ const PANELS = {
     ports: { Pitch1: [13, 42], Pitch2: [54, 42], Slv: [162, 48], Out: [OUT_X, 48] },
     knobs: {
       Pitch1Atten: [35, 43, ATTEN], Pitch2Atten: [76, 43, ATTEN], coarse: [108, 39, LARGE], fine: [138, 43, SMALL],
-      timbre: [217, 21, SMALL], kbt: [193, 47, ATTEN],
+      timbre: [217, 21, SMALL],
     },
     resets: { fine: 0 },
     lcds: { frequency: [34, 19, 53, 13], timbre: [173, 15, 29, 13] },
+    buttons: [{ key: "kbt", toggle: ["off", "on"], text: "KBT", x: 182, y: 39, w: 25, h: 14 }],
     mute: [M_BESIDE_OUT, 48],
-    labels: [["Freq", 6, 23, "start"], ["Coarse", 108, 23], ["Fine", 138, 23], ["Timbre", 188, 12], ["Slv", 162, 39], ["KBT", 193, 36]],
+    labels: [["Freq", 6, 23, "start"], ["Coarse", 108, 23], ["Fine", 138, 23], ["Timbre", 188, 12], ["Slv", 162, 39]],
     frames: [{ x: 4, y: 14, w: 148, h: 42 }],
     glyphs: [waveBox("formant")],
   },
@@ -518,9 +520,10 @@ const PANELS = {
     h: 90,
     ports: { FreqMod1: [14, 47], FreqMod2: [14, 71], ResMod: [154, 73], In: [206, 79], Out: [OUT_X, 79] },
     knobs: {
-      FreqMod1Atten: [36, 48, ATTEN], FreqMod2Atten: [36, 72, ATTEN], frequency: [69, 49, LARGE],
+      FreqMod1Atten: [36, 48, ATTEN], FreqMod2Atten: [36, 72, ATTEN], frequency: [69, 49, LARGE], kbt: [98, 68, SMALL],
       resonance: [167, 45, LARGE], ResModAtten: [176, 74, ATTEN],
     },
+    resets: { kbt: 1 },
     lcds: { frequency: [46, 20, 46, 13], resonance: [166, 16, 23, 13] },
     buttons: [
       { key: "filterType", value: "notch", text: "BR", x: 115, y: 21, w: 20, h: 13 },
@@ -532,7 +535,7 @@ const PANELS = {
       { key: "slope", value: "24dB", text: "24", x: 223, y: 51, w: 20, h: 13 },
     ],
     mute: [M_BESIDE_OUT, 79],
-    labels: [["Freq", 24, 29, "start"], ["Res", 166, 13], ["dB/Oct", 223, 48]],
+    labels: [["Freq", 24, 29, "start"], ["KBT", 98, 50], ["Res", 166, 13], ["dB/Oct", 223, 48]],
     frames: [{ x: 4, y: 16, w: 108, h: 69 }, { x: 138, y: 3, w: 54, h: 83 }],
     lines: ["M213 79H223"],
     graph: { kind: "filter", x: 196, y: 4, w: 54, h: 34 },
@@ -1473,7 +1476,7 @@ function formatName(type, key) {
   let format = FORMAT_BY_KEY[key] || "plain";
   if (/^tune\d$/.test(key)) format = "ratio";
   if (type === "FilterF" && key === "resonance") format = "whole";
-  if (key === "kbt" && (type === "FilterD" || type === "FilterF")) format = "tracking";
+  if (key === "kbt" && ["FilterD", "FilterE", "FilterF", "OscA", "OscB"].includes(type)) format = "tracking";
   if (key === "rate") format = "hz";
   if (type === "MultiEnv" && /^l\d$/.test(key)) format = "halves";
   if (type === "MultiEnv" && /^t\d$/.test(key)) format = "seconds";

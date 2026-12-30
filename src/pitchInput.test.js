@@ -83,6 +83,7 @@ describe.each(PORTS)("a note into %s %s", (type, port) => {
 test("a keyboard note adds to the oscillator's tuning too", async () => {
   const osc = await engine.createModule("osc", "OscB");
   const kbd = await engine.createModule("kbd", "Keyboard");
+  engine.setParam("osc", "kbt", 0); // or the keys would count twice
   engine.connect("kbd", "Note", "osc", "Pitch1");
   expect(native(osc)).toBeCloseTo(E4, 2); // nothing played yet
   engine.setParam("osc", "coarse", -12);

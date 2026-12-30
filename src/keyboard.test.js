@@ -96,14 +96,15 @@ describe("pitch bend", () => {
     expect(kbt()).toBeCloseTo(12);
   });
 
-  test("of a muted or removed Keyboard does not move KBT", () => {
+  test("of a muted Keyboard does not move KBT, and without one it does", () => {
     engine.keys.bend(MIDI, 1);
     engine.setMute("k", true);
     expect(kbt()).toBeCloseTo(0);
     engine.setMute("k", false);
     expect(kbt()).toBeCloseTo(2);
+    engine.setParam("k", "bend", 12);
     engine.removeModule("k");
-    expect(kbt()).toBeCloseTo(0);
+    expect(kbt()).toBeCloseTo(2);
   });
 
   test("reaches a Keyboard added while the wheel is held", async () => {

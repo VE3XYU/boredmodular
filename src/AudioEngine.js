@@ -18,6 +18,7 @@ const FILTER_LIMIT = 2; // and 128 for a filter's frequency
 const LOOP_DELAY = 128; // samples, the shortest that lets a loop of cables sound
 const HEADROOM = 4; // 0 dB on a meter: 256 units, where the system clips
 const CVA = Symbol("CVA"); // the bus from the output modules to PolyAreaIn
+const BEND_SEMITONES = 2; // how far the pitch wheel reaches on a new Keyboard
 const GATE_DROP = 0.005; // seconds a gate goes low between two keys
 const CLOCK_START = 0.05; // seconds until a loaded patch starts, so its clocks do so together
 // How long a sequencer's gate stays up, in seconds.
@@ -361,6 +362,7 @@ class AudioEngine {
     const pwParam = osc.parameters.get('pulseWidth');
     const waveParam = osc.parameters.get('waveform');
     const pitch = this._pitch(E4_FREQ);
+    const kbt = this._trackingInput(pitch.node);
     freqParam.value = 0;
     pitch.hz.connect(freqParam);
     waveParam.value = WAVE_INT.sawtooth;
@@ -379,12 +381,14 @@ class AudioEngine {
       id, type: "OscA", node: osc, outputNode: gain,
       outputs: { Out: gain, Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FmMod: fmGain, Sync: osc, PWMod: pwModGain },
-      _nodes: [osc, ...pitch.nodes, gain, fmGain, pwModGain],
+      _nodes: [osc, ...pitch.nodes, kbt, gain, fmGain, pwModGain],
       ...this._tuning(pitch),
+      _kbt: kbt,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
+        kbt: { value: 1, min: 0, max: 2, audioParam: kbt.gain, label: "KBT" },
         waveform: { value: "sawtooth", options: ["sine", "sawtooth", "square", "triangle"], label: "Wave" },
         pulseWidth: { value: 0.5, min: 0.01, max: 0.99, audioParam: pwParam, label: "PW" },
         pwModDepth: { value: 0, min: 0, max: 1, audioParam: pwModGain.gain, label: "PW Mod", curve: "I" },
@@ -400,6 +404,7 @@ class AudioEngine {
     const fmGain = this.ctx.createGain();
     osc.type = "sawtooth";
     const pitch = this._pitch(E4_FREQ);
+    const kbt = this._trackingInput(pitch.node);
     osc.frequency.value = 0;
     pitch.hz.connect(osc.frequency);
     gain.gain.value = 0.8;
@@ -411,13 +416,14 @@ class AudioEngine {
       id, type: "OscB", node: osc, outputNode: gain,
       outputs: { Out: gain, Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FmMod: fmGain },
-      _nodes: [osc, ...pitch.nodes, gain, fmGain],
+      _nodes: [osc, ...pitch.nodes, kbt, gain, fmGain],
       ...this._tuning(pitch),
+      _kbt: kbt,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -60, max: 60, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
-        kbt: { value: 1, min: 0, max: 2, label: "KBT" },
+        kbt: { value: 1, min: 0, max: 2, audioParam: kbt.gain, label: "KBT" },
         waveform: { value: "sawtooth", options: ["sine", "sawtooth", "square", "triangle"], label: "Wave" },
         fmDepth: { value: 0, min: 0, max: 1000, audioParam: fmGain.gain, label: "FM Depth", curve: "II" },
         level: { value: 0.8, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
@@ -430,6 +436,7 @@ class AudioEngine {
     const osc = this.ctx.createOscillator();
     osc.type = "sine";
     const pitch = this._pitch(E4_FREQ);
+    const kbt = this._trackingInput(pitch.node);
     osc.frequency.value = 0;
     pitch.hz.connect(osc.frequency);
     osc.start();
@@ -445,13 +452,14 @@ class AudioEngine {
       id, type: "OscC", node: osc, outputNode: gain,
       outputs: { Out: gain, Slv: pitch.slv },
       inputs: { PitchMod: pitch.node, FMA: fmGain, AM: gain.gain },
-      _nodes: [osc, ...pitch.nodes, gain, fmGain],
+      _nodes: [osc, ...pitch.nodes, kbt, gain, fmGain],
       ...this._tuning(pitch),
+      _kbt: kbt,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
-        kbt: { value: 1, min: 0, max: 2, label: "KBT" },
+        kbt: { value: "on", options: ["off", "on"], label: "KBT" },
         fmDepth: { value: 0, min: 0, max: 1000, audioParam: fmGain.gain, label: "FM Dep", curve: "II" },
         level: { value: 0.6, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
       },
@@ -465,6 +473,7 @@ class AudioEngine {
     output.gain.value = 0.5;
 
     const pitch = this._pitch(E4_FREQ);
+    const kbt = this._trackingInput(pitch.node);
 
     const fmGain = ctx.createGain();
     fmGain.gain.value = 0;
@@ -503,16 +512,17 @@ class AudioEngine {
       id, type: "SpectralOsc", node: partials[0].osc, outputNode: output,
       outputs: { Out: output, Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FMA: fmGain, ShapeMod: partialBus.gain },
-      _nodes: [output, ...pitch.nodes, fmGain, partialBus,
+      _nodes: [output, ...pitch.nodes, kbt, fmGain, partialBus,
         ...partials.flatMap(p => [p.osc, p.gain, p.partialFreqSrc, p.partialFmGain])],
       ...this._tuning(pitch),
+      _kbt: kbt,
       _partials: partials,
       _partialBus: partialBus,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -24, max: 24, label: "Coarse" },
         fine: { value: 0, min: -100, max: 100, label: "Fine" },
-        kbt: { value: "on", options: ["on", "off"], label: "KBT" },
+        kbt: { value: "on", options: ["off", "on"], label: "KBT" },
         spectralShape: { value: 0.4, min: 0, max: 1, audioParam: partialBus.gain, label: "Shape" },
         partialsMode: { value: "all", options: ["all", "odd"], label: "Parts" },
         fmDepth: { value: 0, min: 0, max: 1000, audioParam: fmGain.gain, label: "FM Dep", curve: "II" },
@@ -737,6 +747,7 @@ class AudioEngine {
     const osc = this.ctx.createOscillator();
     osc.type = "sawtooth";
     const pitch = this._pitch(E4_FREQ);
+    const kbt = this._trackingInput(pitch.node);
     osc.frequency.value = 0;
     pitch.hz.connect(osc.frequency);
     osc.start();
@@ -766,15 +777,16 @@ class AudioEngine {
       id, type: "FormantOsc", node: osc, outputNode: output,
       outputs: { Out: output, Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node },
-      _nodes: [osc, ...pitch.nodes, ...filters, ...filterGains, output],
+      _nodes: [osc, ...pitch.nodes, kbt, ...filters, ...filterGains, output],
       ...this._tuning(pitch),
+      _kbt: kbt,
       _filters: filters,
       _formantTable: FORMANT_TABLE,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
-        kbt: { value: 1, min: 0, max: 2, label: "KBT" },
+        kbt: { value: "on", options: ["off", "on"], label: "KBT" },
         vowel: { value: "A", options: ["A", "E", "I", "O", "U"], label: "Vowel" },
         timbre: { value: 0, min: 0, max: 1, label: "Timbre" },
         level: { value: 0.5, min: 0, max: 1, audioParam: output.gain, label: "Level" },
@@ -807,17 +819,19 @@ class AudioEngine {
   _createMasterOsc(id) {
     // Pitch-only controller, no audio output
     const pitch = this._pitch(E4_FREQ);
+    const kbt = this._trackingInput(pitch.node);
     return {
       id, type: "MasterOsc", node: pitch.node, outputNode: pitch.slv,
       outputs: { Slv: pitch.slv },
       inputs: { Pitch1: pitch.node, Pitch2: pitch.node },
-      _nodes: [...pitch.nodes],
+      _nodes: [...pitch.nodes, kbt],
       ...this._tuning(pitch),
+      _kbt: kbt,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -64, max: 64, label: "Coarse" },
         fine: { value: 0, min: -50, max: 50, label: "Fine" },
-        kbt: { value: "on", options: ["on", "off"], label: "KBT" },
+        kbt: { value: "on", options: ["off", "on"], label: "KBT" },
       },
     };
   }
@@ -1141,6 +1155,7 @@ class AudioEngine {
     filter1.type = "lowpass"; filter2.type = "lowpass";
     filter1.frequency.value = 0; filter2.frequency.value = 0;
     const pitch = this._pitch(1200, FILTER_LIMIT);
+    const kbt = this._trackingInput(pitch.node);
     [filter1, filter2].forEach((f) => pitch.hz.connect(f.frequency));
     const resMod = this._travel([filter1.Q, filter2.Q], 29.9);
     filter1.Q.value = 4; filter2.Q.value = 4;
@@ -1154,13 +1169,15 @@ class AudioEngine {
       id, type: "FilterE", node: input, outputNode: output,
       outputs: { Out: output },
       inputs: { In: input, FreqMod1: pitch.node, FreqMod2: pitch.node, ResMod: resMod },
-      _nodes: [input, ...pitch.nodes, resMod, filter1, filter2, output],
+      _nodes: [input, ...pitch.nodes, kbt, resMod, filter1, filter2, output],
       _filter1: filter1, _filter2: filter2, _output: output,
       _slope: "12dB",
+      _kbt: kbt,
       ...this._tuning(pitch, ({ frequency }) => frequency.value),
       _modTargets: new Set([pitch.node, resMod]),
       params: {
         frequency: { value: 1200, min: 10, max: 15800, label: "Freq" },
+        kbt: { value: 1, min: 0, max: 2, audioParam: kbt.gain, label: "KBT" },
         resonance: { value: 4, min: 0.1, max: 30, audioParam: filter1.Q, label: "Res" },
         filterType: { value: "lowpass", options: ["lowpass", "highpass", "bandpass", "notch"], label: "Type" },
         slope: { value: "12dB", options: ["12dB", "24dB"], label: "Slope" },
@@ -1311,8 +1328,8 @@ class AudioEngine {
     mod._nodes = [...mod._nodes.filter((n) => !gone.has(n)), ...mod._paths.map((p) => p.path)];
   }
 
-  // KBT is wired to the Keyboard without a cable. With the knob at 1 ("Key") a
-  // frequency moves a semitone per key, counted from E4.
+  // KBT is wired to the keys without a cable. With the knob at 1 ("Key"), or the
+  // button on, a frequency moves a semitone per key, counted from E4.
   _trackingInput(pitchInput) {
     const kbt = this._gain(1);
     this._keyboardSignal().connect(kbt);
@@ -1347,6 +1364,10 @@ class AudioEngine {
       return;
     }
     const heard = event.type === "on" ? { ...event, note: this._heardNote(event) } : event;
+    // A Keyboard passes on what KBT hears (playNote). A patch does not need one.
+    if (this.ctx && event.type === "on" && ![...this.modules.values()].some((mod) => mod.type === "Keyboard")) {
+      this._trackKeyboard(null, noteSignal(heard.note));
+    }
     this.modules.forEach((mod) => {
       mod.hearKey?.(heard, `${event.source} ${event.note}`);
       if (mod.type !== "Keyboard" || (event.target && event.target !== mod.id)) return;
@@ -1386,16 +1407,18 @@ class AudioEngine {
 
   // The pitch wheel moves Note on every Keyboard, each by its own Bend, and KBT
   // by that of the Keyboard played last. Before any key it is the first one's
-  // that is not muted, so that the wheel works over a sequencer.
+  // that is not muted, so that the wheel works over a sequencer. Without a
+  // Keyboard it is what a new one would have.
   _updateBend() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const keyboards = [...this.modules.values()].filter((mod) => mod.type === "Keyboard");
-    const reach = (mod) => (this.keys.bendValue * mod.params.bend.value) / 64;
+    const reach = (mod) => (this.keys.bendValue * (mod ? mod.params.bend.value : BEND_SEMITONES)) / 64;
     keyboards.forEach((mod) => mod._bend.offset.setValueAtTime(reach(mod), now));
     if (!this._keyboardBend) return;
     const played = this.modules.get(this._keyboardId) || keyboards.find((mod) => !mod._muted);
-    this._keyboardBend.offset.setValueAtTime(played && !played._muted ? reach(played) : 0, now);
+    const heard = keyboards.length ? played && !played._muted : true;
+    this._keyboardBend.offset.setValueAtTime(heard ? reach(played) : 0, now);
   }
 
   // The B button: `input` goes on to the module's own processing, which ends in
@@ -3041,7 +3064,7 @@ class AudioEngine {
       _current: null, // { note, source } of the key that sounds
       params: {
         octave: { value: 0, min: -2, max: 4, label: "Oct" },
-        bend: { value: 2, min: 0, max: 24, label: "Bend" }, // semitones
+        bend: { value: BEND_SEMITONES, min: 0, max: 24, label: "Bend" },
       },
       // Mute silences the outputs where they are patched. KBT has no cable, so
       // it has to look for itself.
@@ -3309,6 +3332,7 @@ class AudioEngine {
   // the canvas does not show, so this goes by the engine's own list.
   clear() {
     [...this.modules.keys()].forEach((id) => this.removeModule(id));
+    if (this._keyboard) this._trackKeyboard(null, 0);
     this.mic.stop();
   }
 
@@ -3349,6 +3373,8 @@ class AudioEngine {
       p.audioParam.setValueAtTime(audioValue, this.ctx.currentTime);
     }
     if (mod.type === "Keyboard" && paramName === "bend") this._updateBend();
+    // On most oscillators KBT is a button. A knob drives the gain itself.
+    if (mod._kbt && paramName === "kbt" && !p.audioParam) mod._kbt.gain.setValueAtTime(value === "on" ? 1 : 0, this.ctx.currentTime);
     // Another key from here on. A drag also reports values that round to the same.
     if (mod.type === "NoteDetect" && paramName === "note" && Math.round(before) !== Math.round(value)) mod._letGo();
     if (paramName === "dest") this._updateDest(mod);

@@ -1,0 +1,112 @@
+{
+  "_readme": "Keyboard tracking (KBT). There is no Keyboard module and no pitch cable here: the keys reach the oscillators and the filter on their own. It drones from the start. Check: (1) the keys A to K move the slave on MasterOsc and the saw on OscA together, and OscC stays on E4 because its KBT button is off; (2) click KBT on OscC and it joins the others; (3) turn KBT on OscA to Off, 0.5 and 2: it stands still, moves half as far, and twice as far, and the green triangle brings back Key; (4) turn KBT on FilterE to Off, and low notes keep their brightness while high notes get duller; (5) add a Keyboard, cable its Note to Pitch1 on OscA, and that oscillator now moves twice as far, as on the original: KBT and the cable add up.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 7,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "MasterOsc",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "kbt": "on"
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "OscSlvD",
+      "x": 20,
+      "y": 80,
+      "params": {
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "OscA",
+      "x": 20,
+      "y": 160,
+      "params": {
+        "kbt": 1,
+        "waveform": "sawtooth",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "OscC",
+      "x": 20,
+      "y": 270,
+      "params": {
+        "kbt": "off",
+        "level": 0.35
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "Mixer3",
+      "x": 300,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_6",
+      "type": "FilterE",
+      "x": 300,
+      "y": 120,
+      "params": {
+        "frequency": 900,
+        "kbt": 1,
+        "resonance": 6
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "Output",
+      "x": 300,
+      "y": 330,
+      "params": {
+        "level": 0.4
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Slv",
+      "toId": "mod_2",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_9",
+      "toPort": "InL"
+    }
+  ]
+}
