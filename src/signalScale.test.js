@@ -110,8 +110,8 @@ test("a full signal at LFOA RateMod moves the rate 64 semitones, in its range", 
 
 test.each([
   ["Panner", "PanMod", (m) => [m.node.pan], 2],
-  ["FilterE", "ResMod", (m) => [m._filter1.Q, m._filter2.Q], 29.9],
-  ["FilterC", "ResMod", (m) => m._filters.map((f) => f.Q), 29.9],
+  ["FilterE", "ResMod", (m) => [m._filter1.Q, m._filter2.Q], 18 - 20 * Math.log10(Math.SQRT1_2)],
+  ["FilterC", "ResMod", (m) => [m._filters[0].Q, m._filters[2].Q], 18 - 20 * Math.log10(Math.SQRT1_2)],
   ["ShortDelay", "TimeMod", (m) => [m._delay.delayTime], 0.00265],
 ])("%s %s: a full signal is the knob's whole travel", async (type, port, params, travel) => {
   const mod = await patched(type, port, 1);

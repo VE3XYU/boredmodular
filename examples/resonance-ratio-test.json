@@ -1,0 +1,140 @@
+{
+  "_comment": "Test patch for resonance and slave tuning. It drones by itself. Check: (1) the three slaves read 1:1, x1.002 and x0.998 and beat slowly; (2) FilterE reads Res 78 at 24 dB with GC on, and the drone stays clearly audible; (3) turn Res from 0 to 127: a stronger ring, but the sound never disappears; (4) switch 12/24 dB: the ring is about as strong; (5) click the Partials arrows on OscSlvD2: 2:1, 3:1, and Detune and Fine turn with it; double-click its display and type 1.5.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 8,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "MasterOsc",
+      "x": 20,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_2",
+      "type": "OscSlvD",
+      "x": 20,
+      "y": 80,
+      "params": {
+        "detune": 0,
+        "fine": 0,
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "OscSlvD",
+      "x": 20,
+      "y": 160,
+      "params": {
+        "detune": 0,
+        "fine": 3.125,
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "OscSlvD",
+      "x": 20,
+      "y": 240,
+      "params": {
+        "detune": 0,
+        "fine": -3.125,
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "Mixer3",
+      "x": 20,
+      "y": 320,
+      "params": {
+        "level1": 0.4,
+        "level2": 0.4,
+        "level3": 0.4
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "FilterE",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "frequency": 1047.7,
+        "resonance": 78,
+        "slope": "24dB",
+        "filterType": "lowpass",
+        "gainComp": "on",
+        "kbt": 1
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "Output",
+      "x": 290,
+      "y": 130,
+      "params": {
+        "level": 0.7
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Slv",
+      "toId": "mod_2",
+      "toPort": "Mst",
+      "color": "#999999"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Slv",
+      "toId": "mod_3",
+      "toPort": "Mst",
+      "color": "#999999"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Slv",
+      "toId": "mod_4",
+      "toPort": "Mst",
+      "color": "#999999"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In1",
+      "color": "#ff5555"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In2",
+      "color": "#ff5555"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In3",
+      "color": "#ff5555"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "In",
+      "color": "#ff5555"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "InL",
+      "color": "#ff5555"
+    }
+  ]
+}

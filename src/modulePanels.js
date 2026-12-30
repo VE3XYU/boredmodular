@@ -1391,7 +1391,25 @@ function ratePosition(shown, params) {
 const isLevel = (key) => key === "sustain" || /^l[1-4]$/.test(key);
 const isBipolarLevel = (key, params) => key !== "sustain" && params.segments?.value === "bipolar";
 
+// A slave's display counts all of its tuning, and so do those of OscSineBank.
+const TUNE = /^tune(\d)$/;
+const detuning = (params) => valueOf(params, "detune") + valueOf(params, "fine") / 100;
+function tunedRatio(key, params) {
+  if (key === "partials") return params.partials.value * Math.pow(2, detuning(params) / 12);
+  return params[key].value * Math.pow(2, valueOf(params, `fine${key.match(TUNE)[1]}`) / 1200);
+}
+const isTuning = (key) => key === "partials" || TUNE.test(key);
+
+// The params that make it read a ratio. As in the original, a slave's knobs turn to it.
+function tuneTo(key, ratio) {
+  if (key !== "partials") return { [key]: ratio, [`fine${key.match(TUNE)[1]}`]: 0 };
+  const semitones = 12 * Math.log2(ratio);
+  const detune = Math.max(-64, Math.min(64, Math.round(semitones)));
+  return { partials: 1, detune, fine: Math.max(-50, Math.min(50, (semitones - detune) * 100)) };
+}
+
 function shownValue(key, params) {
+  if (isTuning(key)) return tunedRatio(key, params);
   if (isLevel(key)) return isBipolarLevel(key, params) ? params[key].value * 128 - 64 : params[key].value * 64;
   if (key === "speed") return rateReading(params).value;
   if (key === "frequency") return resolvePitch(params);
@@ -1430,7 +1448,13 @@ const FORMATS = {
     const down = 1 / v;
     if (Math.abs(v - Math.round(v)) < 0.005) return `${Math.round(v)}:1`;
     if (Math.abs(down - Math.round(down)) < 0.005) return `1:${Math.round(down)}`;
-    return `x${v.toFixed(2)}`;
+    return `x${v.toFixed(v < 1 ? 3 : 2)}`;
+  },
+  // A tuning is only called 2:1 when it is nearer to it than half a step of Fine.
+  tuning: (v) => {
+    const whole = v >= 1 ? Math.round(v) : 1 / Math.round(1 / v);
+    if (Math.abs(12 * Math.log2(v / whole)) > 1 / 256) return `x${v.toFixed(3)}`;
+    return whole >= 1 ? `${whole}:1` : `1:${Math.round(1 / whole)}`;
   },
   gain: (v) => `x${v.toFixed(2)}`,
   bpm: (v) => `${Math.round(v)} BPM`,
@@ -1465,7 +1489,7 @@ const DRUM_FORMATS = {
   filterDecay: "seconds", bendDecay: "seconds",
 };
 const FORMAT_BY_KEY = {
-  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", syncEvery: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole", bend: "whole",
+  frequency: "hz", partials: "tuning", octShift: "octaves", bpm: "bpm", steps: "whole", syncEvery: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole", bend: "whole",
   baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", note: "noteName", lower: "noteName", upper: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage",
   threshold: "dBOrOff", limiter: "dBOrOff", gateLevel: "dBOrOff", reference: "wholeDB", ratio: "squash", gateHold: "holdTime", peaks: "whole", sampleRate: "sampleHz", ...DRUM_FORMATS,
 };
@@ -1474,8 +1498,8 @@ const TIMERS = ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay", "Smooth",
 
 function formatName(type, key) {
   let format = FORMAT_BY_KEY[key] || "plain";
-  if (/^tune\d$/.test(key)) format = "ratio";
-  if (type === "FilterF" && key === "resonance") format = "whole";
+  if (TUNE.test(key)) format = "tuning";
+  if (key === "resonance" && type !== "VocalFilter") format = "whole";
   if (key === "kbt" && ["FilterD", "FilterE", "FilterF", "OscA", "OscB"].includes(type)) format = "tracking";
   if (key === "rate") format = "hz";
   if (type === "MultiEnv" && /^l\d$/.test(key)) format = "halves";
@@ -1508,7 +1532,7 @@ const isTypedParam = (key) => !["vowel", "noteName", "stage"].includes(FORMAT_BY
 // ─── Knob arrows ────────────────────────────────────────────────────────────
 
 const SEMITONE = Math.pow(2, 1 / 12);
-const BY_RATIO = ["hz", "seconds", "fastest", "millisOrSeconds", "ratio", "sampleHz"];
+const BY_RATIO = ["hz", "seconds", "fastest", "millisOrSeconds", "ratio", "tuning", "sampleHz"];
 const DRAG_STEPS = 140; // a knob's travel in pixels
 
 // Where one click on a knob's arrows takes it. Tuning moves by a semitone or a
@@ -1585,4 +1609,4 @@ const GLYPHS = {
   positive: "M-6 0Q-3 -6 0 0T6 0M-6 3.5H6",
 };
 
-export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, knobPosition, knobValue, resolvePitch, roundParam, shownValue, stepKnob, stepRatio, storedValue };
+export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, knobPosition, knobValue, isTuning, resolvePitch, roundParam, shownValue, stepKnob, stepRatio, storedValue, tuneTo };

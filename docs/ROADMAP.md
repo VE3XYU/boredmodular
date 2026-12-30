@@ -109,7 +109,7 @@ How many of 719 public patches meet each gap (counted on 2026-12-30):
 
 Rarer ones: FormantOsc has 5 vowels instead of 127 timbres and no timbre input, PatternGen has patterns of its own, PercOsc's decay times are our estimate, OscSineBank's partials reach 5 octaves, and OscB has no pulse width.
 
-**FilterE can break down:** noise on its Freq input at high resonance makes it unstable, and then the patch falls silent or overloads until it is loaded again. It happened in 1 of 81 of those patches that were played. The browser's own filter is the cause, so the cure is a filter of ours. FilterD and FilterC use the same kind.
+**FilterE may still break down:** noise on its Freq input at high resonance can make it unstable, and then the patch falls silent or overloads until it is loaded again. It happened in 1 of 81 of those patches, and in none since the resonance was corrected. The browser's own filter is the cause, so the cure is a filter of ours. FilterD and FilterC use the same kind.
 
 **For Matthew to decide:** the manual calls mixer knobs linear, so 12 o'clock is half the level, and that is what we use. I. Doornekamp's measurements of the original, in J. Clark's book (table 6.1), give 0.07 there and 0.41 at 100. If those are right, sounds that patches mix in quietly are too loud here. `mixLevel` in `src/pchModules.js` is the one place to change for imports.
 
@@ -147,7 +147,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 Do not file these as gaps.
 
 - Extra controls the manual lacks, such as `level` on oscillators, `frequency` in Hz, modulation depth knobs, feedback and mix on ShortDelay, and a curve per ADSREnv segment. They sit in the strip under the panel.
-- Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127, except on FilterF.
+- Fine tuning is continuous, not 128 steps. Resonance on FilterC, FilterD and FilterE goes to a peak of 18 dB, shared between the stages at 24 dB, and GC takes off half of it. The manual gives no figures; these come from the curves an editor for the original draws.
 - Buses 1 and 3 both play on the left and 2 and 4 on the right, because a browser has two speakers. One cable alone in `Output` plays on both sides, except on CVA.
 - CVA works without voice areas: whatever is sent there comes out of every PolyAreaIn, and nowhere if there is none.
 - The original allows one AudioIn and one PolyAreaIn. Here there is no limit. All AudioIns share one input, the browser's default, and the On button in the strip is off whenever a patch opens.

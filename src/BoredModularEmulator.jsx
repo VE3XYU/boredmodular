@@ -4,14 +4,14 @@ import AudioEngine from "./AudioEngine";
 import { createMidiInput } from "./midiInput";
 import ImportReport from "./ImportReport";
 import { isPch, placeModules, readPch } from "./pchImport";
-import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateEnvelopes, migrateFilter, migrateLfos, migratePitch, migrateSignals, migrateStereo, migrateTracking, migrateTriggers } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateEnvelopes, migrateFilter, migrateLfos, migratePitch, migrateResonance, migrateSignals, migrateStereo, migrateTracking, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, scaleOf, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
 import { applyDropSnap, resolveDropSnap } from "./dropSnap";
-import { SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, roundParam, shownValue, stepKnob, stepRatio, storedValue } from "./modulePanels";
+import { SEQ_COLS, SEQ_STEP, formatParam, isTuning, isTypedParam, roundParam, shownValue, stepKnob, stepRatio, storedValue, tuneTo } from "./modulePanels";
 import {
   LAYOUT_VERSION,
   MODULE_WIDTH,
@@ -459,8 +459,11 @@ const ModuleNode = memo(function ModuleNode({
 
   const setParam = (key, v) => onParamChange(id, key, roundParam(key, v));
   const readout = (key) => formatParam(type, key, shownValue(key, params), params);
+  const tune = (key, ratio) => Object.entries(tuneTo(key, ratio)).forEach(([k, v]) => setParam(k, clampTo(params[k], v)));
   const commitEdit = (key, v) => {
-    setParam(key, clampTo(params[key], storedValue(key, v, params)));
+    if (isTuning(key)) {
+      if (v > 0) tune(key, v);
+    } else setParam(key, clampTo(params[key], storedValue(key, v, params)));
     setEditingParam(null);
   };
   const showHot = () => setHotParam(turningRef.current || overRef.current);
@@ -491,9 +494,8 @@ const ModuleNode = memo(function ModuleNode({
     },
   });
   const onArrow = (key) => (d) => {
-    const p = params[key];
-    const isRatio = key === "partials" || /^tune\d$/.test(key);
-    setParam(key, clampTo(p, isRatio ? stepRatio(p.value, d) : Math.round(p.value) + d));
+    if (isTuning(key)) tune(key, stepRatio(shownValue(key, params), d));
+    else setParam(key, clampTo(params[key], Math.round(params[key].value) + d));
   };
 
   // Sequencer patterns live on the engine module; re-writing "steps" mints a
@@ -586,9 +588,10 @@ const ModuleNode = memo(function ModuleNode({
             onMouseDown={(e) => {
               const unit = panel.units?.[key];
               let turned = false;
+              const turns = key === "partials" ? "detune" : key;
               startValueDrag(e, {
-                ...p,
-                onChange: (v) => { turned = turned || v !== p.value; setParam(key, v); },
+                ...params[turns],
+                onChange: (v) => { turned = turned || v !== p.value; setParam(turns, v); },
                 onEnd: () => { // a click that turned nothing switches the unit
                   if (unit && !turned) setParam(unit, params[unit].options.find((o) => o !== params[unit].value));
                 },
@@ -1063,7 +1066,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateTracking(migrateEnvelopes(migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch)))))))));
+      patch = migrateResonance(migrateTracking(migrateEnvelopes(migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))))))))));
 
       // Clear existing
       engineRef.current.clear();

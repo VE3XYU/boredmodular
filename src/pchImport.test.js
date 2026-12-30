@@ -1,7 +1,7 @@
 import AudioEngine from "./AudioEngine";
 import { MODULE_DEFS } from "./moduleDefs";
 import { MODULE_WIDTH, getModuleHeight } from "./moduleLayout";
-import { formatParam } from "./modulePanels";
+import { formatParam, shownValue } from "./modulePanels";
 import { PITCH_VERSION, SIGNAL_VERSION } from "./patchMigration";
 import { isPch, placeModules, readPch } from "./pchImport";
 import { PCH_MODULES } from "./pchModules";
@@ -98,7 +98,7 @@ test("an oscillator is tuned in semitones from C-1, and 128 steps to a semitone"
 });
 
 test("a slave reaches as far from its master, down and up", () => {
-  const ratio = ({ params: p }) => p.partials * Math.pow(2, (p.detune + p.fine / 100) / 12);
+  const ratio = ({ params: p }) => Math.pow(2, (p.detune + p.fine / 100) / 12);
   [0, 52, 64, 71, 127].forEach((v) => expect(ratio(one(12, [v, 64, 0, 0]))).toBeCloseTo(Math.pow(2, (v - 64) / 12), 6));
 });
 
@@ -306,8 +306,9 @@ test("a small drone reads as it did in the original", () => {
   }));
   const [master, first, filter, second, lfo, third] = patch.modules.map((m) => m.params);
   expect(formatParam("MasterOsc", "frequency", master.frequency * Math.pow(2, (master.coarse + master.fine / 100) / 12))).toBe("329.6Hz");
-  const ratio = (p) => (p.partials * Math.pow(2, (p.detune + p.fine / 100) / 12)).toFixed(3);
-  expect([first, second, third].map(ratio)).toEqual(["1.000", "1.002", "0.998"]);
+  const ratio = ({ detune, fine }) => formatParam("OscSlvD", "partials", shownValue("partials", { partials: { value: 1 }, detune: { value: detune }, fine: { value: fine } }));
+  expect([first, second, third].map(ratio)).toEqual(["1:1", "x1.002", "x0.998"]);
+  expect(filter.resonance).toBe(78);
   expect(formatParam("FilterE", "frequency", filter.frequency)).toMatch(/^1\.0[45]\d*kHz$/);
   expect(Math.pow(2, (lfo.speed - 64) / 12).toFixed(3)).toBe("0.149");
   expect(lfo.unit).toBe("ratio");

@@ -1,3 +1,4 @@
+import { resonanceAt, resonanceDb } from "./filterCurves";
 import { masterRate, positionOf } from "./lfoRates";
 import { E4_FREQ } from "./units";
 
@@ -69,7 +70,7 @@ export function migratePitch(patch) {
 // 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks),
 // 5 is LFO rates (migrateLfos), 6 is where envelopes start (migrateEnvelopes),
 // 7 is keyboard tracking (migrateTracking).
-export const SIGNAL_VERSION = 7;
+export const SIGNAL_VERSION = 8;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -429,5 +430,29 @@ export function migrateTracking(patch) {
   return {
     ...patch,
     modules: patch.modules.map((m) => (UNTRACKED.has(m.type) ? { ...m, params: { ...m.params, kbt: UNTRACKED.get(m.type) } } : m)),
+  };
+}
+
+// ─── Resonance in units ─────────────────────────────────────────────────────
+// These knobs used to hold the Q of each biquad itself, up to 30. A lowpass and
+// a highpass take that in dB, FilterE's bandpass and notch as a ratio.
+
+const OLD_RESONANCE = { FilterC: 4, FilterD: 0, FilterE: 4 };
+const OLD_TRAVEL = 29.9;
+
+export function migrateResonance(patch) {
+  if (patch.signalVersion >= 8) return patch;
+  return {
+    ...patch,
+    modules: patch.modules.map((m) => {
+      if (!Object.prototype.hasOwnProperty.call(OLD_RESONANCE, m.type)) return m;
+      const stages = m.type === "FilterE" && saved(m.params?.slope) === "24dB" ? 2 : 1;
+      const old = readParam(m, "resonance", OLD_RESONANCE[m.type]);
+      const isRatio = m.type === "FilterE" && ["bandpass", "notch"].includes(saved(m.params?.filterType));
+      const params = { ...m.params, resonance: resonanceAt(isRatio ? 20 * Math.log10(Math.max(0.1, old)) : old, stages) };
+      const amount = readParam(m, "ResModAtten", null);
+      if (amount !== null) params.ResModAtten = Math.min(1, (amount * OLD_TRAVEL) / (resonanceDb(127, stages) - resonanceDb(0, stages)));
+      return { ...m, params };
+    }),
   };
 }

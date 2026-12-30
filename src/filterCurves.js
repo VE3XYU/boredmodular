@@ -26,6 +26,18 @@ function eqGainDb({ frequency, eqGain, bandwidth, band }, f) {
   return 20 * Math.log10(A) + 10 * Math.log10(((A - w2) ** 2 + slope) / ((1 - A * w2) ** 2 + slope));
 }
 
+// The resonance knob of FilterC, FilterD and FilterE, 0 to 127, as what each
+// stage does at the cutoff, in dB. From flat to a peak of 18 dB in all, however
+// many stages share it. The manual gives no figures; these are the ones an
+// editor for the original draws its curves with.
+const FLAT = 20 * Math.log10(Math.SQRT1_2);
+const TOP_PEAK = 18;
+const resonanceDb = (resonance, stages) => FLAT + ((TOP_PEAK / stages - FLAT) * resonance) / 127;
+const resonanceAt = (dB, stages) => Math.max(0, Math.min(127, (127 * (dB - FLAT)) / (TOP_PEAK / stages - FLAT)));
+
+// GC turns a lowpass or highpass down by half of its peak.
+const gcGain = (resonance, stages) => Math.pow(10, -Math.max(0, resonanceDb(resonance, stages) * stages) / 40);
+
 // FilterF's resonance, 0 to 127, as the feedback of a four-stage ladder. It
 // oscillates from 4, which the knob passes just before its end.
 const ladderFeedback = (resonance) => (4.2 * resonance) / 127;
@@ -93,4 +105,4 @@ function vowelValue(chosen, key, formant, at) {
   return a * Math.pow(b / a, at * 2 - from);
 }
 
-export { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback, phaserDb, vowelValue };
+export { gcGain, resonanceAt, resonanceDb, BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback, phaserDb, vowelValue };
