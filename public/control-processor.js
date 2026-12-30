@@ -1,4 +1,4 @@
-// The Control Modifier group. `kind` picks one module; each is a function that
+// The Control Modifier group, and Sample&Hold. `kind` picks one module; each is a function that
 // takes one sample from its two inputs and gives the output. 1 is 64 units, so
 // a semitone is 1/64 and 0 is E4.
 
@@ -39,6 +39,17 @@ const KINDS = {
       const rose = jmp > 0 && !high;
       high = jmp > 0;
       return glide(x, rose ? 1 : share);
+    };
+  },
+
+  // Keeps the input as it was when Trig last rose.
+  SampleHold() {
+    let level = 0;
+    let high = false;
+    return (x, trig) => {
+      if (trig > 0 && !high) level = x;
+      high = trig > 0;
+      return level;
     };
   },
 

@@ -5,8 +5,9 @@
 
 import { memo, useEffect, useState } from "react";
 import { SIGNAL_TYPE_COLORS } from "./moduleDefs";
-import { eqGainDb, ladderDb } from "./filterCurves";
+import { eqGainDb, ladderDb, phaserDb } from "./filterCurves";
 import { shapeAt, timePosition } from "./envelopeTimes";
+import { compressorOut, expanderOut } from "./dynamics";
 import { GLYPHS, knobPosition, knobValue } from "./modulePanels";
 import { clipLine, overdriveLine, wrapLine } from "./shaping";
 import { LABEL_FONT, MODULE_WIDTH, PORT_SIZE, STRIP_FONT, TITLE_FONT } from "./moduleLayout";
@@ -263,7 +264,8 @@ function ParamNumericInput({ x, y, w, h, value, color, onCommit, onCancel }) {
 // Each returns [x, y] points in a unit box, y up.
 
 const GRAPH_STEPS = 48;
-const sample = (fn) => Array.from({ length: GRAPH_STEPS + 1 }, (_, i) => [i / GRAPH_STEPS, fn(i / GRAPH_STEPS)]);
+const sample = (fn, steps = GRAPH_STEPS) => Array.from({ length: steps + 1 }, (_, i) => [i / steps, fn(i / steps)]);
+const inBox = (v) => Math.max(0, Math.min(1, v));
 
 // Envelopes. As in the manual's pictures every stage has an equal share of the
 // width, and its time knob says how much of that it fills. `held` is the part
@@ -333,7 +335,7 @@ function filterCurve({ frequency, resonance, filterType, slope }) {
 
 // 0 dB runs across the middle.
 function eqCurve(params) {
-  const values = Object.fromEntries(Object.entries(params).map(([key, p]) => [key, p.value]));
+  const values = valuesOf(params);
   return sample((t) => 0.5 + eqGainDb(values, 20 * Math.pow(1000, t)) / 40);
 }
 
@@ -341,6 +343,27 @@ function ladderCurve({ frequency, resonance, slope }) {
   const values = { frequency: frequency.value, resonance: resonance.value, slope: slope.value };
   return sample((t) => Math.max(0, Math.min(1, 0.5 + ladderDb(values, 20 * Math.pow(1000, t)) / 72)));
 }
+
+const valuesOf = (params) => Object.fromEntries(Object.entries(params).map(([key, p]) => [key, p.value]));
+
+// From 100 Hz to 16 kHz, where the center can go. 0 dB runs across the middle.
+function phaserCurve(params) {
+  const values = valuesOf(params);
+  return sample((t) => inBox(0.5 + phaserDb(values, 100 * Math.pow(160, t)) / 72), 240);
+}
+
+// Level out against level in, both in dB. The grey lines are 1:1 and, for the
+// Compressor, a cross at the reference level.
+const levelCurve = (curve, low, high) => (params) => {
+  const place = (dB) => inBox((dB - low) / (high - low));
+  const values = valuesOf(params);
+  const guides = [[[0, 0], [1, 1]]];
+  if ("reference" in values) {
+    const at = place(values.reference);
+    guides.push([[at, 0], [at, 1]], [[0, at], [1, at]]);
+  }
+  return { line: sample((t) => place(curve(low + t * (high - low), values)), 2 * (high - low)), guides };
+};
 
 // NoteVelScal: level over the notes C-1 to G9. The manual's picture shows 12 dB
 // per octave as 12 pixels over 64 notes, so about 78 dB from the middle to an edge.
@@ -371,21 +394,23 @@ const transferCurve = (kind) => (params) => TRANSFERS[kind](params).map(([x, y])
 
 const CURVES = {
   envelope: envelopeCurve, adEnvelope: adCurve, ahdEnvelope: ahdCurve, multiEnvelope: multiCurve, filter: filterCurve, eq: eqCurve, ladder: ladderCurve, lfo: lfoCurve, velScale: velScaleCurve,
+  phaser: phaserCurve, compressor: levelCurve(compressorOut, -30, 12), expander: levelCurve(expanderOut, -84, 0),
   ...Object.fromEntries(Object.keys(TRANSFERS).map((kind) => [kind, transferCurve(kind)])),
 };
 
 function PanelGraph({ kind, x, y, w, h, params }) {
   const drawn = CURVES[kind](params);
-  const { line, held, zero } = Array.isArray(drawn) ? { line: drawn } : drawn;
+  const { line, held, zero, guides = [] } = Array.isArray(drawn) ? { line: drawn } : drawn;
   const place = (points) => points.map(([px, py]) => `${(x + 1 + px * (w - 2)).toFixed(1)} ${(y + h - 1 - py * (h - 2)).toFixed(1)}`);
   const pts = place(line);
   return (
     <g pointerEvents="none">
       <rect x={x} y={y} width={w} height={h} fill="#0b5a3c" stroke="#063" strokeWidth={0.5} />
       {TRANSFERS[kind] && <path d={`M${x} ${y + h / 2}h${w}M${x + w / 2} ${y}v${h}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
-      {["eq", "ladder", "velScale"].includes(kind) && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
-      {["filter", "eq", "ladder"].includes(kind) && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
+      {["eq", "ladder", "velScale", "phaser"].includes(kind) && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
+      {["filter", "eq", "ladder", "phaser"].includes(kind) && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
       {zero && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} strokeDasharray="3 2" fill="none" />}
+      {guides.length > 0 && <path d={guides.map((points) => `M${place(points).join("L")}`).join("")} stroke="#a9bdb3" strokeWidth={0.75} fill="none" />}
       <path d={`M${pts.join("L")}`} stroke="#8df59a" strokeWidth={1} fill="none" />
       {held && <path data-held d={`M${place(held).join("L")}`} stroke="#f5e04a" strokeWidth={1} fill="none" />}
     </g>
@@ -417,6 +442,34 @@ function RateLight({ x, y, readHigh }) {
     return () => clearInterval(id);
   }, [readHigh]);
   return <circle data-rate-light cx={x} cy={y} r={3} fill={high ? "#3f2" : "#174d10"} stroke="#222" strokeWidth={0.75} pointerEvents="none" />;
+}
+
+// Compressor and Expander: a bar that fills from the right, along the numbers
+// printed under it, by as many dB as the sound is turned down.
+function reductionWidth({ x, w, marks }, dB) {
+  const right = x + w;
+  const points = [[0, right], ...[...marks].reverse()];
+  const next = points.findIndex(([level]) => level >= dB);
+  if (next === 0) return 0;
+  if (next < 0) return w;
+  const [[low, from], [high, to]] = [points[next - 1], points[next]];
+  return Math.min(w, right - (from + ((to - from) * (dB - low)) / (high - low)));
+}
+
+function GainMeter({ x, y, w, h, marks, light, read }) {
+  const [{ dB, active }, setState] = useState({ dB: 0, active: false });
+  useEffect(() => {
+    const id = setInterval(() => setState(read()), 66);
+    return () => clearInterval(id);
+  }, [read]);
+  const width = reductionWidth({ x, w, marks }, dB);
+  return (
+    <g pointerEvents="none">
+      <rect x={x} y={y} width={w} height={h} fill="#174d10" stroke="#222" strokeWidth={0.5} />
+      <rect data-meter x={x + w - width} y={y} width={width} height={h} fill="#3f2" />
+      <circle data-meter-light cx={light[0]} cy={light[1]} r={3} fill={active ? "#3f2" : "#174d10"} stroke="#222" strokeWidth={0.75} />
+    </g>
+  );
 }
 
 // ─── Jacks ──────────────────────────────────────────────────────────────────
@@ -517,6 +570,7 @@ export {
   ArrowPair,
   EdgeArrow,
   FONT,
+  GainMeter,
   LcdDisplay,
   LevelLight,
   PanelButton,
@@ -531,6 +585,7 @@ export {
   SvgKnob,
   ValueBubble,
   lightColor,
+  reductionWidth,
   startValueDrag,
   trackDrag,
 };

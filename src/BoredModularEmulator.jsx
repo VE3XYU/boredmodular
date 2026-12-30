@@ -27,6 +27,7 @@ import {
   ArrowPair,
   EdgeArrow,
   FONT,
+  GainMeter,
   LcdDisplay,
   LevelLight,
   PanelButton,
@@ -376,6 +377,8 @@ function PianoKeys({ piano, onPlay, onRelease }) {
 
 const clampTo = (p, v) => Math.max(p.min, Math.min(p.max, v));
 
+const NO_REDUCTION = { dB: 0, active: false };
+
 const ModuleNode = memo(function ModuleNode({
   moduleState,
   engine,
@@ -503,6 +506,7 @@ const ModuleNode = memo(function ModuleNode({
   const hotKnob = layout.knobs.get(hotParam) || (hotSlider && sliderAsKnob(hotSlider));
   const readLevel = useCallback(() => engine.current?.modules?.get(id)?.peakLevel?.() || 0, [engine, id]);
 
+  const readReduction = useCallback(() => engine.current?.modules?.get(id)?.reduction?.() || NO_REDUCTION, [engine, id]);
   const readHigh = useCallback(() => !!engine.current?.modules?.get(id)?.isHigh?.(), [engine, id]);
 
   const ports = [
@@ -611,6 +615,7 @@ const ModuleNode = memo(function ModuleNode({
           onClick={() => Object.entries(values).forEach(([key, v]) => setParam(key, v))} />
       ))}
       {panel.light && <LevelLight x={panel.light[0]} y={panel.light[1]} readLevel={readLevel} />}
+      {panel.meter && <GainMeter {...panel.meter} read={readReduction} />}
       {panel.gateLight && <RateLight x={panel.gateLight[0]} y={panel.gateLight[1]} readHigh={readHigh} />}
       {panel.trigEdge && params[panel.trigEdge.key]?.value === panel.trigEdge.value && <EdgeArrow x={panel.trigEdge.at[0]} y={panel.trigEdge.at[1]} />}
       {panel.rateLight && <RateLight x={panel.rateLight[0]} y={panel.rateLight[1]} readHigh={readHigh} />}

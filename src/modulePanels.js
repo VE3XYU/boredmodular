@@ -18,6 +18,7 @@
 //   light    [x, y] shows the module's output level; rateLight blinks with an LFO
 //   units    paramKey -> the param that says what its display counts in; a click there switches it
 //   gateLight   [x, y] is lit while the Gate or Trig jack is high
+//   meter    { x, y, w, h, marks: [[dB, x], ...], light } fills from the right by how far the module turns the sound down
 //   mute     centre of the M button (default: after the title)
 //   labels   [text, x, baseline, anchor]; anchor is middle unless given
 //   attenFirst   attenuators sit left of their jacks instead of right: true, or the ports where they do
@@ -33,6 +34,7 @@ import { BANK_FREQS, VOWELS } from "./filterCurves";
 import { masterRate, positionOf, ratioPosition, slaveRatio } from "./lfoRates";
 import { stepTime, timeAt, timePosition } from "./envelopeTimes";
 import { QUANTIZER_OFF } from "./shaping";
+import { EXPANDER_OFF, THRESHOLD_OFF, nearestRatio, ratioAt, ratioKnob, stepRatioTable } from "./dynamics";
 
 const LARGE = 14;
 const SMALL = 10;
@@ -99,6 +101,7 @@ const bypassRow = (y) => ({
 const ladderEnd = bypassRow(77);
 const eqEnd = bypassRow(47);
 const bankEnd = bypassRow(93);
+const phaserEnd = bypassRow(90);
 const bankLabel = (freq) => (freq < 1000 ? String(freq) : (freq / 1000).toFixed(1));
 const allBands = (value) => Object.fromEntries(BANK_FREQS.map((_, i) => [`band${i + 1}`, value]));
 
@@ -131,6 +134,29 @@ const portamentoPanel = (title, jack, extra) => ({
   knobs: { time: [131, 14, SMALL] },
   labels: [["Time", 119, 18, "end"], extra],
   ...inBoxOut(14),
+});
+
+// Compressor and Expander: six knobs under a graph and a meter. `marks` are the
+// numbers printed under the meter.
+const dynamicsPanel = (title, kind, { knobs, marks, light }) => ({
+  title,
+  h: 105,
+  ports: { InL: [10, 22], InR: [10, 39], Side: [35, 22], L: [OUT_X, 75], R: [OUT_X, 92] },
+  knobs: Object.fromEntries(knobs.map(([key, , x]) => [key, [x, 88, SMALL]])),
+  lcds: Object.fromEntries(knobs.map(([key, , , x, w]) => [key, [x, 61, w, 13]])),
+  buttons: [
+    { key: "sideOn", toggle: ["off", "on"], text: "Act", x: 32, y: 33, w: 26, h: 13 },
+    { key: "monitor", toggle: ["off", "on"], text: "Mon", x: 66, y: 33, w: 26, h: 13 },
+    { key: "bypass", toggle: ["off", "on"], text: "B", x: 237, y: 52, w: 14, h: 13 },
+  ],
+  labels: [
+    ["L", 21, 26], ["Side chain", 44, 26, "start"], ["R", 21, 43], ["L", 232, 78], ["R", 232, 96],
+    ["Gain reduction dB", 197, 11], [light[0], light[1] - 6, 42, "end"],
+    ...marks.map(([dB, x]) => [String(dB), x, 27]), ...knobs.map(([, text, x]) => [text, x, 58]),
+  ],
+  lines: ["M62 28V39M58 39H66"],
+  graph: { kind, x: 97, y: 3, w: 46, h: 46 },
+  meter: { x: 150, y: 14, w: 99, h: 4, marks, light: [light[1], 39] },
 });
 
 const selectButtons = (y) =>
@@ -1009,6 +1035,60 @@ const PANELS = {
     })),
     ...inBoxOut(14),
   },
+  SampleHold: {
+    title: "Sample&Hold",
+    h: 30,
+    ports: { Trig: [170, 14], In: [206, 14], Out: [OUT_X, 14] },
+    edges: [[161, 14]],
+    lines: ["M170 8V4.5H219.5V12M213 14H217L222 11.5M222 14H226M237 14H239"],
+    frames: [{ x: 225, y: 9, w: 11, h: 11, solid: true }],
+    labels: [["M", 230.5, 18]],
+    ...BELOW_TITLE,
+  },
+  Phaser: {
+    title: "Phaser",
+    h: 105,
+    ports: { FreqMod: [95, 89], SpreadMod: [215, 61], In: phaserEnd.ports.In, Out: phaserEnd.ports.Out },
+    knobs: {
+      speed: [28, 68, LARGE], depth: [66, 48, SMALL], frequency: [107, 54, LARGE], FreqModAtten: [117, 89, ATTEN],
+      feedback: [159, 40, SMALL], spread: [194, 61, SMALL], SpreadModAtten: [236, 61, ATTEN], InAtten: [183, 90, ATTEN],
+    },
+    attenFirst: ["In"],
+    resets: { feedback: 0 },
+    lcds: { speed: [7, 35, 44, 13], frequency: [86, 21, 47, 13], peaks: [142, 79, 13, 13] },
+    arrows: [{ key: "peaks", dir: "v", x: 158, y: 76, w: 10, h: 20 }],
+    buttons: [{ key: "lfo", toggle: ["off", "on"], text: "LFO", x: 53, y: 79, w: 25, h: 13 }, phaserEnd.button],
+    light: [OUT_X, 79],
+    frames: [{ x: 5, y: 17, w: 77, h: 78 }, { x: 178, y: 39, w: 73, h: 36 }],
+    labels: [["Rate", 29, 32], ["Depth", 66, 32], ["Center Freq", 110, 17], ["FeedBk", 159, 20], ["Peaks", 154, 71], ["Spread", 181, 48, "start"]],
+    lines: ["M137.5 20V95", phaserEnd.line],
+    graph: { kind: "phaser", x: 188, y: 3, w: 63, h: 34 },
+  },
+  Compressor: dynamicsPanel("Compressor", "compressor", {
+    knobs: [["attack", "Attack", 20, 3, 36], ["release", "Release", 59, 43, 33], ["threshold", "Thresh.", 97, 80, 35], ["ratio", "Ratio", 132, 119, 28], ["reference", "Ref Lvl", 168, 151, 35], ["limiter", "Limiter", 210, 193, 35]],
+    marks: [[30, 151], [24, 164], [18, 174], [15, 186], [12, 197], [9, 209], [6, 217], [4, 227], [2, 237], [1, 245]],
+    light: ["Lim Active", 220],
+  }),
+  Expander: dynamicsPanel("Expander", "expander", {
+    knobs: [["attack", "Attack", 20, 3, 36], ["release", "Release", 59, 43, 33], ["threshold", "Thresh.", 97, 80, 35], ["ratio", "Ratio", 132, 119, 28], ["gateLevel", "Gate", 172, 155, 35], ["gateHold", "Hold", 211, 194, 35]],
+    marks: [[60, 151], [48, 163], [36, 175], [30, 187], [24, 199], [18, 210], [12, 221], [9, 232], [6, 240], [3, 247]],
+    light: ["Gate active", 223],
+  }),
+  Digitizer: {
+    title: "Digitizer",
+    h: 45,
+    ports: { RateMod: [134, 29], In: [206, 33], Out: [OUT_X, 33] },
+    knobs: { RateModAtten: [156, 29, ATTEN], sampleRate: [185, 25, SMALL] },
+    lcds: { bits: [36, 26, 31, 13], sampleRate: [120, 5, 54, 13] },
+    arrows: [{ key: "bits", dir: "v", x: 70, y: 19, w: 10, h: 20 }],
+    buttons: [
+      { key: "quantOff", toggle: ["off", "on"], text: "Off", x: 8, y: 26, w: 24, h: 13 },
+      { key: "sampleOff", toggle: ["off", "on"], text: "Off", x: 92, y: 20, w: 24, h: 13 },
+    ],
+    labels: [["Quant", 18, 24], ["Bits", 52, 24], ["Sample", 103, 12], ["Rate", 185, 12]],
+    lines: inBoxOut(33).lines,
+    frames: [...inBoxOut(33).frames, { x: 3, y: 15, w: 80, h: 27 }, { x: 86, y: 3, w: 112, h: 39 }],
+  },
   InvLevShift: {
     title: "InvLevShift",
     h: 30,
@@ -1194,11 +1274,13 @@ const PANELS = {
 // the original's table.
 function knobPosition({ min, max, value, taper }) {
   if (taper === "envelope") return timePosition(value);
+  if (taper === "ratio") return ratioKnob(value);
   const at = taper === "log" ? Math.log(value / min) / Math.log(max / min) : (value - min) / (max - min);
   return Math.max(0, Math.min(1, at));
 }
 function knobValue({ min, max, taper }, at) {
   if (taper === "envelope") return timeAt(at);
+  if (taper === "ratio") return ratioAt(at);
   return taper === "log" ? min * Math.pow(max / min, at) : min + at * (max - min);
 }
 
@@ -1295,6 +1377,10 @@ const FORMATS = {
   vowel: (v) => VOWELS[Math.round(v)].name,
   semitones: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`,
   dB: (v) => `${v.toFixed(1)}dB`,
+  dBOrOff: (v) => (v >= THRESHOLD_OFF || v <= EXPANDER_OFF ? "Off" : FORMATS.wholeDB(v)),
+  squash: (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)}:1`,
+  holdTime: (v) => (v ? `${Math.round(v)}ms` : "Off"),
+  sampleHz: (v) => (v < 100 ? `${v.toFixed(2)}Hz` : v < 1000 ? `${v.toFixed(1)}Hz` : `${(v / 1000).toFixed(v < 10000 ? 3 : 2)}kHz`),
   octaveWidth: (v) => `${v.toFixed(2)}Oct`,
   tracking: (v) => (v < 0.005 ? "Off" : Math.abs(v - 1) < 0.005 ? "Key" : `x${v.toFixed(2)}`),
 };
@@ -1305,7 +1391,8 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage",
+  threshold: "dBOrOff", limiter: "dBOrOff", gateLevel: "dBOrOff", reference: "wholeDB", ratio: "squash", gateHold: "holdTime", peaks: "whole", sampleRate: "sampleHz", ...DRUM_FORMATS,
 };
 
 const TIMERS = ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay", "Smooth", "PortamentoA", "PortamentoB"];
@@ -1318,7 +1405,7 @@ function formatName(type, key) {
   if (key === "rate") format = "hz";
   if (type === "MultiEnv" && /^l\d$/.test(key)) format = "halves";
   if (type === "MultiEnv" && /^t\d$/.test(key)) format = "seconds";
-  if (type === "EnvFollower" && key === "attack") format = "fastest";
+  if (["EnvFollower", "Compressor", "Expander"].includes(type) && key === "attack") format = "fastest";
   if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
   if (key === "time" && TIMERS.includes(type)) format = "millisOrSeconds";
   if (type === "Constant" && key === "offset") format = "halves";
@@ -1330,16 +1417,23 @@ function formatName(type, key) {
 const formatParam = (type, key, value, params) => FORMATS[key === "speed" && params ? rateReading(params).format : formatName(type, key)](value);
 
 // Shown without decimals, so a drag or a typed value must not leave a fraction.
-const WHOLE = ["whole", "octaves", "bits", "vowel", "span", "grid", "noteName", "wholeDB", "stage"];
+const WHOLE = ["whole", "octaves", "bits", "vowel", "span", "grid", "noteName", "wholeDB", "stage", "dBOrOff"];
 const isWholeParam = (key) => WHOLE.includes(FORMAT_BY_KEY[key]);
 const PHASE_STEP = 360 / 128;
-const roundParam = (key, v) => (key === "phase" ? Math.round(v / PHASE_STEP) * PHASE_STEP : isWholeParam(key) ? Math.round(v) : key === "partialRange" ? Math.round(v * 2) / 2 : v);
+const HOLD_STEP = 4; // ms
+function roundParam(key, v) {
+  if (key === "phase") return Math.round(v / PHASE_STEP) * PHASE_STEP;
+  if (key === "partialRange") return Math.round(v * 2) / 2;
+  if (key === "gateHold") return Math.round(v / HOLD_STEP) * HOLD_STEP;
+  if (key === "ratio") return nearestRatio(v);
+  return isWholeParam(key) ? Math.round(v) : v;
+}
 const isTypedParam = (key) => !["vowel", "noteName", "stage"].includes(FORMAT_BY_KEY[key]); // these have names, not numbers
 
 // ─── Knob arrows ────────────────────────────────────────────────────────────
 
 const SEMITONE = Math.pow(2, 1 / 12);
-const BY_RATIO = ["hz", "seconds", "fastest", "millisOrSeconds", "ratio"];
+const BY_RATIO = ["hz", "seconds", "fastest", "millisOrSeconds", "ratio", "sampleHz"];
 const DRAG_STEPS = 140; // a knob's travel in pixels
 
 // Where one click on a knob's arrows takes it. Tuning moves by a semitone or a
@@ -1354,6 +1448,8 @@ function stepKnob(type, key, params, dir) {
   if (key === "speed") return clamp(dir > 0 ? Math.floor(value + 1e-6) + 1 : Math.ceil(value - 1e-6) - 1);
   if (key === "phase") return clamp(value + dir * PHASE_STEP);
   if (taper === "envelope") return stepTime(value, dir);
+  if (taper === "ratio") return stepRatioTable(value, dir);
+  if (key === "gateHold") return clamp(value + dir * HOLD_STEP);
   if (BY_RATIO.includes(formatName(type, key))) {
     const next = value * Math.pow(max / min, dir / 127);
     if (taper === "log") return clamp(next);
