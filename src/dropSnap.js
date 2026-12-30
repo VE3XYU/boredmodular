@@ -3,9 +3,9 @@ import { MODULE_WIDTH, getModuleHeight } from "./moduleLayout";
 // Magnetic distance for drop-snap. If a dropped module's bbox (inflated by
 // this margin on all sides) overlaps another module's bbox, the dropped
 // module snaps edge to edge with that neighbour. Far drops keep
-// their exact cursor position. Roughly the height of a single knob row, so
-// the user has to mean it.
-const SNAP_MARGIN = 22;
+// their exact cursor position. Small enough that two modules can stand close
+// together without touching.
+const SNAP_MARGIN = 8;
 
 // Snap will never shove a module sideways by more than this. Roughly one
 // centimetre at 96 DPI, so a misaligned column to either side does not
@@ -20,32 +20,24 @@ function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
-// Find the nearest above-neighbour and nearest below-neighbour for a dropped
-// module: modules in its column (whose bbox overlaps the dropped one after
-// inflating that by SNAP_MARGIN) split by whether their centre.y is above or
-// below the dropped centre.y. Either side may be null.
+// The nearest module above a dropped one and the nearest below it, in its
+// column, going by their centres. Either may be null. `near` says that it is
+// within SNAP_MARGIN of the dropped one, or overlaps it.
 function findColumnNeighbours(dragged, others) {
-  const ix = dragged.x - SNAP_MARGIN;
-  const iy = dragged.y - SNAP_MARGIN;
-  const iw = dragged.w + 2 * SNAP_MARGIN;
-  const ih = dragged.h + 2 * SNAP_MARGIN;
   const dcy = dragged.y + dragged.h / 2;
   let above = null;
   let below = null;
-  let aboveDist = Infinity;
-  let belowDist = Infinity;
   for (const o of others) {
-    const ow = MODULE_WIDTH;
-    const oh = getModuleHeight(o.type, o.params);
-    if (!sameColumn(o, dragged) || !rectsOverlap(ix, iy, iw, ih, o.x, o.y, ow, oh)) continue;
-    const ocy = o.y + oh / 2;
-    if (ocy < dcy) {
-      const d = dcy - ocy;
-      if (d < aboveDist) { above = { mod: o, h: oh }; aboveDist = d; }
-    } else {
-      const d = ocy - dcy;
-      if (d < belowDist) { below = { mod: o, h: oh }; belowDist = d; }
-    }
+    if (!sameColumn(o, dragged)) continue;
+    const h = getModuleHeight(o.type, o.params);
+    const dist = Math.abs(o.y + h / 2 - dcy);
+    const near = rectsOverlap(
+      dragged.x - SNAP_MARGIN, dragged.y - SNAP_MARGIN, dragged.w + 2 * SNAP_MARGIN, dragged.h + 2 * SNAP_MARGIN,
+      o.x, o.y, MODULE_WIDTH, h,
+    );
+    if (o.y + h / 2 < dcy) {
+      if (!above || dist < above.dist) above = { mod: o, h, dist, near };
+    } else if (!below || dist < below.dist) below = { mod: o, h, dist, near };
   }
   return { above, below };
 }
@@ -65,32 +57,25 @@ function makeRoom(column, delta) {
   return pushed;
 }
 
-// Where a dropped module lands in the column at `x`: against the module above
-// or below it, or null if neither is in range. When both above and below neighbours exist (the sandwich
-// case), the dropped module's top aligns with the above's bottom, and the
-// modules under it in its column make room. Where they end up is in `pushed`,
-// a Map of id to y. `under` says that it is against the module above.
+// Where a dropped module lands in the column at `x`: under the module above it
+// if that is in range, otherwise on top of the one below, or null if neither is.
+// It never lands on a module: it stays clear of the one above, and the ones under
+// it in its column make room. Where they end up is in `pushed`, a Map of id to y.
+// `under` says that it is against the module above.
 function snapInColumn(x, y, h, others) {
   const { above, below } = findColumnNeighbours({ x, y, w: MODULE_WIDTH, h }, others);
-  if (!above && !below) return null;
+  const target = above?.near ? above : below?.near ? below : null;
+  if (!target || Math.abs(target.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
 
-  if (above && below) {
-    const snapX = above.mod.x;
-    if (Math.abs(snapX - x) > MAX_SNAP_X_SHIFT) return null;
-    const snapY = above.mod.y + above.h;
-    const cBottom = snapY + h;
-    const delta = Math.max(0, cBottom - below.mod.y);
-    const under = others.filter((o) => sameColumn(o, { x: snapX }) && o.y >= below.mod.y);
-    return { x: snapX, y: snapY, pushed: makeRoom(under, delta), under: true };
+  const ceiling = above ? above.mod.y + above.h : -Infinity;
+  const snapX = target.mod.x;
+  const snapY = target === above ? ceiling : Math.max(ceiling, below.mod.y - h);
+  let pushed = new Map();
+  if (below) {
+    const column = others.filter((o) => sameColumn(o, { x: snapX }) && o.y >= below.mod.y);
+    pushed = makeRoom(column, Math.max(0, snapY + h - below.mod.y));
   }
-
-  if (above) {
-    if (Math.abs(above.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
-    return { x: above.mod.x, y: above.mod.y + above.h, pushed: new Map(), under: true };
-  }
-  // below only
-  if (Math.abs(below.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
-  return { x: below.mod.x, y: below.mod.y - h, pushed: new Map() };
+  return { x: snapX, y: snapY, pushed, under: snapY === ceiling };
 }
 
 // The spot edge to edge with the nearest module beside a dropped one, their tops
