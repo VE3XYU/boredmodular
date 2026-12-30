@@ -1,6 +1,6 @@
 import AudioEngine from "./AudioEngine";
 import { getModuleHeight, getPortPosition } from "./moduleLayout";
-import { MODULE_DEFS } from "./moduleDefs";
+import { MODULE_DEFS, getPortColor } from "./moduleDefs";
 import { isWholeParam } from "./modulePanels";
 import { fakeContext } from "./testAudio";
 
@@ -116,6 +116,7 @@ test("Rel Vel sits where the manual has it, and Bend is a whole number that fits
   expect(getPortPosition({ type: "Keyboard", x: 0, y: 0, params: kbd.params }, "RelVel", true)).toMatchObject({ x: 244, y: 14 });
   expect(getModuleHeight("Keyboard", kbd.params)).toBe(75); // or it would cover its neighbour in saved patches
   expect(MODULE_DEFS.Keyboard.outputs).toEqual(["Note", "Gate", "Vel", "RelVel"]);
+  expect(getPortColor("RelVel", "output", "Keyboard")).toBe(getPortColor("Vel", "output", "Keyboard"));
   expect(kbd.params.bend).toMatchObject({ value: 2, min: 0, max: 24 });
   expect(isWholeParam("bend")).toBe(true);
 });

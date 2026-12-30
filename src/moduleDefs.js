@@ -1020,7 +1020,7 @@ function getPortSignalType(portName, kind, moduleType) {
   if (kind === "output") {
     if (portName === "Slv") return "slave";
     if (portName === "Gate" || portName === "Clk24" || portName === "Clk4" || portName === "Sync") return "logic";
-    if (portName === "Note" || portName === "Vel" || portName === "Env") return "control";
+    if (portName === "Note" || portName === "Vel" || portName === "RelVel" || portName === "Env") return "control";
     return "audio";
   }
   if (kind === "input") {
