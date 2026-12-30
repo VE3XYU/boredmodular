@@ -1251,11 +1251,11 @@ const PANELS = {
     title: "Keyboard",
     // The top 30 match the manual; the playable keys underneath are ours.
     h: 75,
-    ports: { Note: [130, 14], Gate: [168, 14], Vel: [206, 14] },
-    lcds: { octave: [4, 42, 24, 13] },
-    arrows: [{ key: "octave", dir: "h", x: 6, y: 58, w: 20, h: 10 }],
-    labels: [["Note", 121, 18, "end"], ["Gate", 160, 18, "end"], ["Vel", 197, 18, "end"], ["Oct", 16, 39]],
-    piano: { x: 33, y: 30, w: 218, h: 40 },
+    ports: { Note: [130, 14], Gate: [168, 14], Vel: [206, 14], RelVel: [OUT_X, 14] },
+    lcds: { octave: [4, 42, 24, 13], bend: [227, 42, 24, 13] },
+    arrows: [{ key: "octave", dir: "h", x: 6, y: 58, w: 20, h: 10 }, { key: "bend", dir: "h", x: 229, y: 58, w: 20, h: 10 }],
+    labels: [["Note", 121, 18, "end"], ["Gate", 160, 18, "end"], ["Vel", 197, 18, "end"], ["Rel", 235, 13, "end"], ["vel", 235, 22, "end"], ["Oct", 16, 39], ["Bend", 239, 39]],
+    piano: { x: 32, y: 30, w: 192, h: 40 },
   },
   Output: {
     title: "Output",
@@ -1390,7 +1390,7 @@ const DRUM_FORMATS = {
   filterDecay: "seconds", bendDecay: "seconds",
 };
 const FORMAT_BY_KEY = {
-  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole",
+  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole", bend: "whole",
   baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage",
   threshold: "dBOrOff", limiter: "dBOrOff", gateLevel: "dBOrOff", reference: "wholeDB", ratio: "squash", gateHold: "holdTime", peaks: "whole", sampleRate: "sampleHz", ...DRUM_FORMATS,
 };

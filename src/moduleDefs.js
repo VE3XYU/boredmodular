@@ -733,7 +733,7 @@ const MODULE_DEFS = {
     category: "io",
     color: "#777",
     inputs: [],
-    outputs: ["Note", "Gate", "Vel"],
+    outputs: ["Note", "Gate", "Vel", "RelVel"],
     modInputs: [],
     description: "Keyboard - Play notes with keys",
   },

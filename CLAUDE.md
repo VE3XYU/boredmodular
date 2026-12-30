@@ -44,6 +44,8 @@ src/
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
 ├── envelopeTimes.js          # The 128 positions of an envelope's time knob, and the shapes of its stages
 ├── lfoRates.js               # LFO rates: from a knob position to Hz or a ratio, and back; engine and panels share it
+├── keyTracker.js             # Which keys are down, from the computer, the piano under a Keyboard or MIDI, and the pedal and pitch wheel
+├── midiInput.js              # MIDI devices and their messages, passed on to the key tracker
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers, FilterF and Phaser do to a frequency; engine and graphs share it
@@ -154,6 +156,9 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale; below 3, `migrateTriggers` gives gates a cable to `Gate` or `Trig`; below 4, `migrateClocks` moves clock cables to the output that sounds the same, and cuts off steps a `Sync` never let play; below 5, `migrateLfos` turns an LFO's `rate` in Hz into `speed` and `range`.
 - `Gate` is a `ConstantSourceNode`, 0 or 1. A sequencer's gate stays up for 60 ms, EventSeq's for 20 ms.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
+- **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`. The engine passes what the tracker reports to each Keyboard (`_onKey`). New modules that need keys listen there too. A key is a source and a note, so the same note from MIDI and the computer is two keys.
+- MIDI notes are `exact`: `octave` does not move them. `off` comes after `up` while the pedal is down.
+- The pitch wheel is a source of its own, added to `Note` and to KBT (`_updateBend`), so it never disturbs the note.
 
 **Keyboard tracking (KBT)** on `FilterD`, `FilterF`, `LFOA` and `LFOB` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which sets one shared source (`_keyboardSignal`). It feeds each module's pitch processor through a gain that the `kbt` knob sets. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
 
@@ -220,6 +225,6 @@ When adding a module that needs sync between params, extend this method.
 
 ## Known limitations (for future work)
 
-- **No MIDI input** — pitch comes from `Keyboard` (computer keys) and sequencers only.
+- **MIDI input** covers notes, velocities, the sustain pedal and pitch bend. No clock, channel choice or controllers on knobs. Safari has no MIDI.
 - **Zoom is not saved** — 25% to 300% in steps of 5% (`canvasView.js`), back at 100% on every visit.
 - **Connection type checking is minimal** — any output can connect to any input that isn't already filled. Audio-into-modulation usually works but may sound surprising.

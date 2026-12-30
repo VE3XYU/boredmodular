@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import AudioEngine from "./AudioEngine";
 import BoredModularEmulator from "./BoredModularEmulator";
 import { ModuleIcon } from "./ModuleToolbar";
 import { MODULE_DEFS, TOOLBAR_GROUPS } from "./moduleDefs";
@@ -123,5 +124,70 @@ describe("in the app", () => {
     expect(hint().textContent).toContain(MODULE_DEFS.Keyboard.description);
     await fire(icon("Keyboard"), "mouseout");
     expect(hint()).toBeNull();
+  });
+
+  describe("keys", () => {
+    let heard;
+    beforeEach(async () => {
+      heard = jest.spyOn(AudioEngine.prototype, "_onKey");
+      await fire(icon("Keyboard"), "click");
+    });
+    const events = () => heard.mock.calls.splice(0).map(([e]) => [e.type, e.source, e.note]);
+    const press = (type, key) => act(() => { window.dispatchEvent(new KeyboardEvent(type, { key })); });
+
+    test("the computer keyboard plays through the key tracker, once per press", () => {
+      press("keydown", "a");
+      press("keydown", "a");
+      expect(events()).toEqual([["on", "keys", 60]]);
+      press("keyup", "a");
+      expect(events()).toEqual([["up", "keys", 60], ["off", "keys", 60]]);
+    });
+
+    test("leaving the window lets the computer's keys go", () => {
+      press("keydown", "a");
+      events();
+      act(() => { window.dispatchEvent(new Event("blur")); });
+      expect(events()).toEqual([["up", "keys", 60], ["off", "keys", 60]]);
+    });
+
+    test("the piano plays its own Keyboard only", async () => {
+      const key = [...container.querySelectorAll("[data-module] rect")].find((r) => r.getAttribute("fill") === "#ddd" && r.style.cursor === "pointer");
+      await fire(key, "mousedown");
+      const [on] = heard.mock.calls.splice(0).map(([e]) => e);
+      expect(on).toMatchObject({ type: "on", note: 60 });
+      expect(on.source).toBe(`piano:${on.target}`);
+      await fire(key, "mouseup");
+      expect(events().map(([type]) => type)).toEqual(["up", "off"]);
+    });
+  });
+
+  describe("the MIDI button", () => {
+    const button = () => container.querySelector("[data-midi]");
+    afterEach(() => { delete navigator.requestMIDIAccess; });
+
+    test("turns MIDI on, shows what is connected, and turns it off", async () => {
+      const device = { id: "a", name: "Tiny Keys", state: "connected", close() {} };
+      navigator.requestMIDIAccess = async () => ({ inputs: new Map([["a", device]]) });
+      expect(button().textContent).toBe("MIDI: off");
+      await fire(button(), "click");
+      expect(button().textContent).toBe("MIDI: Tiny Keys");
+      expect(button().getAttribute("aria-pressed")).toBe("true");
+      const heard = jest.spyOn(AudioEngine.prototype, "_onKey");
+      act(() => device.onmidimessage({ data: Uint8Array.of(0x90, 64, 127) }));
+      expect(heard).toHaveBeenCalledWith(expect.objectContaining({ type: "on", note: 64, velocity: 1 }));
+      await fire(button(), "click");
+      expect(button().textContent).toBe("MIDI: off");
+      expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ type: "off", note: 64 }));
+    });
+
+    test.each([
+      ["with no device", async () => ({ inputs: new Map() }), "MIDI: no device"],
+      ["when blocked", async () => { throw Object.assign(new Error(), { name: "NotAllowedError" }); }, "MIDI: blocked"],
+      ["without MIDI in the browser", undefined, "MIDI: not in this browser"],
+    ])("says so %s", async (_, request, text) => {
+      if (request) navigator.requestMIDIAccess = request;
+      await fire(button(), "click");
+      expect(button().textContent).toBe(text);
+    });
   });
 });
