@@ -32,8 +32,13 @@ const steps = (on, y) => on.map((lit, i) => ({ d: box(-10 + i * 5.2, y, 4, 4), f
 const bars = (heights) => ({ d: heights.map((h, i) => box(-10 + i * 5.2, 8 - h, 4, h)).join(""), fill: true });
 const notes = (ys, t) => [{ d: ys.map((y, i) => box(-11 + i * 3.8, y, 3.2, 2.4)).join(""), fill: true }, { t, x: 8, y: 9, s: 14 }];
 
+const keys = { d: [-9, -5, -1, 3, 7].map((y) => box(-11, y, 10, 2.4)).join(""), fill: true };
+
 const ICONS = {
-  Keyboard: [{ d: [-9, -5, -1, 3, 7].map((y) => box(-11, y, 10, 2.4)).join(""), fill: true }, { t: "V", x: 6, y: 5, s: 16 }],
+  Keyboard: [keys, { t: "V", x: 6, y: 5, s: 16 }],
+  KeyboardPatch: [keys, { t: "P", x: 6, y: 5, s: 16 }],
+  NoteDetect: [{ d: [-9, -5, 3, 7].map((y) => box(-11, y, 10, 2.4)).join(""), fill: true }, { d: box(-11, -1, 10, 2.4), fill: true, color: RED }, { d: "M10 0.2H2M5 -2.8L2 0.2L5 3.2", color: RED }],
+  KeybSplit: [keys, { d: "M1 0.2H11", dash: true, color: BLUE }, { d: "M6 -2.5V-9M3.5 -6.5L6 -9L8.5 -6.5M6 3V9M3.5 6.5L6 9L8.5 6.5" }],
   Output: [{ d: "M-11 -3H-8L-4 -8V8L-8 3H-11Z", fill: true }, { d: "M-1.5 -4Q1 0 -1.5 4M1 -7Q5 0 1 7" }, { t: "2", x: 8, y: 5, s: 16 }],
 
   MasterOsc: letter("M", INK),

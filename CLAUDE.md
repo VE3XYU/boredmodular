@@ -94,7 +94,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (101 total, by category)
+### Modules (104 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
@@ -105,7 +105,7 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 - **Effects** (16): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`, `SampleHold`, `Phaser`, `Compressor`, `Expander`, `Digitizer`
 - **Control** (10): `Constant`, `Smooth`, `PortamentoA`, `PortamentoB`, `NoteScaler`, `NoteQuant`, `KeyQuant`, `PartialGen`, `ControlMixer`, `NoteVelScal`
 - **Logic** (10): `PosEdgeDelay`, `NegEdgeDelay`, `Pulse`, `LogicDelay`, `LogicInv`, `LogicProc`, `CompareLev`, `CompareAB`, `ClkDiv`, `ClkDivFix`
-- **I/O** (2): `Keyboard` (playable), `Output`
+- **I/O** (5): `Keyboard` (playable), `KeyboardPatch` (latest key, one gate), `NoteDetect`, `KeybSplit`, `Output`
 
 ### Port semantics
 
@@ -156,7 +156,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale; below 3, `migrateTriggers` gives gates a cable to `Gate` or `Trig`; below 4, `migrateClocks` moves clock cables to the output that sounds the same, and cuts off steps a `Sync` never let play; below 5, `migrateLfos` turns an LFO's `rate` in Hz into `speed` and `range`.
 - `Gate` is a `ConstantSourceNode`, 0 or 1. A sequencer's gate stays up for 60 ms, EventSeq's for 20 ms.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
-- **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`. The engine passes what the tracker reports to each Keyboard (`_onKey`). New modules that need keys listen there too. A key is a source and a note, so the same note from MIDI and the computer is two keys.
+- **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`. The engine passes what the tracker reports to each Keyboard and to every module with a `hearKey` method, such as KeyboardPatch and NoteDetect (`_onKey`). Those hear computer and piano keys at the pitch their Keyboard plays (`_heardNote`). A key is a source and a note, so the same note from MIDI and the computer is two keys.
 - MIDI notes are `exact`: `octave` does not move them. `off` comes after `up` while the pedal is down.
 - The pitch wheel is a source of its own, added to `Note` and to KBT (`_updateBend`), so it never disturbs the note.
 

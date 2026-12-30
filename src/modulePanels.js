@@ -1257,6 +1257,29 @@ const PANELS = {
     labels: [["Note", 121, 18, "end"], ["Gate", 160, 18, "end"], ["Vel", 197, 18, "end"], ["Rel", 235, 13, "end"], ["vel", 235, 22, "end"], ["Oct", 16, 39], ["Bend", 239, 39]],
     piano: { x: 32, y: 30, w: 192, h: 40 },
   },
+  KeyboardPatch: {
+    title: "KeyboardPatch",
+    h: 45,
+    ports: { Note: [48, 33], Gate: [110, 33], Vel: [172, 33], RelVel: [234, 33] },
+    labels: [["Latest note", 47, 24], ["Patch gate", 111, 24], ["Latest", 172, 13], ["vel on", 172, 24], ["Latest", 234, 13], ["rel vel", 234, 24]],
+  },
+  NoteDetect: {
+    title: "NoteDetect",
+    h: 30,
+    ports: { Gate: [188, 14], Vel: [216, 14], RelVel: [OUT_X, 14] },
+    knobs: { note: [143, 14, SMALL] },
+    lcds: { note: [99, 8, 30, 13] },
+    labels: [["Gate", 179, 18, "end"], ["V", 207, 18, "end"], ["R", 235, 18, "end"]],
+  },
+  KeybSplit: {
+    title: "KeybSplit",
+    h: 45,
+    ...BELOW_TITLE,
+    ports: { NoteIn: [206, 8], GateIn: [206, 21], VelIn: [206, 34], Note: [OUT_X, 8], Gate: [OUT_X, 21], Vel: [OUT_X, 34] },
+    knobs: { lower: [102, 25, SMALL], upper: [141, 25, SMALL] },
+    lcds: { lower: [56, 19, 30, 13], upper: [158, 19, 30, 13] },
+    labels: [["Lower", 102, 12], ["Upper", 142, 12], ["Note", 225, 12], ["Gate", 225, 25], ["Vel", 225, 38]],
+  },
   Output: {
     title: "Output",
     h: 45,
@@ -1391,7 +1414,7 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole", bend: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage",
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", note: "noteName", lower: "noteName", upper: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage",
   threshold: "dBOrOff", limiter: "dBOrOff", gateLevel: "dBOrOff", reference: "wholeDB", ratio: "squash", gateHold: "holdTime", peaks: "whole", sampleRate: "sampleHz", ...DRUM_FORMATS,
 };
 

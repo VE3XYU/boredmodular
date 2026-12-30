@@ -368,7 +368,7 @@ function PianoKeys({ piano, onPlay, onRelease }) {
       stroke={k.black ? "#000" : "#999"}
       strokeWidth={0.5}
       style={{ cursor: "pointer" }}
-      onMouseDown={(e) => { e.stopPropagation(); onPlay(k.note); }}
+      onMouseDown={(e) => { e.stopPropagation(); if (e.button === 0) onPlay(k.note); }}
       onMouseUp={(e) => { e.stopPropagation(); onRelease(k.note); }}
       onMouseLeave={() => onRelease(k.note)}
     />
@@ -622,7 +622,7 @@ const ModuleNode = memo(function ModuleNode({
       {panel.rateLight && <RateLight x={panel.rateLight[0]} y={panel.rateLight[1]} readHigh={readHigh} />}
 
       {panel.piano && (
-        <PianoKeys piano={panel.piano} onPlay={(n) => engine.current.keys.down(`piano:${id}`, n, { target: id })} onRelease={(n) => engine.current.keys.up(`piano:${id}`, n)} />
+        <PianoKeys piano={panel.piano} onPlay={(n) => engine.current.keys.down(`piano:${id}:`, n, { target: id })} onRelease={(n) => engine.current.keys.up(`piano:${id}:`, n)} />
       )}
       {seq && type !== "NoteSeqB" && <StepLights step={step} seq={seq} />}
       {type === "EventSeq" && (
