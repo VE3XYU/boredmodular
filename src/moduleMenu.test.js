@@ -86,6 +86,11 @@ describe("in the app", () => {
   const items = (menu) => [...menu.querySelectorAll('[role="menuitem"]')];
   const placing = () => container.querySelector("[data-placing]");
   const modules = () => [...container.querySelectorAll("[data-module]")];
+  // Where the first module's top left corner is on the page.
+  const place = () => {
+    const [x, y, scale] = svg().querySelector("[data-canvas]").getAttribute("transform").match(/-?[\d.]+/g).map(Number);
+    return modules()[0].getAttribute("transform").match(/-?[\d.]+/g).map((v, i) => Math.round((i ? y : x) + v * scale));
+  };
   const rightClick = (init) => fire(background(), "contextmenu", { button: 2, clientX: 300, clientY: 200, ...init });
   const choose = async (group, title) => {
     await rightClick();
@@ -116,7 +121,7 @@ describe("in the app", () => {
     await fire(placing(), "mousedown", { clientX: 420, clientY: 310 });
     expect(modules()).toHaveLength(1);
     expect(modules()[0].textContent).toContain(PANELS.RingMod.title);
-    expect(modules()[0].outerHTML).toMatch(/translate\(420,? ?310\)/);
+    expect(place()).toEqual([420, 310]);
     expect(placing()).toBeNull();
   });
 

@@ -112,18 +112,18 @@ function ModuleMenu({ at, onPick, onClose }) {
 
 // Covers the canvas while a chosen module waits for its place. Like the cable
 // preview, the outline follows the pointer without rendering the app again.
-function PlacingOverlay({ type, mousePosRef, zoom, onPlace }) {
+function PlacingOverlay({ type, mousePosRef, scale, onPlace }) {
   const outline = useRef(null);
   useEffect(() => {
     let raf = 0;
     const tick = () => {
       const { x, y } = mousePosRef.current;
-      outline.current?.setAttribute("transform", `translate(${x} ${y}) scale(${zoom})`);
+      outline.current?.setAttribute("transform", `translate(${x} ${y}) scale(${scale})`);
       raf = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, [mousePosRef, zoom]);
+  }, [mousePosRef, scale]);
 
   return (
     <g>

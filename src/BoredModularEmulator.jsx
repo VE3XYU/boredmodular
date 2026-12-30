@@ -4,7 +4,7 @@ import AudioEngine from "./AudioEngine";
 import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateFilter, migrateLfos, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
-import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
+import { MAX_ZOOM, MIN_ZOOM, keepInView, scaleOf, stepZoom, toCanvas, zoomAt } from "./canvasView";
 import { MODULE_DEFS, SEQ_TYPES, SIGNAL_TYPE_COLORS, getPortSignalType } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
 import { applyDropSnap, resolveDropSnap } from "./dropSnap";
@@ -1837,13 +1837,13 @@ export default function BoredModularEmulator() {
       >
         {/* Grid pattern */}
         <defs>
-          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${scaleOf(view)})`}>
             <circle cx="20" cy="20" r="0.8" fill="#1a1a1e" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#grid)" style={{ cursor: isPanning ? "grabbing" : cableDrag ? "default" : "grab" }} />
 
-        <g data-canvas transform={`translate(${view.x}, ${view.y}) scale(${view.zoom})`}>
+        <g data-canvas transform={`translate(${view.x}, ${view.y}) scale(${scaleOf(view)})`}>
           {/* Modules (rendered first, behind cables) */}
           {modules.map((m) => (
             <ModuleNode
@@ -1890,7 +1890,7 @@ export default function BoredModularEmulator() {
           </g>
         )}
 
-        {placing && <PlacingOverlay type={placing} mousePosRef={mousePosRef} zoom={view.zoom} onPlace={placeModule} />}
+        {placing && <PlacingOverlay type={placing} mousePosRef={mousePosRef} scale={scaleOf(view)} onPlace={placeModule} />}
       </svg>
 
       </div>
