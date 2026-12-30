@@ -21,6 +21,7 @@ import {
   migratePosition,
   sliderAsKnob,
 } from "./moduleLayout";
+import { ModuleMenu, PlacingOverlay } from "./ModuleMenu";
 import { ModuleToolbar, TOOLBAR_H } from "./ModuleToolbar";
 import {
   ArrowPair,
@@ -840,6 +841,8 @@ export default function BoredModularEmulator() {
   const mousePosRef = useRef({ x: 0, y: 0 });
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 }); // see canvasView.js
   const [isPanning, setIsPanning] = useState(false);
+  const [menuAt, setMenuAt] = useState(null); // window position of the right-click menu
+  const [placing, setPlacing] = useState(null); // type chosen there, waiting for its place
   const panStart = useRef({ x: 0, y: 0, ox: 0, oy: 0 });
   const [audioStarted, setAudioStarted] = useState(false);
   const [keyHeld, setKeyHeld] = useState(false);
@@ -1457,6 +1460,49 @@ export default function BoredModularEmulator() {
     };
   }, []);
 
+  // Right-click on the background. On a Mac, a Ctrl-click has already begun a
+  // pan by now, and its mouseup may never come.
+  const handleContextMenu = useCallback((e) => {
+    if (e.target.closest("[data-canvas]")) return;
+    e.preventDefault();
+    setIsPanning(false);
+    setPlacing(null);
+    setMenuAt({ x: e.clientX, y: e.clientY });
+  }, []);
+  const closeMenu = useCallback(() => setMenuAt(null), []);
+
+  // The outline starts where the menu was clicked: the canvas has not seen the
+  // pointer move since the menu covered it.
+  const handleMenuPick = (type, e) => {
+    const rect = refreshSvgRect();
+    mousePosRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    setMenuAt(null);
+    setPlacing(type);
+  };
+  const placeModule = (e) => {
+    const rect = refreshSvgRect();
+    const at = toCanvas({ x: e.clientX - rect.left, y: e.clientY - rect.top }, view);
+    setPlacing(null);
+    addModuleAt(placing, at.x, at.y);
+  };
+
+  // Escape, or a press anywhere but on the canvas, calls the placement off.
+  useEffect(() => {
+    if (!placing && !menuAt) return;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      setMenuAt(null);
+      setPlacing(null);
+    };
+    const onDown = (e) => { if (!svgRef.current.contains(e.target)) setPlacing(null); };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown, true);
+    };
+  }, [placing, menuAt]);
+
   const handleSvgMouseDown = useCallback(
     (e) => {
       if (e.target === svgRef.current || e.target.tagName === "rect") {
@@ -1857,6 +1903,7 @@ export default function BoredModularEmulator() {
         onMouseDown={handleSvgMouseDown}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
         onDrop={handleSidebarDrop}
+        onContextMenu={handleContextMenu}
       >
         {/* Grid pattern */}
         <defs>
@@ -1912,9 +1959,13 @@ export default function BoredModularEmulator() {
             </text>
           </g>
         )}
+
+        {placing && <PlacingOverlay type={placing} mousePosRef={mousePosRef} zoom={view.zoom} onPlace={placeModule} />}
       </svg>
 
       </div>
+
+      {menuAt && <ModuleMenu key={`${menuAt.x},${menuAt.y}`} at={menuAt} onPick={handleMenuPick} onClose={closeMenu} />}
 
       {/* Zoom the canvas */}
       <div

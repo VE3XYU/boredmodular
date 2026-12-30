@@ -104,7 +104,6 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 **App**
 
-- **A right-click menu for placing modules faster** (Ctrl-click on a Mac; Matthew asked for it on 2026-12-30). As in the original (manual v3.0, page 24): right-click the background, pick a module from its group, and the cursor gets a plus sign. Click where the module should go.
 - Renaming a module (manual v3.0, page 24), MIDI input, a favicon, and remembering zoom between visits.
 - `examples/dx7-bell.json` uses `PitchMod` on OscB, which is now `Pitch1`, so its keyboard does not control the pitch.
 - Not tested: Safari, Firefox, touch screens.
