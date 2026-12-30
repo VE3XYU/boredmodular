@@ -2,7 +2,7 @@
   "_readme": "Clocks and sequencers as real signals in cables. As soon as it loads you should hear a kick on every beat, a tick between, a bass line whose filter buzzes, and a high blip with a rhythm of its own. Check: (1) the beat is steady, also while you drag modules; (2) the kick's clock goes through OnOff: switch it off and only the kick and tick stop; (3) press a key (A to K): the clock starts again, and kick and bass go back to step 1; (4) the high blip is clocked by an ordinary LFO: turn its Rate and it follows; its sequence resets itself after 6 steps, through a cable from its own Out2; (5) CtrlSeq runs from the 24 output, 6 times as fast as the others; (6) switch ClkGen off and on: everything it drives starts from step 1; (7) mute ClkGen: only the blip goes on.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 4,
+  "signalVersion": 5,
   "modules": [
     {
       "id": "mod_1",
@@ -151,7 +151,8 @@
       "x": 20,
       "y": 535,
       "params": {
-        "rate": 3,
+        "speed": 90.714,
+        "range": "lo",
         "waveform": "square"
       }
     },

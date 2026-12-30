@@ -156,6 +156,7 @@ const loaded = async (modules, cables) => {
     await engine.createModule(m.id, m.type);
     Object.entries(m.params || {}).forEach(([k, v]) => engine.setParam(m.id, k, raw(v)));
   }
+  engine.modules.get("l").node.processor = null; // the LFO at rest, at 0
   out.connections.forEach((c) => expect(engine.connect(c.fromId, c.fromPort, c.toId, c.toPort)).toBe(true));
   return (id, note) => {
     engine.modules.get("k").playNote(note);

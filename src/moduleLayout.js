@@ -39,6 +39,7 @@ function layoutStrip(def, params, panel, top) {
     ...Object.keys(panel.scrolls || {}),
     ...Object.keys(panel.sliders || {}),
     ...(panel.buttons || []).map((b) => b.key),
+    ...Object.values(panel.units || {}),
   ]);
   const placedPorts = panel.ports || {};
   let x = STRIP_GAP;

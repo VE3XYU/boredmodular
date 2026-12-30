@@ -1,3 +1,4 @@
+import { masterRate, positionOf } from "./lfoRates";
 import { E4_FREQ } from "./units";
 
 // Patches saved without a pitchVersion come from when a note replaced an
@@ -65,8 +66,9 @@ export function migratePitch(patch) {
 // everywhere (docs/SIGNALS.md). Each LFO's Amt and the knob on the input it
 // feeds are set so that together they move the target as far as before.
 
-// 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks).
-export const SIGNAL_VERSION = 4;
+// 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks),
+// 5 is LFO rates (migrateLfos).
+export const SIGNAL_VERSION = 5;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -347,4 +349,56 @@ export function migrateClocks(patch) {
       return { ...m, params: { ...m.params, steps: Math.min(readParam(m, "steps", 16), reached) } };
     }),
   };
+}
+
+// ─── LFOs with the manual's rates ───────────────────────────────────────────
+// `rate` was in Hz, times 0.1 or 0.01 in LFOA's Lo and Sub. Now `speed` is a
+// knob position in one of the manual's ranges, and the LFO keeps its speed.
+
+const OLD_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
+const OLD_WAVES = ["sine", "sawtooth", "square", "triangle"];
+
+// RandomGen was white noise through a lowpass at `smoothing` Hz, which set its
+// pace and left little of its level. Now it fills the scale, so its Amt comes
+// down by the ratio of the two loudnesses (rms), at a sample rate of 48 kHz.
+const oldRandomLevel = (cutoff) => 1.225 * Math.sqrt((1.66 * cutoff) / 24000);
+
+export function migrateLfos(patch) {
+  if (patch.signalVersion >= 5) return patch;
+  const convert = (m) => {
+    if (!LFO_TYPES.has(m.type)) return m;
+    const { rate, smoothing, phase, range, waveform, ...params } = m.params || {};
+    if (m.type === "RandomGen") {
+      const cutoff = Math.max(0.5, readParam(m, "smoothing", 5));
+      const speed = Math.max(0, Math.min(127, positionOf(cutoff, "lo")));
+      return { ...m, params: { ...params, speed, amount: Math.min(1, readParam(m, "amount", 1) * oldRandomLevel(cutoff)) } };
+    }
+    const own = m.type === "LFOA" ? saved(range) || "hi" : "lo";
+    const hz = Math.max(0.05, Math.min(40, readParam(m, "rate", 2))) * (m.type === "LFOA" ? OLD_RANGES[own] || 1 : 1);
+    const fits = (r) => hz >= masterRate(0, r) * 0.999 && hz <= masterRate(127, r);
+    const now = [own, "lo", "hi", "sub"].find((r) => OLD_RANGES[r] && fits(r)) || "sub";
+    const wave = OLD_WAVES.includes(saved(waveform)) ? saved(waveform) : "sine";
+    const turned = readParam(m, "phase", 0);
+    return {
+      ...m,
+      params: {
+        ...params,
+        speed: Math.max(0, Math.min(127, positionOf(hz, now))),
+        range: now,
+        waveform: wave,
+        ...(m.type === "LFOA" ? { phase: turned >= 180 ? turned - 360 : turned } : {}),
+      },
+    };
+  };
+  const lfoa = new Set(patch.modules.filter((m) => m.type === "LFOA").map((m) => m.id));
+  const seen = new Set();
+  const connections = (patch.connections || []).flatMap((c) => {
+    const { color, ...rest } = c;
+    const cable = lfoa.has(c.fromId) && c.fromPort === "SlvOut" ? { ...rest, fromPort: "Out" } : c; // it was grey
+    const key = JSON.stringify([cable.fromId, cable.fromPort, cable.toId, cable.toPort]);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [cable];
+  });
+  return { ...patch, modules: patch.modules.map(convert), connections };
 }

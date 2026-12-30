@@ -87,7 +87,7 @@ describe("in the app", () => {
     await fire(tab("LFO"), "click");
     expect(tab("In/Out").getAttribute("aria-selected")).toBe("false");
     expect(tab("LFO").getAttribute("aria-selected")).toBe("true");
-    expect(icons().map((i) => i.dataset.tool)).toEqual(["LFOA", "LFO", "ClkGen", "RandomGen"]);
+    expect(icons().map((i) => i.dataset.tool)).toEqual(TOOLBAR_GROUPS.find((g) => g.key === "lfo").sets.flat());
   });
 
   test("clicking an icon adds its module", async () => {

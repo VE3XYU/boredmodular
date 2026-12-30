@@ -24,6 +24,7 @@ const dot = (x, y, r = 1.5) => ({ d: circle(x, y, r), fill: true });
 const box = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
 const letter = (t, color) => [{ d: circle(0, 0, 9), color }, { t, x: 0, y: 5, s: 16, color }];
 const slave = (d) => [{ d }, { t: "S", x: -6, y: 9, s: 11 }];
+const blueSlave = (d) => [{ d, color: BLUE }, { t: "S", x: -6, y: 9, s: 11 }];
 const lowpass = (t) => [{ d: "M-10 -6H1L4 -9L10 7" }, { t, x: -4, y: 7, s: 12 }];
 const mixer = (t) => [{ t, x: -6, y: 5, s: 16 }, { d: "M-1 -8L6 0M-1 0H11M-1 8L6 0" }];
 const amp = "M-6 -7V7L7 0Z";
@@ -53,8 +54,18 @@ const ICONS = {
   DrumSynth: [{ d: "M-8 -1V5C-8 9 8 9 8 5V-1M-8 -1C-8 -5 8 -5 8 -1S-8 3 -8 -1M-9 -10L-2 -2M9 -10L2 -2" }],
 
   LFOA: letter("A", BLUE),
+  LFOB: letter("B", BLUE),
   LFO: letter("C", BLUE),
+  LFOSlvA: blueSlave("M-9 -5Q-6.5 -10 -4 -5T1 -5M3 -8H7V-3H10M1 6L5 -1L9 6"),
+  LFOSlvB: blueSlave("M-9 1L8 -8V7"),
+  LFOSlvC: blueSlave("M-10 -1C-7 -11 -3 -11 0 0S7 10 10 -1"),
+  LFOSlvD: blueSlave("M-9 -1V-8H-1V7H7V-8H10"),
+  LFOSlvE: blueSlave("M-8 1L0 -8L9 7"),
   ClkGen: [{ d: "M-3 -9H3L7 8H-7Z", fill: true, color: "#8fb4e6" }, { d: "M-3 -9H3L7 8H-7ZM-9 9H9M0 5L4 -6" }],
+  ClkRndGen: [{ d: "M-10 2H-6V-3H-2V-8H2V0H6V-6H10" }, { d: "M-10 9H-7V5H-4V9H-1V5H2V9H5V5H8V9H10", color: BLUE }],
+  RndStepGen: [{ d: "M-10 1H-6V-4H-2V-9H2V-1H6V-7H10" }, { t: "S", x: -6, y: 9, s: 11 }],
+  RndPulsGen: [{ d: "M-11 7H-9V-7H-3V7H0V-7H2V7H6V-7H7V7H11" }],
+  PatternGen: [bars([5, 13, 8, 16]), { d: "M-11 -10H11", color: BLUE, dash: true }],
   RandomGen: [{ d: "M-10 0C-8 -8 -6 -9 -4 -5S0 -3 2 -7S5 -9 6 -3S9 5 10 0" }, { t: "S", x: -6, y: 9, s: 11 }],
 
   ADSREnv: [{ d: "M-10 8L-6 -8L-2 -1H4L10 8" }, { d: "M-10 8H10" }],

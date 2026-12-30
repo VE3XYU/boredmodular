@@ -2,7 +2,7 @@
   "_readme": "The Control Modifier modules. An arpeggio plays as soon as it loads; everything else waits for you. Check: (1) KeyQuant: click other note buttons and the arpeggio follows; switch Cont off and its rhythm becomes uneven; turn Range and it covers more or fewer octaves; (2) hold a key (A to K) and press another before letting go: the note glides there (PortamentoB). Let go first and the next one starts at its own pitch, without a glide; (3) turn NoteScaler from 1 to 12 while holding a key: a gentle vibrato becomes a wide one; (4) NoteVelScal: turn Octave up on the Keyboard: higher notes are softer. Turn R Gain to 0 and they are all as loud; (5) turn up the third knob on Mixer1: a sine steps up and down the harmonics (PartialGen), and Smooth rounds off the steps: turn it to its longest; (6) turn up the first knob on Mixer2: a square wave plays steps of three semitones (NoteQuant), an octave up because of Constant. Press Inv next to ControlMixer's second knob and it plays an octave down instead.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 4,
+  "signalVersion": 5,
   "modules": [
     {
       "id": "lfo",
@@ -10,9 +10,10 @@
       "x": 20,
       "y": 20,
       "params": {
-        "rate": 0.25,
+        "speed": 47.694,
+        "range": "lo",
         "waveform": "triangle",
-        "range": "hi"
+        "phase": 0
       }
     },
     {
@@ -123,9 +124,10 @@
       "x": 530,
       "y": 20,
       "params": {
-        "rate": 0.2,
+        "speed": 43.831,
+        "range": "lo",
         "waveform": "sine",
-        "range": "hi"
+        "phase": 0
       }
     },
     {
@@ -163,9 +165,10 @@
       "x": 530,
       "y": 285,
       "params": {
-        "rate": 0.5,
+        "speed": 11.623,
+        "range": "hi",
         "waveform": "triangle",
-        "range": "hi"
+        "phase": 0
       }
     },
     {
@@ -212,8 +215,10 @@
       "x": 785,
       "y": 20,
       "params": {
-        "rate": 5,
-        "amount": 1
+        "amount": 1,
+        "speed": 99.557,
+        "range": "lo",
+        "waveform": "sine"
       }
     },
     {

@@ -1,0 +1,380 @@
+{
+  "_readme": "The LFO group. As soon as it loads you should hear a repeating bass pattern under a slowly moving filter, a low drum, soft random notes and irregular ticks. Check: (1) turn Pattern or Bank on PatternGen: a new 8-step pattern each time, and going back gives the old one again; press Low and the steps move closer together; (2) turn Rate on LFOA: the filter sweep, the pace of the random notes and their swelling all follow, because LFOSlvE, LFOSlvA and RndStepGen are its slaves; press Hi, Lo and Sub; (3) click the display of LFOSlvE: it switches between 1:1 and a rate; (4) turn Density on RndPulsGen: the ticks come faster; (5) turn Rate on LFOB: the low drum follows, and its light shows the pulse; (6) pull the grey cable out of RndStepGen: it goes on at its own rate.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 5,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 100
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "PatternGen",
+      "x": 20,
+      "y": 75,
+      "params": {
+        "pattern": 12,
+        "bank": 3,
+        "steps": 8,
+        "delta": "high"
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "NoteQuant",
+      "x": 20,
+      "y": 145,
+      "params": {
+        "span": 24,
+        "grid": 1
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "OscA",
+      "x": 20,
+      "y": 185,
+      "params": {
+        "coarse": -24,
+        "waveform": "sawtooth",
+        "level": 0.5
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "ADSREnv",
+      "x": 20,
+      "y": 305,
+      "params": {
+        "attack": 0.005,
+        "decay": 0.15,
+        "sustain": 0.2,
+        "release": 0.15
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "LFOA",
+      "x": 300,
+      "y": 20,
+      "params": {
+        "speed": 52,
+        "range": "lo",
+        "waveform": "sine",
+        "amount": 1
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "LFOSlvE",
+      "x": 300,
+      "y": 125,
+      "params": {
+        "speed": 64
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "LFOSlvA",
+      "x": 300,
+      "y": 165,
+      "params": {
+        "speed": 76,
+        "phase": 90
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "FilterE",
+      "x": 300,
+      "y": 235,
+      "params": {
+        "frequency": 900,
+        "resonance": 6,
+        "FreqMod1Atten": 0.3
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "RndStepGen",
+      "x": 580,
+      "y": 20,
+      "params": {
+        "speed": 88
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "NoteQuant",
+      "x": 580,
+      "y": 60,
+      "params": {
+        "span": 12,
+        "grid": 5
+      }
+    },
+    {
+      "id": "mod_12",
+      "type": "OscC",
+      "x": 580,
+      "y": 100,
+      "params": {
+        "level": 0.12,
+        "PitchModAtten": 1
+      }
+    },
+    {
+      "id": "mod_13",
+      "type": "RandomGen",
+      "x": 580,
+      "y": 200,
+      "params": {
+        "speed": 70,
+        "amount": 1
+      }
+    },
+    {
+      "id": "mod_14",
+      "type": "Panner",
+      "x": 580,
+      "y": 260,
+      "params": {
+        "PanModAtten": 0.8
+      }
+    },
+    {
+      "id": "mod_15",
+      "type": "RndPulsGen",
+      "x": 860,
+      "y": 20,
+      "params": {
+        "density": 56
+      }
+    },
+    {
+      "id": "mod_16",
+      "type": "PercOsc",
+      "x": 860,
+      "y": 60,
+      "params": {
+        "frequency": 900,
+        "decay": 0.04,
+        "click": 0.4,
+        "level": 0.3
+      }
+    },
+    {
+      "id": "mod_17",
+      "type": "LFOB",
+      "x": 860,
+      "y": 160,
+      "params": {
+        "speed": 69,
+        "range": "lo",
+        "pulseWidth": 0.5,
+        "PwModAtten": 0.6
+      }
+    },
+    {
+      "id": "mod_18",
+      "type": "PercOsc",
+      "x": 860,
+      "y": 245,
+      "params": {
+        "frequency": 55,
+        "decay": 0.3,
+        "click": 0.2,
+        "punch": "on",
+        "level": 0.8
+      }
+    },
+    {
+      "id": "mod_19",
+      "type": "ClkRndGen",
+      "x": 860,
+      "y": 345,
+      "params": {
+        "colored": "on"
+      }
+    },
+    {
+      "id": "mod_20",
+      "type": "Output",
+      "x": 860,
+      "y": 385,
+      "params": {
+        "level": 0.6
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_2",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_2",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_5",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_9",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Slv",
+      "toId": "mod_7",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Slv",
+      "toId": "mod_8",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_9",
+      "toPort": "FreqMod1"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Out",
+      "toId": "mod_20",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Out",
+      "toId": "mod_20",
+      "toPort": "InR"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Slv",
+      "toId": "mod_10",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_11",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "PitchMod"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "AM"
+    },
+    {
+      "fromId": "mod_12",
+      "fromPort": "Out",
+      "toId": "mod_14",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_13",
+      "fromPort": "Out",
+      "toId": "mod_14",
+      "toPort": "PanMod"
+    },
+    {
+      "fromId": "mod_14",
+      "fromPort": "Out",
+      "toId": "mod_20",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_15",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_16",
+      "fromPort": "Out",
+      "toId": "mod_20",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_16",
+      "fromPort": "Out",
+      "toId": "mod_20",
+      "toPort": "InR"
+    },
+    {
+      "fromId": "mod_17",
+      "fromPort": "Out",
+      "toId": "mod_18",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_18",
+      "fromPort": "Out",
+      "toId": "mod_20",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_18",
+      "fromPort": "Out",
+      "toId": "mod_20",
+      "toPort": "InR"
+    },
+    {
+      "fromId": "mod_17",
+      "fromPort": "Out",
+      "toId": "mod_19",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_19",
+      "fromPort": "Out",
+      "toId": "mod_17",
+      "toPort": "PwMod"
+    }
+  ]
+}

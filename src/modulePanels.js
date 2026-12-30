@@ -15,7 +15,8 @@
 //   arrows   { key, dir: "h" | "v" } step a param down / up
 //   sliders  paramKey -> [x, y, w, h]; turned like a knob, by dragging or arrows
 //   presets  { text, values } sets several params at once
-//   light    [x, y] shows the module's output level
+//   light    [x, y] shows the module's output level; rateLight blinks with an LFO
+//   units    paramKey -> the param that says what its display counts in; a click there switches it
 //   mute     centre of the M button (default: after the title)
 //   labels   [text, x, baseline, anchor]; anchor is middle unless given
 //   attenFirst   attenuators sit left of their jacks instead of right: true, or the ports where they do
@@ -28,6 +29,7 @@
 
 import { bipolarPosition, unipolarValue } from "./moduleDefs";
 import { BANK_FREQS, VOWELS } from "./filterCurves";
+import { masterRate, positionOf, ratioPosition, slaveRatio } from "./lfoRates";
 import { QUANTIZER_OFF } from "./shaping";
 
 const LARGE = 14;
@@ -177,6 +179,33 @@ const SEQ_COLS = 16;
 const SEQ_STEP = 12;
 const seqNumbers = (x, baseline) =>
   Array.from({ length: SEQ_COLS }, (_, i) => [String(i + 1), x + 5 + i * SEQ_STEP, baseline]);
+
+// The master LFOs A and B share all but the right-hand end, slave LFOs B to E all
+// but the picture of the wave.
+const LFO_WAVES = ["sine", "triangle", "sawtooth", "sawDown", "square"];
+const rangeButtons = (x, y) => ["Hi", "Lo", "Sub"].map((text, i) => ({ key: "range", value: text.toLowerCase(), text, x, y: y + i * 14, w: 19, h: 13 }));
+const masterLfoLeft = {
+  h: 75,
+  ports: { Rst: [13, 33], Slv: [13, 63], RateMod: [30, 56] },
+  knobs: { RateModAtten: [52, 57, ATTEN], speed: [80, 51, LARGE], kbt: [137, 57, SMALL], phase: [183, 16, SMALL] },
+  resets: { kbt: 1 },
+  lcds: { speed: [47, 19, 45, 13], phase: [137, 12, 31, 13] },
+  buttons: rangeButtons(101, 24),
+  labels: [["Rst", 13, 24], ["Rate", 25, 29, "start"], ["Rate", 31, 48], ["Slv", 13, 54], ["Phase", 152, 10], ["KBT", 137, 38]],
+  graph: { kind: "lfo", x: 201, y: 6, w: 47, h: 18 },
+  edges: [[4, 33]],
+};
+const slaveLfo = (title, picture, wider = 0) => ({
+  title,
+  h: 30,
+  ports: { Mst: [118 - wider, 14], Out: [OUT_X, 18] },
+  knobs: { speed: [191, 14, ATTEN] },
+  lcds: { speed: [132 - wider, 8, 45 + wider, 13] },
+  units: { speed: "unit" },
+  rateLight: [OUT_X, 6],
+  labels: [["Mst", 109 - wider, 18, "end"]],
+  glyphs: [{ x: 213, y: 6, w: 19, h: 17, ...picture }],
+});
 
 const PANELS = {
   // ── Oscillators ──
@@ -568,49 +597,94 @@ const PANELS = {
   },
   // No exact counterpart in the manual; the LFOC panel minus what it lacks.
   LFO: {
-    title: "LFO",
+    title: "LFOC",
     h: 60,
-    ports: { Out: [OUT_X, 48] },
-    knobs: { rate: [112, 34, LARGE] },
-    lcds: { rate: [50, 18, 45, 13] },
-    buttons: waveButtons(175, 6, 19, 19, false, ["sine", "triangle", "sawtooth", "square"]),
+    ports: { Slv: [10, 48], RateMod: [35, 44], Out: [OUT_X, 48] },
+    knobs: { RateModAtten: [57, 45, ATTEN], speed: [112, 34, LARGE] },
+    lcds: { speed: [50, 18, 45, 13] },
+    buttons: [...rangeButtons(131, 10), ...waveButtons(156, 6, 19, 19, false, LFO_WAVES)],
     mute: [M_BESIDE_OUT, 48],
-    labels: [["Rate", 112, 16]],
+    rateLight: [OUT_X, 36],
+    labels: [["Rate", 112, 16], ["Rate", 34, 34], ["Slv", 10, 38]],
   },
   LFOA: {
     title: "LFOA",
-    h: 75,
-    ports: { Rst: [13, 33], SlvOut: [13, 63], RateMod: [30, 56], Out: [OUT_X, 63] },
-    knobs: { RateModAtten: [52, 57, ATTEN], rate: [80, 51, LARGE], phase: [183, 16, SMALL] },
-    lcds: { rate: [47, 19, 45, 13], phase: [137, 12, 31, 13] },
-    buttons: [
-      { key: "range", value: "hi", text: "Hi", x: 101, y: 24, w: 19, h: 13 },
-      { key: "range", value: "lo", text: "Lo", x: 101, y: 38, w: 19, h: 13 },
-      { key: "range", value: "sub", text: "Sub", x: 101, y: 52, w: 19, h: 13 },
-      ...waveButtons(156, 33, 19, 19, false, ["sine", "triangle", "sawtooth", "random", "square"]),
-    ],
+    ...masterLfoLeft,
+    ports: { ...masterLfoLeft.ports, Out: [OUT_X, 63] },
+    buttons: [...masterLfoLeft.buttons, ...waveButtons(156, 33, 19, 19, false, LFO_WAVES)],
     mute: [M_BESIDE_OUT, 63],
-    labels: [["Rst", 13, 24], ["Rate", 25, 29, "start"], ["Rate", 31, 48], ["Slv", 13, 54], ["Phase", 152, 10]],
-    graph: { kind: "lfo", x: 201, y: 6, w: 47, h: 18 },
-    edges: [[4, 33]],
+    rateLight: [OUT_X, 52],
   },
+  LFOB: {
+    title: "LFOB",
+    ...masterLfoLeft,
+    ports: { ...masterLfoLeft.ports, PwMod: [168, 53], Out: [OUT_X, 63] },
+    knobs: { ...masterLfoLeft.knobs, PwModAtten: [191, 54, ATTEN], pulseWidth: [215, 52, SMALL] },
+    resets: { ...masterLfoLeft.resets, pulseWidth: 0.5 },
+    labels: [...masterLfoLeft.labels, ["PW", 159, 42, "start"]],
+    frames: [{ x: 156, y: 32, w: 75, h: 36 }],
+    rateLight: [OUT_X, 51],
+  },
+  LFOSlvA: {
+    title: "LFOSlvA",
+    h: 60,
+    ports: { Mst: [13, 27], Rst: [13, 48], Out: [OUT_X, 48] },
+    knobs: { speed: [102, 37, LARGE], phase: [183, 16, SMALL] },
+    lcds: { speed: [41, 19, 45, 13], phase: [140, 13, 29, 13] },
+    units: { speed: "unit" },
+    buttons: waveButtons(123, 38, 19, 19, false, LFO_WAVES),
+    mute: [M_BESIDE_OUT, 48],
+    rateLight: [OUT_X, 36],
+    labels: [["Mst", 22, 31, "start"], ["Rst", 22, 52, "start"], ["Rate", 102, 18], ["Phase", 154, 10]],
+    graph: { kind: "lfo", x: 201, y: 6, w: 47, h: 18 },
+    edges: [[4, 48]],
+  },
+  LFOSlvB: slaveLfo("LFOSlvB", { glyph: "sawtooth" }),
+  LFOSlvC: slaveLfo("LFOSlvC", { glyph: "sine" }),
+  LFOSlvD: slaveLfo("LFOSlvD", { glyph: "square" }),
+  LFOSlvE: slaveLfo("LFOSlvE", { glyph: "triangle" }),
   ClkGen: {
     title: "ClkGen",
     h: 45,
-    ports: { Reset: [14, 21], Clk24: [OUT_X, 9], Clk4: [OUT_X, 22], Sync: [OUT_X, 35] },
+    ports: { Reset: [14, 21], Slv: [14, 35], Clk24: [OUT_X, 9], Clk4: [OUT_X, 22], Sync: [OUT_X, 35] },
     knobs: { bpm: [138, 26, ATTEN] },
     lcds: { bpm: [71, 20, 53, 13] },
     buttons: [{ key: "active", toggle: ["off", "on"], text: "On", x: 154, y: 20, w: 24, h: 13 }],
-    labels: [["Reset", 22, 25, "start"], ["Rate", 97, 17], ["24 pulses/b", 234, 13, "end"], ["4 pulses/b", 234, 26, "end"], ["Sync", 234, 39, "end"]],
+    labels: [["Reset", 22, 25, "start"], ["Slv", 22, 39, "start"], ["Rate", 97, 17], ["24 pulses/b", 234, 13, "end"], ["4 pulses/b", 234, 26, "end"], ["Sync", 234, 39, "end"]],
     edges: [[5, 21]],
   },
-  RandomGen: {
-    title: "RandomGen",
+  ClkRndGen: {
+    title: "ClkRndGen",
+    h: 30,
+    ports: { Clk: [206, 14], Out: [OUT_X, 14] },
+    buttons: [{ key: "colored", toggle: ["off", "on"], text: "Col", x: 139, y: 8, w: 26, h: 13 }],
+    labels: [["Clk", 192, 18, "end"]],
+    glyphs: [{ glyph: "randomSteps", x: 217, y: 8, w: 16, h: 14, bare: true }],
+    edges: [[196, 14]],
+  },
+  RndStepGen: { ...slaveLfo("RndStepGen", { glyph: "randomSteps", bare: true }), ...BELOW_TITLE },
+  RandomGen: { ...slaveLfo("RandomGen", { glyph: "random", bare: true }, 8), ...BELOW_TITLE },
+  RndPulsGen: {
+    title: "RndPulsGen",
     h: 30,
     ports: { Out: [OUT_X, 18] },
-    knobs: { rate: [191, 14, ATTEN] },
-    lcds: { rate: [124, 8, 53, 13] },
-    glyphs: [{ glyph: "random", x: 217, y: 8, w: 16, h: 14, bare: true }],
+    knobs: { density: [191, 14, ATTEN] },
+    rateLight: [OUT_X, 6],
+    labels: [["Density", 177, 18, "end"]],
+    glyphs: [{ glyph: "randomPulses", x: 214, y: 8, w: 18, h: 14, bare: true }],
+  },
+  PatternGen: {
+    title: "PatternGen",
+    h: 60,
+    ...BELOW_TITLE,
+    ports: { Clk: [14, 47], Rst: [41, 47], PatMod: [79, 31], Out: [OUT_X, 48] },
+    knobs: { pattern: [113, 41, SMALL], bank: [152, 41, SMALL] },
+    lcds: { pattern: [102, 15, 23, 13], bank: [141, 15, 23, 13], steps: [178, 20, 23, 13] },
+    arrows: [{ key: "steps", dir: "v", x: 204, y: 17, w: 10, h: 20 }],
+    buttons: [{ key: "delta", toggle: ["high", "low"], text: "Low", x: 228, y: 15, w: 24, h: 13 }],
+    labels: [["Clk", 14, 38], ["Rst", 41, 38], ["Pattern", 113, 12], ["Bank", 152, 12], ["Step", 189, 17], ["Delta", 239, 12], ["Out", OUT_X, 39]],
+    lines: ["M79 25V21H102M125 21H141"],
+    edges: [[5, 47], [31, 47]],
   },
   EventSeq: {
     title: "EventSeq",
@@ -1046,12 +1120,29 @@ const resolvePitch = (params) => valueOf(params, "frequency") * pitchRatio(param
 // They differ for pitch (coarse and fine count) and for LevMult and LevAdd in
 // Uni mode (same knob position, 0..max scale).
 const readsUnipolar = (key, params) => (key === "gain" || key === "offset") && params.unipolar?.value === "on";
+
+// An LFO's rate knob counts in positions (see lfoRates.js). It reads as a ratio
+// to the master, in Hz, or below 0.2 Hz as the seconds a cycle takes.
+function rateReading({ speed, range, unit }) {
+  if (unit?.value === "ratio") return { format: "ratio", value: slaveRatio(speed.value) };
+  const hz = masterRate(speed.value, range?.value || "lo");
+  return hz < 0.2 ? { format: "longSeconds", value: 1 / hz } : { format: "hz", value: hz };
+}
+function ratePosition(shown, params) {
+  if (!(shown > 0)) return params.speed.value;
+  const { format } = rateReading(params);
+  if (format === "ratio") return ratioPosition(shown);
+  return positionOf(format === "hz" ? shown : 1 / shown, params.range?.value || "lo");
+}
+
 function shownValue(key, params) {
+  if (key === "speed") return rateReading(params).value;
   if (key === "frequency") return resolvePitch(params);
   const { value, max } = params[key];
   return readsUnipolar(key, params) ? unipolarValue(value, max) : value;
 }
 function storedValue(key, shown, params) {
+  if (key === "speed") return ratePosition(shown, params);
   if (key === "frequency") return shown / pitchRatio(params);
   return readsUnipolar(key, params) ? bipolarPosition(shown, params[key].max) : shown;
 }
@@ -1075,6 +1166,7 @@ const FORMATS = {
   plain: (v) => (Math.abs(v) < 10 ? v.toFixed(2) : Math.abs(v) < 100 ? v.toFixed(1) : String(Math.round(v))),
   hz: (v) => (v < 10 ? `${v.toFixed(2)}Hz` : v < 1000 ? `${v.toFixed(1)}Hz` : `${(v / 1000).toFixed(2)}kHz`),
   seconds: (v) => (v < 0.01 ? `${(v * 1000).toFixed(1)}m` : v < 1 ? `${Math.round(v * 1000)}m` : `${v.toFixed(2)}s`),
+  longSeconds: (v) => `${v.toFixed(v < 10 ? 2 : 1)}s`,
   millis: (v) => `${(v * 1000).toFixed(2)}ms`,
   ratio: (v) => {
     const down = 1 / v;
@@ -1109,7 +1201,7 @@ const DRUM_FORMATS = {
   filterDecay: "seconds", bendDecay: "seconds",
 };
 const FORMAT_BY_KEY = {
-  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
+  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole",
   baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
 
@@ -1129,12 +1221,13 @@ function formatName(type, key) {
   return format;
 }
 
-const formatParam = (type, key, value) => FORMATS[formatName(type, key)](value);
+const formatParam = (type, key, value, params) => FORMATS[key === "speed" && params ? rateReading(params).format : formatName(type, key)](value);
 
 // Shown without decimals, so a drag or a typed value must not leave a fraction.
 const WHOLE = ["whole", "octaves", "bits", "vowel", "span", "grid", "noteName", "wholeDB"];
 const isWholeParam = (key) => WHOLE.includes(FORMAT_BY_KEY[key]);
-const roundParam = (key, v) => (isWholeParam(key) ? Math.round(v) : key === "partialRange" ? Math.round(v * 2) / 2 : v);
+const PHASE_STEP = 360 / 128;
+const roundParam = (key, v) => (key === "phase" ? Math.round(v / PHASE_STEP) * PHASE_STEP : isWholeParam(key) ? Math.round(v) : key === "partialRange" ? Math.round(v * 2) / 2 : v);
 const isTypedParam = (key) => !["vowel", "noteName"].includes(FORMAT_BY_KEY[key]); // these have names, not numbers
 
 // ─── Knob arrows ────────────────────────────────────────────────────────────
@@ -1152,6 +1245,8 @@ function stepKnob(type, key, params, dir) {
   const span = max - min;
   const clamp = (v) => Math.max(min, Math.min(max, v));
   if (/^tune\d$/.test(key)) return clamp(value * Math.pow(SEMITONE, dir));
+  if (key === "speed") return clamp(dir > 0 ? Math.floor(value + 1e-6) + 1 : Math.ceil(value - 1e-6) - 1);
+  if (key === "phase") return clamp(value + dir * PHASE_STEP);
   if (BY_RATIO.includes(formatName(type, key))) {
     const next = value * Math.pow(max / min, dir / 127);
     if (taper === "log") return clamp(next);
@@ -1183,6 +1278,9 @@ const GLYPHS = {
   triangle: "M-6 3L0 -3L6 3",
   sawtooth: "M-6 3L5 -3V3",
   square: "M-6 3H-4V-3H1V3H5V-3",
+  sawDown: "M-6 3V-3L6 3",
+  randomSteps: "M-7 4H-5V2H-3V-2H-1V3H1V-1H3V-4H5V2H7V4",
+  randomPulses: "M-8 5H-7V-5H-2V5H0V-5H3V5H7V-5M8 -5V5",
   random: "M-7 3L-5 0L-4 2L-2 -3L-1 3L1 -2L2 1L4 -5L5 1L7 3",
   noise: "M-7 1L-6 -3L-5 3L-4 -4L-3 4L-2 -3L-1 4L0 -4L1 3L2 -4L3 4L4 -3L5 3L6 -2L7 1",
   spectral: "M-6 5V-5L6 -1V5M-6 -5L-2 5V-4L2 5V-2.5L6 5",

@@ -1,6 +1,6 @@
 {
   "pitchVersion": 2,
-  "signalVersion": 4,
+  "signalVersion": 5,
   "modules": [
     {
       "id": "mod_1",
@@ -15,8 +15,9 @@
       "x": 320,
       "y": 60,
       "params": {
-        "rate": 5,
         "amount": 0.033,
+        "speed": 99.557,
+        "range": "lo",
         "waveform": "sine"
       }
     },
@@ -26,8 +27,9 @@
       "x": 600,
       "y": 60,
       "params": {
-        "rate": 2,
         "amount": 1,
+        "speed": 83.694,
+        "range": "lo",
         "waveform": "sine"
       }
     },

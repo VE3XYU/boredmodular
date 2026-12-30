@@ -42,6 +42,7 @@ src/
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── dropSnap.js               # Where a dropped module lands next to another, and what makes room for it
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
+├── lfoRates.js               # LFO rates: from a knob position to Hz or a ratio, and back; engine and panels share it
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, and our old Filter and Envelope
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers and FilterF do to a frequency; engine and graphs share it
@@ -89,13 +90,13 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (81 total, by category)
+### Modules (91 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
 - **Oscillators** (16): `OscA`, `OscB`, `OscC`, `MasterOsc`, `SpectralOsc`, `FormantOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `PercOsc`, `DrumSynth`
 - **Filters** (10): `FilterA`/`FilterB` (6 dB lowpass/highpass), `FilterC` and `FilterD` (3-output LP/BP/HP, static and dynamic), `FilterE` (12/24 dB slope), `FilterF` (analog-style ladder that can oscillate), `VocalFilter` (vowels), `FilterBank` (14 bands), `EqMid`, `EqShelving`
-- **Modulators** (9): `ADSREnv`, `LFO`, `LFOA`, `ClkGen`, `RandomGen`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
+- **Modulators** (19): `ADSREnv`, `LFOA`, `LFOB`, `LFO` (the manual's LFOC), `LFOSlvA`–`LFOSlvE`, `ClkGen`, `ClkRndGen`, `RndStepGen`, `RandomGen`, `RndPulsGen`, `PatternGen`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
 - **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
 - **Control** (10): `Constant`, `Smooth`, `PortamentoA`, `PortamentoB`, `NoteScaler`, `NoteQuant`, `KeyQuant`, `PartialGen`, `ControlMixer`, `NoteVelScal`
@@ -130,6 +131,8 @@ A module starts on what arrives at its own inputs: above 0 is high, and going fr
 - **`hit-processor.js`** makes the falling levels of PercOsc and DrumSynth, up to six. `_hits(targets, shape)` works out `[from, to, seconds]` for each from the params, and `setParam` refreshes them.
 - **`logic-processor.js`** serves all ten Logic modules; `_logic(id, type, inputs, outputs)` makes one, and its `kind` is the module's type.
 - **`control-processor.js`** serves the Control Modifiers that plain gains cannot do; `_control(id, type, inputs, knobs)` makes one. PortamentoB jumps on the rise at `Jmp`, not while it is high: the manual's legato patch depends on that.
+- **`lfo-processor.js`** serves the whole LFO group except ClkGen; `_lfo(id, type, kind, inputs, params, settings)` makes one, and `_tuneLfo` gives it a pitch processor for its rate. `settings` maps a param to a processor param through a function.
+- **LFO rates:** `speed` is a knob position, 0 to 127, not Hz. `masterRate` and `slaveRatio` (`lfoRates.js`) read it. A slave LFO checks for a cable at `Mst` (`_updateMastered`), because no signal there would mean E4.
 - **Every key starts its note:** when one is still held, `playNote` drops the gate for 5 ms (`GATE_DROP`).
 
 ### Clock and sequencers
@@ -145,11 +148,11 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 ### Keyboard and note sequencers
 
 - `Note` is a `ConstantSourceNode` holding `noteSignal(note)`, and travels like any other signal: a module in between can change it. It **adds to** the oscillator's own tuning (v3.0, pages 34 and 36). New oscillators start at E4, so they play in tune.
-- Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale; below 3, `migrateTriggers` gives gates a cable to `Gate` or `Trig`; below 4, `migrateClocks` moves clock cables to the output that sounds the same, and cuts off steps a `Sync` never let play.
+- Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale; below 3, `migrateTriggers` gives gates a cable to `Gate` or `Trig`; below 4, `migrateClocks` moves clock cables to the output that sounds the same, and cuts off steps a `Sync` never let play; below 5, `migrateLfos` turns an LFO's `rate` in Hz into `speed` and `range`.
 - `Gate` is a `ConstantSourceNode`, 0 or 1. A sequencer's gate stays up for 60 ms, EventSeq's for 20 ms.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
 
-**Keyboard tracking (KBT)** on `FilterD` and `FilterF` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which sets one shared source (`_keyboardSignal`). It feeds each filter's pitch processor through a gain that the `kbt` knob sets. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
+**Keyboard tracking (KBT)** on `FilterD`, `FilterF`, `LFOA` and `LFOB` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which sets one shared source (`_keyboardSignal`). It feeds each module's pitch processor through a gain that the `kbt` knob sets. The last note holds until that Keyboard is removed. Sequencers do not count as the keyboard.
 
 ### Coordinate system (important when changing layout)
 
@@ -166,7 +169,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - **Extras go in the strip.** Ports and params the panel does not place are laid out automatically in a darker strip under it. That is where controls the original does not have live (`level` on oscillators, for example).
 - **No dead controls.** Something the manual shows but the engine lacks is left as blank space until it works.
 - **Knob arrows** appear under a hovered knob (manual v3.0, page 27). `stepKnob` decides how far a click goes. They are drawn through a portal into the topmost canvas layer, with a stand-in for the knob's hit area, so cables cannot get between the pointer and the arrows.
-- **Sliders, presets, light**: `sliders` turn like knobs, `presets` are buttons that set several params at once, and `light` shows `peakLevel()` from the engine module.
+- **Sliders, presets, light**: `sliders` turn like knobs, `presets` are buttons that set several params at once, and `light` shows `peakLevel()` from the engine module. `rateLight` blinks with an LFO (`isHigh()`), and `units` lets a click on a display switch what it counts in.
 - **Taper**: a param with `taper: "log"` turns by ratio (`knobPosition`, `knobValue`). New frequency knobs should have it.
 - **Pitch displays** show `frequency` with coarse and fine applied; dragging or typing there sets `frequency`.
 - **Sequencer and piano widgets** take their geometry from `panel.seq` / `panel.piano` and are rendered in `ModuleNode`.

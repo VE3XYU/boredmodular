@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
-import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateFilter, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateFilter, migrateLfos, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
@@ -33,6 +33,7 @@ import {
   PanelSelect,
   PanelSlider,
   ParamNumericInput,
+  RateLight,
   Port,
   ResetMark,
   SvgKnob,
@@ -447,7 +448,7 @@ const ModuleNode = memo(function ModuleNode({
   const { type, id } = moduleState;
 
   const setParam = (key, v) => onParamChange(id, key, roundParam(key, v));
-  const readout = (key) => formatParam(type, key, shownValue(key, params));
+  const readout = (key) => formatParam(type, key, shownValue(key, params), params);
   const commitEdit = (key, v) => {
     setParam(key, clampTo(params[key], storedValue(key, v, params)));
     setEditingParam(null);
@@ -500,6 +501,8 @@ const ModuleNode = memo(function ModuleNode({
   const hotSlider = layout.sliders.get(hotParam);
   const hotKnob = layout.knobs.get(hotParam) || (hotSlider && sliderAsKnob(hotSlider));
   const readLevel = useCallback(() => engine.current?.modules?.get(id)?.peakLevel?.() || 0, [engine, id]);
+
+  const readHigh = useCallback(() => !!engine.current?.modules?.get(id)?.isHigh?.(), [engine, id]);
 
   const ports = [
     ...(def.inputs || []).map((port) => ({ port, kind: "input" })),
@@ -575,7 +578,17 @@ const ModuleNode = memo(function ModuleNode({
             key={key}
             {...at}
             text={readout(key)}
-            onMouseDown={(e) => startValueDrag(e, { ...p, onChange: (v) => setParam(key, v) })}
+            onMouseDown={(e) => {
+              const unit = panel.units?.[key];
+              let turned = false;
+              startValueDrag(e, {
+                ...p,
+                onChange: (v) => { turned = turned || v !== p.value; setParam(key, v); },
+                onEnd: () => { // a click that turned nothing switches the unit
+                  if (unit && !turned) setParam(unit, params[unit].options.find((o) => o !== params[unit].value));
+                },
+              });
+            }}
             onDoubleClick={(e) => { e.stopPropagation(); if (isTypedParam(key)) setEditingParam({ key, box: { ...at } }); }}
           />
         );
@@ -609,6 +622,7 @@ const ModuleNode = memo(function ModuleNode({
           onClick={() => Object.entries(values).forEach(([key, v]) => setParam(key, v))} />
       ))}
       {panel.light && <LevelLight x={panel.light[0]} y={panel.light[1]} readLevel={readLevel} />}
+      {panel.rateLight && <RateLight x={panel.rateLight[0]} y={panel.rateLight[1]} readHigh={readHigh} />}
 
       {panel.piano && (
         <PianoKeys piano={panel.piano} onPlay={(n) => liveMod?.playNote?.(n)} onRelease={(n) => liveMod?.releaseNote?.(n)} />
@@ -1017,7 +1031,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))))));
+      patch = migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch)))))));
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));

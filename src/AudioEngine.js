@@ -3,6 +3,7 @@
 
 import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
 import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } from "./filterCurves";
+import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
@@ -19,7 +20,14 @@ const SILENCE = 0.0001; // where a drum's decay ends
 const LOGIC_MODES = ["and", "or", "xor"]; // in logic-processor's order
 const KEY_PARAMS = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "Bb", "B"].map((note) => `key${note}`);
 const CURVE_INT = { lin: 0, log: 1, exp: 2 }; // envelope-processor
-const LFO_RANGES = { hi: 1, lo: 0.1, sub: 0.01 };
+const LFO_WAVES = ["sine", "triangle", "sawtooth", "sawDown", "square"]; // in lfo-processor's order
+const SLAVE_WAVES = { LFOSlvB: "sawtooth", LFOSlvC: "sine", LFOSlvD: "square", LFOSlvE: "triangle" };
+const PULSE_TRAVEL = 0.98; // of a pulse width knob, 1% to 99%
+const LFO_SETTINGS = ({ waveform, phase, pulseWidth }) => ({
+  ...(waveform ? { waveform: ["wave", (v) => Math.max(0, LFO_WAVES.indexOf(v))] } : {}),
+  ...(phase ? { phase: ["phase", (v) => v] } : {}),
+  ...(pulseWidth ? { pulseWidth: ["width", (v) => v] } : {}),
+});
 
 // sync-osc-processor waveform encoding
 const WAVE_INT = { sine: 0, sawtooth: 1, square: 2, triangle: 3 };
@@ -58,6 +66,10 @@ function _fillPinkBuffer(data) {
     b6 = w * 0.115926;
   }
 }
+
+// What a ClkGen sends its slaves: 1 BPM is 1 Hz on a slave LFO at 1:1 (manual,
+// page 125), and those run five octaves below the signal.
+const clockPitch = (bpm) => (Math.log2((bpm * 32) / E4_FREQ) * 12) / 64;
 
 // A slave's own tuning, which counts from the master at its Mst input. Without
 // one that signal is 0, so it counts from E4.
@@ -119,6 +131,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/sequencer-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/logic-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/control-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/lfo-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -148,10 +161,20 @@ class AudioEngine {
       case "EqMid": mod = this._createEqMid(id); break;
       case "EqShelving": mod = this._createEqShelving(id); break;
       case "ADSREnv": mod = this._createADSREnv(id); break;
-      case "LFO": mod = this._createLFO(id); break;
-      case "LFOA": mod = this._createLFOA(id); break;
+      case "LFO":
+      case "LFOA":
+      case "LFOB": mod = this._createMasterLfo(id, type); break;
+      case "LFOSlvA":
+      case "LFOSlvB":
+      case "LFOSlvC":
+      case "LFOSlvD":
+      case "LFOSlvE":
+      case "RndStepGen":
+      case "RandomGen": mod = this._createSlaveLfo(id, type); break;
       case "ClkGen": mod = this._createClkGen(id); break;
-      case "RandomGen": mod = this._createRandomGen(id); break;
+      case "ClkRndGen": mod = this._createClkRndGen(id); break;
+      case "RndPulsGen": mod = this._createRndPulsGen(id); break;
+      case "PatternGen": mod = this._createPatternGen(id); break;
       case "Constant": mod = this._createConstant(id); break;
       case "Smooth": mod = this._control(id, type, ["In"], { time: { value: 0.01, min: 0.00032, max: 0.318, taper: "log", label: "Time" } }); break;
       case "PortamentoA": mod = this._createPortamentoA(id); break;
@@ -1448,69 +1471,153 @@ class AudioEngine {
     };
   }
 
-  _createLFO(id) {
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = 2;
-    gain.gain.value = 1;
-    osc.connect(gain);
-    osc.start();
-    return {
-      id, type: "LFO", node: osc, outputNode: gain,
-      outputs: { Out: gain },
-      inputs: {},
-      _nodes: [osc, gain],
-      params: {
-        rate: { value: 2, min: 0.05, max: 40, audioParam: osc.frequency, label: "Rate" },
-        amount: { value: 1, min: 0, max: 1, audioParam: gain.gain, label: "Amt" },
-        waveform: { value: "sine", options: ["sine", "sawtooth", "square", "triangle"], label: "Wave" },
+  // One processor serves the whole group (see lfo-processor.js). `settings` are
+  // params that need a number made of them before they reach it.
+  _lfo(id, type, kind, inputs, params, settings = {}) {
+    const { node, jacks } = this._triggered("lfo-processor", inputs.length, 1, { kind });
+    const out = this._gain(1);
+    node.connect(out);
+    const meter = this.ctx.createAnalyser();
+    meter.fftSize = 32;
+    out.connect(meter);
+    const samples = new Float32Array(32);
+    const at = (name) => node.parameters.get(name);
+    if (params.amount) params.amount.audioParam = out.gain;
+    const mod = {
+      id, type, node, outputNode: out,
+      outputs: { Out: out },
+      inputs: Object.fromEntries(inputs.map((name, k) => [name, jacks[k]]).filter(([name]) => name)),
+      _nodes: [node, ...jacks, out, meter],
+      _restarts: true,
+      _settings: new Map(Object.entries(settings).map(([key, [name, number]]) => [key, [at(name), number]])),
+      // What the light over the output shows.
+      isHigh: () => {
+        meter.getFloatTimeDomainData(samples);
+        return samples[31] > 0;
       },
+      params,
     };
+    mod._settings.forEach((_, key) => this._applySetting(mod, key));
+    return mod;
   }
 
-  _createLFOA(id) {
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    const slaveGain = this.ctx.createGain();
-    osc.type = "sine";
-    const pitch = this._pitch(2);
-    osc.frequency.value = 0;
-    pitch.hz.connect(osc.frequency);
-    gain.gain.value = 1;
-    slaveGain.gain.value = 1;
-    osc.connect(gain);
-    osc.connect(slaveGain);
-    osc.start();
+  _applySetting(mod, key) {
+    const [target, number] = mod._settings.get(key);
+    target.setValueAtTime(number(mod.params[key].value), this.ctx.currentTime);
+  }
 
-    // Reset input: a GainNode used as a signal receiver
-    const rstIn = this.ctx.createGain();
-    rstIn.gain.value = 0;
+  // The rate of an LFO comes from a pitch processor, as an oscillator's does.
+  _tuneLfo(mod, pitch, baseFreq) {
+    pitch.hz.connect(mod.node.parameters.get("frequency"));
+    mod._nodes.push(...pitch.nodes);
+    Object.assign(mod, this._tuning(pitch, baseFreq));
+    this._retune(mod);
+    return mod;
+  }
 
-    return {
-      id, type: "LFOA", node: osc, outputNode: gain,
-      outputs: { Out: gain, SlvOut: slaveGain },
-      inputs: { Rst: rstIn, RateMod: pitch.node },
-      _nodes: [osc, ...pitch.nodes, gain, slaveGain, rstIn],
-      ...this._tuning(pitch, ({ rate, range }) => rate.value * (LFO_RANGES[range.value] || 1)),
-      params: {
-        rate: { value: 2, min: 0.05, max: 40, label: "Rate" },
-        amount: { value: 1, min: 0, max: 1, audioParam: gain.gain, label: "Amt" },
-        waveform: { value: "sine", options: ["sine", "sawtooth", "square", "triangle", "random"], label: "Wave" },
-        range: { value: "hi", options: ["hi", "lo", "sub"], label: "Range" },
-        phase: { value: 0, min: 0, max: 360, label: "Phase" },
-      },
+  _phaseParam() {
+    return { value: 0, min: -180, max: 177.1875, label: "Phase" };
+  }
+
+  // LFOA, LFOB and LFO, which is the manual's LFOC.
+  _createMasterLfo(id, type) {
+    const wave = type === "LFOB" ? {
+      phase: this._phaseParam(),
+      pulseWidth: { value: 0.5, min: 0.01, max: 0.99, label: "PW" },
+    } : {
+      waveform: { value: "sine", options: LFO_WAVES, label: "Wave" },
+      ...(type === "LFOA" ? { phase: this._phaseParam() } : {}),
+      amount: { value: 1, min: 0, max: 1, label: "Amt" },
     };
+    const mod = this._lfo(id, type, "wave", [type === "LFO" ? null : "Rst", type === "LFOB" ? "PwMod" : null], {
+      speed: { value: 64, min: 0, max: 127, label: "Rate" },
+      range: { value: "lo", options: ["hi", "lo", "sub"], label: "Range" },
+      ...wave,
+    }, LFO_SETTINGS(wave));
+    const pitch = this._pitch(1);
+    this._tuneLfo(mod, pitch, ({ speed, range }) => masterRate(speed.value, range.value));
+    mod.inputs.RateMod = pitch.node;
+    if (type === "LFOB") {
+      mod.node.parameters.get("wave").value = LFO_WAVES.indexOf("square");
+      mod.inputs.PwMod.gain.value = PULSE_TRAVEL;
+      mod._modTargets.add(mod.inputs.PwMod);
+    }
+    if (type !== "LFO") {
+      mod._kbt = this._trackingInput(pitch.node);
+      mod._kbt.gain.value = 0;
+      mod.params.kbt = { value: 0, min: 0, max: 2, audioParam: mod._kbt.gain, label: "KBT" };
+      mod._nodes.push(mod._kbt);
+    }
+    // Five octaves up, where a slave oscillator follows and a slave LFO expects it.
+    const up = this.ctx.createConstantSource();
+    up.offset.value = 60 / 64;
+    up.start();
+    up.connect(pitch.slv);
+    mod._nodes.push(up);
+    mod.outputs.Slv = pitch.slv;
+    return mod;
+  }
+
+  // The five slave LFOs and the two random generators that take a master.
+  _createSlaveLfo(id, type) {
+    const wave = type === "LFOSlvA" ? { waveform: { value: "sine", options: LFO_WAVES, label: "Wave" }, phase: this._phaseParam() } : {};
+    const fixed = SLAVE_WAVES[type];
+    const mod = this._lfo(id, type, fixed || type === "LFOSlvA" ? "wave" : type, [type === "LFOSlvA" ? "Rst" : null], {
+      speed: { value: 64, min: 0, max: 127, label: "Rate" },
+      unit: { value: "ratio", options: ["ratio", "rate"], label: "Unit" },
+      ...wave,
+      ...(type === "RandomGen" ? { amount: { value: 1, min: 0, max: 1, label: "Amt" } } : {}),
+    }, LFO_SETTINGS(wave));
+    if (fixed) mod.node.parameters.get("wave").value = LFO_WAVES.indexOf(fixed);
+    const pitch = this._pitch(1, SLAVE_LIMIT);
+    mod.inputs.Mst = pitch.node;
+    mod._mastered = false;
+    return this._tuneLfo(mod, pitch, ({ speed }) => (
+      mod._mastered ? (slaveRatio(speed.value) * E4_FREQ) / 32 : masterRate(speed.value, "lo")
+    ));
+  }
+
+  // No signal at Mst would mean E4, so a slave LFO has to know there is no cable.
+  _updateMastered(mod) {
+    if (mod._mastered === undefined) return;
+    mod._mastered = this.connections.some((c) => c.toId === mod.id && c.toPort === "Mst");
+    this._retune(mod);
+  }
+
+  _createRndPulsGen(id) {
+    return this._lfo(id, "RndPulsGen", "RndPulsGen", [null], {
+      density: { value: 64, min: 0, max: 127, label: "Density" },
+    }, { density: ["frequency", pulseRate] });
+  }
+
+  _createClkRndGen(id) {
+    return this._lfo(id, "ClkRndGen", "ClkRndGen", ["Clk"], {
+      colored: { value: "off", options: ["off", "on"], label: "Col" },
+    }, { colored: ["colored", (v) => (v === "on" ? 1 : 0)] });
+  }
+
+  _createPatternGen(id) {
+    const whole = (v) => v;
+    return this._lfo(id, "PatternGen", "PatternGen", ["Clk", "Rst", "PatMod"], {
+      pattern: { value: 0, min: 0, max: 127, label: "Pattern" },
+      bank: { value: 0, min: 0, max: 127, label: "Bank" },
+      steps: { value: 16, min: 1, max: 128, label: "Steps" },
+      delta: { value: "high", options: ["high", "low"], label: "Delta" },
+    }, { pattern: ["pattern", whole], bank: ["bank", whole], steps: ["steps", whole], delta: ["low", (v) => (v === "low" ? 1 : 0)] });
   }
 
   _createClkGen(id) {
     const { node, jacks: [reset] } = this._triggered("clock-processor", 1, 3);
     const [clk24, clk4, sync] = this._split(node, 3);
+    const slv = this.ctx.createConstantSource();
+    slv.offset.value = clockPitch(120);
+    slv.start();
     return {
       id, type: "ClkGen", node, outputNode: clk24,
-      outputs: { Clk24: clk24, Clk4: clk4, Sync: sync },
+      outputs: { Clk24: clk24, Clk4: clk4, Sync: sync, Slv: slv },
       inputs: { Reset: reset },
-      _nodes: [node, reset, clk24, clk4, sync],
+      _nodes: [node, reset, clk24, clk4, sync, slv],
+      _slv: slv,
       _on: node.parameters.get("active"),
       params: {
         bpm: { value: 120, min: 24, max: 214, audioParam: node.parameters.get("bpm"), label: "BPM" },
@@ -1541,43 +1648,8 @@ class AudioEngine {
         mod.node.port.postMessage("reset");
         mod._currentStep = 0;
       }
+      if (mod._restarts) mod.node.port.postMessage("reset");
     });
-  }
-
-  _createRandomGen(id) {
-    // Looping random buffer
-    const bufferSize = this.ctx.sampleRate; // 1 second
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-    const source = this.ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    source.playbackRate.value = 1;
-
-    // Smoothing filter
-    const smooth = this.ctx.createBiquadFilter();
-    smooth.type = "lowpass";
-    smooth.frequency.value = 5;
-    smooth.Q.value = 0.5;
-
-    const gain = this.ctx.createGain();
-    gain.gain.value = 1;
-    source.connect(smooth);
-    smooth.connect(gain);
-    source.start();
-
-    return {
-      id, type: "RandomGen", node: source, outputNode: gain,
-      outputs: { Out: gain },
-      inputs: {},
-      _nodes: [source, smooth, gain],
-      params: {
-        rate: { value: 1, min: 0.1, max: 20, audioParam: source.playbackRate, label: "Rate" },
-        smoothing: { value: 5, min: 0.5, max: 100, audioParam: smooth.frequency, label: "Smooth" },
-        amount: { value: 1, min: 0, max: 1, audioParam: gain.gain, label: "Amt" },
-      },
-    };
   }
 
   // ── Control Modifiers ────────────────────────────────────────────────────
@@ -2582,6 +2654,7 @@ class AudioEngine {
       this._updateIdle(toMod);
       this._updateSides(toMod);
       this._updateGated(toMod);
+      this._updateMastered(toMod);
 
       return true;
     } catch (e) {
@@ -2627,6 +2700,7 @@ class AudioEngine {
     this._updateIdle(toMod);
     this._updateSides(toMod);
     this._updateGated(toMod);
+    this._updateMastered(toMod);
   }
 
   // Whether what a cable carries can come back to it along the other cables. A
@@ -2636,7 +2710,7 @@ class AudioEngine {
     const cables = [...this.connections.filter((c) => c !== cable && !c.delay), cable];
     const reached = new Set([cable]);
     for (const { toId, toPort } of reached) { // grows while it runs
-      const onward = cables.filter((c) => c.fromId === toId && (c.fromPort !== "Slv" || /^(Pitch|Mst)/.test(toPort)));
+      const onward = cables.filter((c) => c.fromId === toId && (c.fromPort !== "Slv" || /^(Pitch|Mst|RateMod)/.test(toPort)));
       if (onward.includes(cable)) return true;
       onward.forEach((c) => reached.add(c));
     }
@@ -2929,9 +3003,11 @@ class AudioEngine {
     if (mod.type === "FormantOsc" && (paramName === "vowel" || paramName === "timbre")) {
       this._applyFormants(mod);
     }
+    if (mod._settings?.has(paramName)) this._applySetting(mod, paramName);
     if (mod._baseFreq) this._retune(mod);
     if (mod._hits) this._setHits(mod);
     if (mod._rows) this._sendPattern(mod); // the panel sets `steps` again after an edit
+    if (mod.type === "ClkGen" && paramName === "bpm") mod._slv.offset.setValueAtTime(clockPitch(value), this.ctx.currentTime);
     if (mod.type === "ClkGen" && paramName === "active") {
       this._setClock(mod, value === "on" ? 1 : 0);
     }

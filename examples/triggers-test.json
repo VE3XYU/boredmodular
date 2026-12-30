@@ -2,7 +2,7 @@
   "_readme": "Triggers as real signals in cables. As soon as it loads you should hear a drum twice a second and a melody of short notes. Check: (1) the drum is started by an ordinary LFO: turn its Rate and the drum follows; (2) the melody's gate goes through OnOff: switch it off and the melody stops, switch it on and it returns; (3) turn Amt up on the second LFO, at Retrig: held notes now start again and again, but only while a note is held; (4) mute NoteSeqA: the melody stops; (5) hold a key (A to K) and, still holding it, press another: each key starts its note again, from the level it had; (6) hold the space bar: every envelope opens, and the drum hits once.",
   "layoutVersion": 2,
   "pitchVersion": 2,
-  "signalVersion": 4,
+  "signalVersion": 5,
   "modules": [
     {
       "id": "mod_1",
@@ -10,9 +10,10 @@
       "x": 20,
       "y": 20,
       "params": {
-        "rate": 2,
-        "waveform": "square",
-        "amount": 1
+        "amount": 1,
+        "speed": 83.694,
+        "range": "lo",
+        "waveform": "square"
       }
     },
     {
@@ -109,9 +110,10 @@
       "x": 20,
       "y": 520,
       "params": {
-        "rate": 25,
-        "waveform": "square",
-        "amount": 0
+        "amount": 0,
+        "speed": 79.35,
+        "range": "hi",
+        "waveform": "square"
       }
     },
     {
