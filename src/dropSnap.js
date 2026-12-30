@@ -69,7 +69,7 @@ function makeRoom(column, delta) {
 // or below it, or null if neither is in range. When both above and below neighbours exist (the sandwich
 // case), the dropped module's top aligns with the above's bottom, and the
 // modules under it in its column make room. Where they end up is in `pushed`,
-// a Map of id to y.
+// a Map of id to y. `under` says that it is against the module above.
 function snapInColumn(x, y, h, others) {
   const { above, below } = findColumnNeighbours({ x, y, w: MODULE_WIDTH, h }, others);
   if (!above && !below) return null;
@@ -81,12 +81,12 @@ function snapInColumn(x, y, h, others) {
     const cBottom = snapY + h;
     const delta = Math.max(0, cBottom - below.mod.y);
     const under = others.filter((o) => sameColumn(o, { x: snapX }) && o.y >= below.mod.y);
-    return { x: snapX, y: snapY, pushed: makeRoom(under, delta) };
+    return { x: snapX, y: snapY, pushed: makeRoom(under, delta), under: true };
   }
 
   if (above) {
     if (Math.abs(above.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
-    return { x: above.mod.x, y: above.mod.y + above.h, pushed: new Map() };
+    return { x: above.mod.x, y: above.mod.y + above.h, pushed: new Map(), under: true };
   }
   // below only
   if (Math.abs(below.mod.x - x) > MAX_SNAP_X_SHIFT) return null;
@@ -111,20 +111,23 @@ function findBeside(x, y, h, others) {
 
 // Resolve a dropped module's final position. Returns the snapped (x, y) if a
 // neighbour is in magnetic range, otherwise null (caller keeps the raw drop
-// coordinates). A module lines up with its own column first. Failing that it
-// goes against the one beside it, and then snaps in the column it arrives in. With
-// nothing to snap to there, their tops line up, unless a module is in the way.
+// coordinates). Two columns can pull at it: the one it stands in, and the one
+// edge to edge with a module beside it. The first wins only if there is a module
+// above to go under and that column is closer; one below does not count, or
+// nothing could go beside a module at the top of a patch.
 function resolveDropSnap({ x, y, type, params, ignoreId, modules }) {
   const h = getModuleHeight(type, params);
   const others = modules.filter((m) => m.id !== ignoreId);
   const own = snapInColumn(x, y, h, others);
-  if (own) return own;
   const beside = findBeside(x, y, h, others);
-  if (!beside) return null;
-  const inColumn = snapInColumn(beside.x, y, h, others);
-  if (inColumn) return inColumn;
+  if (!beside) return own;
+  if (own?.under && Math.abs(own.x - x) < Math.abs(beside.x - x)) return own;
+
+  const there = snapInColumn(beside.x, y, h, others);
+  if (there?.under && there.x === beside.x) return there;
   const blocked = others.some((o) => rectsOverlap(beside.x, beside.y, MODULE_WIDTH, h, o.x, o.y, MODULE_WIDTH, getModuleHeight(o.type, o.params)));
-  return { x: beside.x, y: blocked ? y : beside.y, pushed: new Map() };
+  if (!blocked) return { ...beside, pushed: new Map() };
+  return there ? { ...there, x: beside.x } : { x: beside.x, y, pushed: new Map() };
 }
 
 // Apply a resolved drop-snap to the module list: move the dragged module to
