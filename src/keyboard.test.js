@@ -89,6 +89,13 @@ describe("pitch bend", () => {
     expect(kbt()).toBeCloseTo(2);
   });
 
+  test("before any key, comes from the first Keyboard that is not muted", async () => {
+    await add("k2", "Keyboard", { bend: 12 });
+    engine.setMute("k", true);
+    engine.keys.bend(MIDI, 1);
+    expect(kbt()).toBeCloseTo(12);
+  });
+
   test("of a muted or removed Keyboard does not move KBT", () => {
     engine.keys.bend(MIDI, 1);
     engine.setMute("k", true);

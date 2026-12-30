@@ -1332,8 +1332,8 @@ class AudioEngine {
   }
 
   // The pitch wheel moves Note on every Keyboard, each by its own Bend, and KBT
-  // by that of the Keyboard played last. Before any key it is the first one's,
-  // so that the wheel works over a sequencer.
+  // by that of the Keyboard played last. Before any key it is the first one's
+  // that is not muted, so that the wheel works over a sequencer.
   _updateBend() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -1341,7 +1341,7 @@ class AudioEngine {
     const reach = (mod) => (this.keys.bendValue * mod.params.bend.value) / 64;
     keyboards.forEach((mod) => mod._bend.offset.setValueAtTime(reach(mod), now));
     if (!this._keyboardBend) return;
-    const played = this.modules.get(this._keyboardId) || keyboards[0];
+    const played = this.modules.get(this._keyboardId) || keyboards.find((mod) => !mod._muted);
     this._keyboardBend.offset.setValueAtTime(played && !played._muted ? reach(played) : 0, now);
   }
 

@@ -6,12 +6,13 @@
 // "unsupported" when the browser has no MIDI.
 
 const PEDAL = 64;
+const RESET = 121; // all controllers
 const ALL_OFF = new Set([120, 123]);
 
 function receive(keys, deviceId, data) {
   const [status, a, b] = data;
   if (status >= 0xf0) return; // clock and the like, for no channel
-  const source = `midi:${deviceId}:${status & 0x0f}`;
+  const source = `midi:${deviceId}:${status & 0x0f}:`; // the last colon tells channel 1 from 10
   switch (status & 0xf0) {
     case 0x90:
       if (b > 0) keys.down(source, a, { velocity: b / 127, exact: true });
@@ -20,7 +21,10 @@ function receive(keys, deviceId, data) {
     case 0x80: keys.up(source, a, b / 127); break;
     case 0xb0:
       if (a === PEDAL) keys.pedal(source, b >= 64);
-      else if (ALL_OFF.has(a)) keys.releaseAll(source);
+      else if (a === RESET) {
+        keys.pedal(source, false);
+        keys.bend(source, 0);
+      } else if (ALL_OFF.has(a)) keys.releaseAll(source);
       break;
     case 0xe0: {
       // 0 to 16383 with the middle at 8192, so there is one step less above it.
@@ -56,7 +60,7 @@ function createMidiInput(keys, onStatus, nav = navigator) {
         access = granted;
         access.onstatechange = ({ port }) => {
           if (port.type !== "input") return;
-          if (port.state === "disconnected") keys.releaseAll(`midi:${port.id}:`);
+          if (port.state === "disconnected") keys.forget(`midi:${port.id}:`);
           attach();
         };
         attach();
@@ -74,7 +78,7 @@ function createMidiInput(keys, onStatus, nav = navigator) {
         });
         access = null;
       }
-      keys.releaseAll("midi:");
+      keys.forget("midi:");
       say("off");
     },
   };

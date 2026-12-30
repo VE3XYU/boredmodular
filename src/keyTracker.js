@@ -1,5 +1,5 @@
 // Which keys are down, whoever pressed them: the computer keyboard ("keys"), the
-// piano under a Keyboard ("piano:<id>") or MIDI ("midi:<device>:<channel>").
+// piano under a Keyboard ("piano:<id>") or MIDI ("midi:<device>:<channel>:").
 // Modules listen here and never ask where a key came from.
 //
 // Listeners hear:
@@ -55,14 +55,19 @@ function createKeyTracker() {
       bends.set(source, value);
       tell({ type: "bend", value: tracker.bendValue });
     },
-    // Everything from sources that start with `prefix`.
+    // Ends every note of the sources that start with `prefix`, whoever's pedal is
+    // down, and lifts their own pedals.
     releaseAll(prefix) {
       const ours = (source) => source.startsWith(prefix);
-      const lifted = [...pedals].filter(ours);
-      lifted.forEach((source) => pedals.delete(source));
-      [...sounding.values()].filter((k) => k.down && ours(k.source)).forEach((k) => tracker.up(k.source, k.note));
-      if (lifted.length) endReleased();
-      const bent = [...bends.keys()].filter(ours);
+      const notes = [...sounding.values()].filter((k) => ours(k.source));
+      notes.filter((k) => k.down).forEach((k) => tracker.up(k.source, k.note));
+      notes.filter((k) => sounding.has(keyOf(k.source, k.note))).forEach(end);
+      [...pedals].filter(ours).forEach((source) => tracker.pedal(source, false));
+    },
+    // The same for sources that are gone, and their pitch wheels with them.
+    forget(prefix) {
+      tracker.releaseAll(prefix);
+      const bent = [...bends.keys()].filter((source) => source.startsWith(prefix));
       bent.forEach((source) => bends.delete(source));
       if (bent.length) tell({ type: "bend", value: tracker.bendValue });
     },

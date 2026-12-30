@@ -27,7 +27,7 @@ describe("messages", () => {
 
   test("a note plays at its own pitch, with its velocity, on any channel", () => {
     send(device, 0x93, 72, 127);
-    expect(events).toEqual([expect.objectContaining({ type: "on", source: "midi:a:3", note: 72, velocity: 1, exact: true })]);
+    expect(events).toEqual([expect.objectContaining({ type: "on", source: "midi:a:3:", note: 72, velocity: 1, exact: true })]);
     send(device, 0x83, 72, 32);
     expect(events[1].release).toBeCloseTo(32 / 127);
     expect(events[2].type).toBe("off");
@@ -62,6 +62,22 @@ describe("messages", () => {
     expect(events.filter((e) => e.type === "off").map((e) => e.note)).toEqual([60]);
   });
 
+  test("letting go of channel 2 leaves channel 11 alone", () => {
+    send(device, 0x9a, 60, 100);
+    send(device, 0xb1, 123, 0);
+    expect(events.map((e) => e.type)).toEqual(["on"]);
+  });
+
+  test("controller 121 lifts the pedal and centres the wheel", () => {
+    send(device, 0xe0, 127, 127);
+    send(device, 0xb0, 64, 127);
+    send(device, 0x90, 60, 100);
+    send(device, 0x80, 60, 0);
+    send(device, 0xb0, 121, 0);
+    expect(events.filter((e) => e.type === "off")).toHaveLength(1);
+    expect(keys.bendValue).toBe(0);
+  });
+
   test("clocks, other controllers and aftertouch do nothing", () => {
     [[0xf8], [0xfe], [0xb0, 1, 90], [0xd0, 50], [0xa0, 60, 50], [0xc0, 5]].forEach((m) => send(device, ...m));
     expect(events).toEqual([]);
@@ -79,9 +95,11 @@ describe("devices", () => {
     expect(last(statuses)).toEqual({ state: "on", devices: ["Device a"] });
     send(device, 0xb0, 64, 127);
     send(device, 0x90, 60, 100);
+    send(device, 0xe0, 127, 127);
     device.state = "disconnected";
     access.onstatechange({ port: device });
-    expect(last(events)).toMatchObject({ type: "off", note: 60 });
+    expect(events.filter((e) => e.type === "off")).toMatchObject([{ note: 60 }]);
+    expect(keys.bendValue).toBe(0);
     expect(last(statuses)).toEqual({ state: "on", devices: [] });
   });
 

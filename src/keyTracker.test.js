@@ -86,7 +86,7 @@ test("a device that goes away takes its keys, pedal and bend with it, and nobody
   keys.pedal("midi:a:0", true);
   keys.bend("midi:a:0", 1);
   events.length = 0;
-  keys.releaseAll("midi:a:");
+  keys.forget("midi:a:");
   expect(events.filter((e) => e.type === "off").map((e) => e.note)).toEqual([64, 65]);
   expect(keys.bendValue).toBe(0);
   events.length = 0;
@@ -97,6 +97,28 @@ test("a device that goes away takes its keys, pedal and bend with it, and nobody
 test("a device that goes away leaves another one's bend alone", () => {
   keys.bend("midi:a:0", 1);
   keys.bend("midi:b:0", 0.5);
-  keys.releaseAll("midi:a:");
+  keys.forget("midi:a:");
   expect(keys.bendValue).toBe(0.5);
+});
+
+test("releaseAll ends its notes even under someone else's pedal, and leaves the wheel where it is", () => {
+  keys.pedal("midi:b:0:", true);
+  keys.bend("midi:a:0:", 1);
+  keys.down("midi:a:0:", 60);
+  keys.down("midi:a:0:", 64);
+  keys.up("midi:a:0:", 64); // only the pedal holds this one
+  keys.down("midi:b:0:", 67);
+  heard();
+  keys.releaseAll("midi:a:0:");
+  expect(heard()).toEqual([["up", "midi:a:0:", 60], ["off", "midi:a:0:", 60], ["off", "midi:a:0:", 64]]);
+  expect(keys.bendValue).toBe(1);
+});
+
+test("releaseAll lifts its pedal from other sources' keys", () => {
+  keys.pedal("midi:a:0:", true);
+  keys.down("keys", 60);
+  keys.up("keys", 60);
+  heard();
+  keys.releaseAll("midi:a:0:");
+  expect(heard()).toEqual([["off", "keys", 60]]);
 });
