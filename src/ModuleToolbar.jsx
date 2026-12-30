@@ -110,6 +110,11 @@ const ICONS = {
   Chorus: [{ d: circle(0, 0, 9) }, dot(0, 0, 2), ...[0, 1, 2, 3, 4, 5].map((i) => dot(5.5 * Math.cos((i * Math.PI) / 3), 5.5 * Math.sin((i * Math.PI) / 3), 1.2))],
   InvLevShift: [{ d: "M-10 -1Q-7 -10 -5 0T0 1" }, { d: "M1 -7Q4 2 6 -7T11 -7" }, { d: "M-10 6H11M6 6V0M4 2L6 0L8 2", color: BLUE }],
   Shaper: [{ d: "M-10 8C-6 -3 5 4 10 -9", color: BLUE }, { d: "M-10 8L10 -9" }],
+  SampleHold: [{ d: "M-10 6C-7 -9 -3 -9 0 0S7 9 10 -6", color: BLUE }, { d: "M-10 -2H-5V-7H0V0H5V5H10" }],
+  Phaser: [{ d: "M-11 -5H-8L-6 7L-4 -5H-2L0 7L2 -5H4L6 7L8 -5H11" }],
+  Compressor: [{ d: "M-9 8L0 -4L10 -6" }, { d: "M-9 8L6 -9", color: BLUE }],
+  Expander: [{ d: "M-4 8L-1 0L8 -9" }, { d: "M-9 8L-1 0", color: BLUE }],
+  Digitizer: [{ d: "M-10 0H-7V-6H-3V-8H1V0H4V7H8V2H11" }, { t: "01", x: -5, y: 9, s: 10, color: BLUE }],
   RingMod: [{ d: "M-10 -7V7C-3 7 0 3 3 0S7 -7 11 -7M-10 -7C-3 -7 0 -3 3 0S7 7 11 7" }],
 
   Constant: [{ d: "M-10 -4H10" }, { d: "M-10 7H10", color: BLUE, dash: true }],

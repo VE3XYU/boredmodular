@@ -655,6 +655,15 @@ const MODULE_DEFS = {
     modInputs: [],
     description: "Bit reducer, 12 bits down to 1",
   },
+  SampleHold: {
+    label: "S&H",
+    category: "effect",
+    color: "#4660bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["Trig"],
+    description: "Keeps the input as it was at the last trigger",
+  },
   Diode: {
     label: "Diode",
     category: "effect",
@@ -664,6 +673,15 @@ const MODULE_DEFS = {
     modInputs: [],
     description: "Half- or full-wave rectifier",
   },
+  Phaser: {
+    label: "Phaser",
+    category: "effect",
+    color: "#5660bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["FreqMod", "SpreadMod"],
+    description: "One to six notches that sweep through the sound",
+  },
   InvLevShift: {
     label: "InvLS",
     category: "effect",
@@ -672,6 +690,33 @@ const MODULE_DEFS = {
     outputs: ["Out"],
     modInputs: [],
     description: "Inverts a signal or shifts it to one polarity",
+  },
+  Compressor: {
+    label: "Comp",
+    category: "effect",
+    color: "#5c60bb",
+    inputs: ["InL", "InR", "Side"],
+    outputs: ["L", "R"],
+    modInputs: [],
+    description: "Evens out how loud a sound is, with a limiter",
+  },
+  Expander: {
+    label: "Expander",
+    category: "effect",
+    color: "#5e60bb",
+    inputs: ["InL", "InR", "Side"],
+    outputs: ["L", "R"],
+    modInputs: [],
+    description: "Turns quiet sounds down, with a gate",
+  },
+  Digitizer: {
+    label: "Digitizer",
+    category: "effect",
+    color: "#6260bb",
+    inputs: ["In"],
+    outputs: ["Out"],
+    modInputs: ["RateMod"],
+    description: "Lowers the sample rate and the bits",
   },
   RingMod: {
     label: "RngMod",
@@ -884,7 +929,7 @@ const TOOLBAR_GROUPS = [
   { key: "env", label: "Env", sets: [["ADSREnv", "ADEnv", "ModEnv", "AHDEnv", "MultiEnv"], ["EnvFollower"]] },
   { key: "filter", label: "Filter", sets: [["FilterA", "FilterB", "FilterC"], ["FilterD", "FilterE", "FilterF"], ["VocalFilter", "FilterBank"], ["EqMid", "EqShelving"]] },
   { key: "mixer", label: "Mixer", sets: [["Mixer3", "Mixer8"], ["GainControl", "XFade", "Panner", "Fade1to2", "Fade2to1"], ["LevMult", "LevAdd"], ["OnOff", "Switch4to1", "Switch1to4"], ["Amplifier"]] },
-  { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "Diode", "Chorus"], ["InvLevShift"], ["Shaper"], ["RingMod"], ["Delay"]] },
+  { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "SampleHold", "Diode", "Chorus", "Phaser"], ["InvLevShift"], ["Shaper"], ["Compressor", "Expander"], ["RingMod", "Digitizer"], ["Delay"]] },
   { key: "ctrl", label: "Ctrl", sets: [["Constant"], ["Smooth", "PortamentoA", "PortamentoB"], ["NoteScaler", "NoteQuant", "KeyQuant", "PartialGen"], ["ControlMixer", "NoteVelScal"]] },
   { key: "logic", label: "Logic", sets: [["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay"], ["LogicInv", "LogicProc"], ["CompareLev", "CompareAB"], ["ClkDiv", "ClkDivFix"]] },
   { key: "seq", label: "Seq", sets: [["EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"]] },
@@ -1042,6 +1087,8 @@ const PORT_ATTENUATOR_TYPES = {
   Overdrive: { DriveMod: "I" },
   WaveWrapper: { WrapMod: "I" },
   RingMod: { DepthMod: "I" },
+  Phaser: { FreqMod: "I", SpreadMod: "I" },
+  Digitizer: { RateMod: "I" },
 };
 
 function getModInputAttenuatorType(moduleType, portName) {

@@ -46,7 +46,8 @@ src/
 ├── lfoRates.js               # LFO rates: from a knob position to Hz or a ratio, and back; engine and panels share it
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope
-├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers and FilterF do to a frequency; engine and graphs share it
+├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers, FilterF and Phaser do to a frequency; engine and graphs share it
+├── dynamics.js               # What Compressor and Expander do to a level, and the 67 positions of their ratio knob
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── ModuleMenu.jsx            # Right-click menus: on the background, with placing what it chose, and on a module (Grab, Delete)
 ├── ModuleToolbar.jsx         # The strip along the top: group tabs, and an icon per module
@@ -91,7 +92,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (96 total, by category)
+### Modules (101 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
@@ -99,7 +100,7 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 - **Filters** (10): `FilterA`/`FilterB` (6 dB lowpass/highpass), `FilterC` and `FilterD` (3-output LP/BP/HP, static and dynamic), `FilterE` (12/24 dB slope), `FilterF` (analog-style ladder that can oscillate), `VocalFilter` (vowels), `FilterBank` (14 bands), `EqMid`, `EqShelving`
 - **Modulators** (24): `ADSREnv`, `ADEnv`, `ModEnv`, `AHDEnv`, `MultiEnv`, `EnvFollower`, `LFOA`, `LFOB`, `LFO` (the manual's LFOC), `LFOSlvA`–`LFOSlvE`, `ClkGen`, `ClkRndGen`, `RndStepGen`, `RandomGen`, `RndPulsGen`, `PatternGen`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
-- **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
+- **Effects** (16): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`, `SampleHold`, `Phaser`, `Compressor`, `Expander`, `Digitizer`
 - **Control** (10): `Constant`, `Smooth`, `PortamentoA`, `PortamentoB`, `NoteScaler`, `NoteQuant`, `KeyQuant`, `PartialGen`, `ControlMixer`, `NoteVelScal`
 - **Logic** (10): `PosEdgeDelay`, `NegEdgeDelay`, `Pulse`, `LogicDelay`, `LogicInv`, `LogicProc`, `CompareLev`, `CompareAB`, `ClkDiv`, `ClkDivFix`
 - **I/O** (2): `Keyboard` (playable), `Output`
@@ -131,8 +132,9 @@ A module starts on what arrives at its own inputs: above 0 is high, and going fr
 - **`envelope-processor.js`** serves the Envelope group (`_envelope`): its `kind` lists the stages. The level drives the gain the audio passes through and leaves at `Env`; `follower-processor.js` is EnvFollower. `_updateAmped` tells it whether `Amp` has a cable. A restart continues from the current level, and `Retrig` works only while a gate is high.
 - **`hit-processor.js`** makes the falling levels of PercOsc and DrumSynth, up to six. `_hits(targets, shape)` works out `[from, to, seconds]` for each from the params, and `setParam` refreshes them.
 - **`logic-processor.js`** serves all ten Logic modules; `_logic(id, type, inputs, outputs)` makes one, and its `kind` is the module's type.
-- **`control-processor.js`** serves the Control Modifiers that plain gains cannot do; `_control(id, type, inputs, knobs)` makes one. PortamentoB jumps on the rise at `Jmp`, not while it is high: the manual's legato patch depends on that.
+- **`control-processor.js`** serves the Control Modifiers that plain gains cannot do, and Sample&Hold; `_control(id, type, inputs, knobs)` makes one. PortamentoB jumps on the rise at `Jmp`, not while it is high: the manual's legato patch depends on that.
 - **`lfo-processor.js`** serves the whole LFO group except ClkGen; `_lfo(id, type, kind, inputs, params, settings)` makes one, and `_tuneLfo` gives it a pitch processor for its rate. `settings` maps a param to a processor param through a function.
+- **`digitizer-`, `phaser-` and `dynamics-processor.js`** (Compressor and Expander) are the other effects with a processor; `_effect(id, type, processor, inputs, outputs, params, settings)` makes one. `dynamics-processor.js` repeats the curves in `dynamics.js`, and `phaser-processor.js` the constants in `filterCurves.js`: change both.
 - **LFO rates:** `speed` is a knob position, 0 to 127, not Hz. `masterRate` and `slaveRatio` (`lfoRates.js`) read it. A slave LFO checks for a cable at `Mst` (`_updateMastered`), because no signal there would mean E4.
 - **Every key starts its note:** when one is still held, `playNote` drops the gate for 5 ms (`GATE_DROP`).
 
@@ -170,7 +172,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - **Extras go in the strip.** Ports and params the panel does not place are laid out automatically in a darker strip under it. That is where controls the original does not have live (`level` on oscillators, for example).
 - **No dead controls.** Something the manual shows but the engine lacks is left as blank space until it works.
 - **Knob arrows** appear under a hovered knob (manual v3.0, page 27). `stepKnob` decides how far a click goes. They are drawn through a portal into the topmost canvas layer, with a stand-in for the knob's hit area, so cables cannot get between the pointer and the arrows.
-- **Sliders, presets, light**: `sliders` turn like knobs, `presets` are buttons that set several params at once, and `light` shows `peakLevel()` from the engine module. `rateLight` blinks with an LFO (`isHigh()`), and `units` lets a click on a display switch what it counts in.
+- **Sliders, presets, light**: `sliders` turn like knobs, `presets` are buttons that set several params at once, and `light` shows `peakLevel()` from the engine module. `rateLight` blinks with an LFO (`isHigh()`), and `units` lets a click on a display switch what it counts in. `meter` shows `reduction()`, how many dB a module turns the sound down.
 - **Taper**: a param with `taper: "log"` turns by ratio (`knobPosition`, `knobValue`). New frequency knobs should have it.
 - **Pitch displays** show `frequency` with coarse and fine applied; dragging or typing there sets `frequency`.
 - **Sequencer and piano widgets** take their geometry from `panel.seq` / `panel.piano` and are rendered in `ModuleNode`.

@@ -41,6 +41,22 @@ function ladderDb({ frequency, resonance, slope }, f) {
   return 20 * Math.log10(((1 + k) * heard) / Math.max(1e-6, loop));
 }
 
+// Phaser at rest, as phaser-processor.js makes it: the sound that goes in plus
+// what a row of allpass filters makes of it, some of which goes round again.
+const PHASER_Q = 3;
+const PHASER_WIDEST = 1.1; // octaves between two filters at full Spread
+const PHASER_LOOP = 0.85;
+function phaserDb({ frequency, peaks, spread, feedback }, f) {
+  let angle = 0;
+  for (let n = 0; n < peaks; n++) {
+    const w = f / (frequency * Math.pow(2, (n - (peaks - 1) / 2) * spread * PHASER_WIDEST));
+    angle -= 2 * Math.atan2(w / PHASER_Q, 1 - w * w);
+  }
+  const loop = feedback * PHASER_LOOP;
+  const back = Math.hypot(1 - loop * Math.cos(angle), loop * Math.sin(angle));
+  return 20 * Math.log10(Math.max(1e-6, (Math.abs(Math.cos(angle / 2)) * Math.sqrt(1 - loop)) / back));
+}
+
 // The nine vowels of Swedish, which AA, AE and OE (Å, Ä, Ö) point to: the first
 // four formants in Hz, averaged over 50 men, from G. Fant, "Speech Sounds and
 // Features" (MIT Press, 1973). So O is as in "food" and AA as in "law".
@@ -74,4 +90,4 @@ function vowelValue(chosen, key, formant, at) {
   return a * Math.pow(b / a, at * 2 - from);
 }
 
-export { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback, vowelValue };
+export { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback, phaserDb, vowelValue };

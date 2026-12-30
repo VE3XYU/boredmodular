@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 95 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 100 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,8 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-1. **Audio Modifier:** Sample&Hold, Phaser, Compressor, Expander, Digitizer.
-2. **The rest:** the last of In/Out, and Vocoder.
+**The rest:** the last of In/Out, and Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -41,6 +40,10 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **Invert on ADSR-Env and Mod-Env:** ours flips the sound as well as `Env`, because the picture shows one line feeding both. So an inverted envelope is loud at rest.
 - **Multi-Env:** ours skips to the stage after the sustain level when the gate drops early, as the Wizoo guide (page 70) says of gated envelopes. With no sustain level it plays to the end.
 - **EnvFollower:** what its times measure. Ours is 99% there after the set time.
+- **Expander's times:** the text says Attack is the time to turn a sound down. Ours opens in the Attack time and closes in the Release time, as studio units do. The Wizoo guide says it works like them, and the other way would dull every drum hit at the starting settings.
+- **Compressor's limiter:** ours goes from -12 to 11 dB and Off. The text says -30, but the picture has 0 dB at 12 o'clock. It acts at once, whatever Attack says.
+- **Compressor and Expander in stereo:** the louder side sets the gain of both. The manual says the meter shows the sum of the two.
+- **Phaser:** its LFO is a sine, and full Depth sweeps the whole range of Center Freq. Spread puts up to about 1.1 octaves between notches; at 12 o'clock it is as pictured. How sharp the notches are and how strong the feedback gets are ours too.
 - **PartialGen:** a signal of 0 or 1 partial leaves the pitch alone, 2 is the second harmonic, and -2 is half the pitch.
 
 ## Coverage
@@ -53,11 +56,11 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 4 Envelope | 6 of 6 | none |
 | 5 Filter | 10 of 11 | Vocoder |
 | 6 Mixer | 13 of 13 | none |
-| 7 Audio Modifier | 10 of 15 | Sample&Hold, Phaser, Compressor, Expander, Digitizer |
+| 7 Audio Modifier | 15 of 15 | none |
 | 8 Control Modifier | 10 of 10 | none |
 | 9 Logic | 10 of 10 | none |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **95 of 109** | **14** |
+| **Total** | **100 of 109** | **9** |
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has a module of its own, not counted: `Delay` (a long echo). It once had a `Filter` and an `Envelope` too; old patches open with FilterE and ADSREnv in their place.
 

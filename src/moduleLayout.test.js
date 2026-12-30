@@ -82,7 +82,7 @@ test.each(TYPES)("%s has a panel whose height is a whole number of 15px units", 
 
 test.each(TYPES)("%s: the printed panel draws", (type) => {
   const svg = renderToStaticMarkup(<PanelFace layout={layoutOf(type)} color="#fff" />);
-  expect(svg).toContain(`>${PANELS[type].title}<`);
+  expect(svg).toContain(`>${PANELS[type].title.replace("&", "&amp;")}<`);
   expect(svg).not.toMatch(/undefined|NaN/);
 });
 
@@ -126,7 +126,7 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
     ...[...l.selects].map(([key, r]) => ({ name: `select ${key}`, ...r })),
     ...[...l.sliders].map(([key, r]) => ({ name: `slider ${key}`, ...r })),
     ...l.panel.presets.map((p) => ({ name: `preset ${p.text}`, ...p })),
-    ...[l.panel.light, l.panel.rateLight, l.panel.gateLight].filter(Boolean).map(([x, y]) => ({ name: "light", x: x - 3, y: y - 3, w: 6, h: 6 })),
+    ...[l.panel.light, l.panel.rateLight, l.panel.gateLight, l.panel.meter?.light].filter(Boolean).map(([x, y]) => ({ name: "light", x: x - 3, y: y - 3, w: 6, h: 6 })),
     { name: "mute", ...l.mute },
   ];
   jacks.forEach((a, i) => {
@@ -206,6 +206,8 @@ test.each([
   ["FilterF", "FreqMod2", "FreqMod2Atten"],
   ["VocalFilter", "VowelMod", "VowelModAtten"],
   ["RingMod", "DepthMod", "DepthModAtten"],
+  ["Phaser", "FreqMod", "FreqModAtten"],
+  ["Digitizer", "RateMod", "RateModAtten"],
   ["ModEnv", "ReleaseMod", "ReleaseModAtten"],
   ["AHDEnv", "HoldMod", "HoldModAtten"],
 ])("%s.%s sits just left of its %s knob", (type, port, key) => {
@@ -456,8 +458,8 @@ test.each(TYPES)("%s: an arrow click moves every knob, by about a hundredth of i
   const { params } = states[type];
   layoutOf(type).knobs.forEach((_, key) => {
     const { min, max } = params[key];
-    // These count in semitones, cents or whole numbers, however wide the range.
-    const byUnit = /^(coarse|detune|fine\d?|tune\d|gain|offset|span|partialRange|[lr]Gain)$/.test(key);
+    // These count in semitones, cents, dB or whole numbers, however wide the range.
+    const byUnit = /^(coarse|detune|fine\d?|tune\d|gain|offset|span|partialRange|[lr]Gain|threshold|reference|limiter|gateLevel|ratio)$/.test(key);
     [0.1, 0.5, 0.9].forEach((at) => {
       const { taper } = params[key];
       const value = min + (max - min) * at;

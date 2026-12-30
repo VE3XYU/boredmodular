@@ -6,6 +6,7 @@ import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } 
 import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
 import { ENVELOPE_TIMES } from "./envelopeTimes";
+import { EXPANDER_OFF, THRESHOLD_OFF } from "./dynamics";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
 const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 36)
@@ -146,6 +147,9 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/logic-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/control-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/lfo-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/digitizer-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/phaser-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/dynamics-processor.js`),
     ]).catch((err) => { console.error('worklet load failed', err); });
     this.isRunning = true;
   }
@@ -231,6 +235,11 @@ class AudioEngine {
       case "Diode": mod = this._createDiode(id); break;
       case "InvLevShift": mod = this._createInvLevShift(id); break;
       case "RingMod": mod = this._createRingMod(id); break;
+      case "SampleHold": mod = this._control(id, type, ["In", "Trig"]); break;
+      case "Phaser": mod = this._createPhaser(id); break;
+      case "Compressor": mod = this._createCompressor(id); break;
+      case "Expander": mod = this._createExpander(id); break;
+      case "Digitizer": mod = this._createDigitizer(id); break;
       case "PosEdgeDelay":
       case "NegEdgeDelay":
       case "Pulse":
@@ -1372,6 +1381,19 @@ class AudioEngine {
     };
   }
 
+  // What the light over an output reads.
+  _levelMeter(node) {
+    const meter = this.ctx.createAnalyser();
+    meter.fftSize = 4096; // longer than the light takes to look again
+    node.connect(meter);
+    const samples = new Float32Array(4096);
+    const peakLevel = () => {
+      meter.getFloatTimeDomainData(samples);
+      return samples.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0);
+    };
+    return { meter, peakLevel };
+  }
+
   // What the two equalizers share: a level knob on the input, one filter, the B
   // button and a light that shows the level going out.
   _createEq(id, type, filterType, params) {
@@ -1382,10 +1404,7 @@ class AudioEngine {
     filter.gain.value = 0;
     input.connect(filter);
     const bypass = this._bypass(input, filter);
-    const meter = this.ctx.createAnalyser();
-    meter.fftSize = 4096; // longer than the light takes to look again
-    bypass.output.connect(meter);
-    const samples = new Float32Array(4096);
+    const { meter, peakLevel } = this._levelMeter(bypass.output);
     return {
       id, type, node: input, outputNode: bypass.output,
       outputs: { Out: bypass.output },
@@ -1394,10 +1413,7 @@ class AudioEngine {
       _filter: filter,
       _bypass: bypass,
       _meter: meter,
-      peakLevel: () => {
-        meter.getFloatTimeDomainData(samples);
-        return samples.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0);
-      },
+      peakLevel,
       params: {
         frequency: { value: 471, min: 20, max: 16000, taper: "log", audioParam: filter.frequency, label: "Freq" },
         eqGain: { value: 0, min: -18, max: 18, audioParam: filter.gain, label: "Gain" },
@@ -2643,6 +2659,102 @@ class AudioEngine {
         range: { value: "positive", options: ["bipolar", "negative", "positive"], label: "Range" },
       },
     };
+  }
+
+  // A module that is one processor. Inputs and outputs are in its order, params
+  // carry its names, and `settings` are as in _lfo.
+  _effect(id, type, processor, inputs, outputs, params, settings = {}) {
+    const { node, jacks } = this._triggered(processor, inputs.length, outputs.length, { kind: type });
+    const outs = outputs.map((_, k) => {
+      const out = this._gain(1);
+      node.connect(out, k);
+      return out;
+    });
+    const at = (name) => node.parameters.get(name);
+    Object.entries(params).forEach(([key, p]) => {
+      if (settings[key]) return;
+      p.audioParam = at(key);
+      p.audioParam.value = p.value;
+    });
+    const mod = {
+      id, type, node, outputNode: outs[0],
+      outputs: Object.fromEntries(outputs.map((name, k) => [name, outs[k]])),
+      inputs: Object.fromEntries(inputs.map((name, k) => [name, jacks[k]])),
+      _nodes: [node, ...jacks, ...outs],
+      _modTargets: new Set(jacks),
+      _attenStart: 0, // the original's
+      _settings: new Map(Object.entries(settings).map(([key, [name, number]]) => [key, [at(name), number]])),
+      params,
+    };
+    mod._settings.forEach((_, key) => this._applySetting(mod, key));
+    return mod;
+  }
+
+  _createDigitizer(id) {
+    return this._effect(id, "Digitizer", "digitizer-processor", ["In", "RateMod"], ["Out"], {
+      bits: { value: 12, min: 1, max: 12, label: "Bits" },
+      sampleRate: { value: 1318.5, min: 32.703, max: 50180, taper: "log", label: "Rate" },
+      quantOff: { value: "off", options: ["off", "on"], label: "Quant Off" },
+      sampleOff: { value: "off", options: ["off", "on"], label: "Sample Off" },
+    }, { quantOff: ["quantOff", isOn], sampleOff: ["sampleOff", isOn] });
+  }
+
+  _createPhaser(id) {
+    const mod = this._effect(id, "Phaser", "phaser-processor", ["In", "FreqMod", "SpreadMod"], ["Out"], {
+      speed: { value: 60, min: 0, max: 127, label: "Rate" },
+      depth: { value: 0.5, min: 0, max: 1, label: "Depth" },
+      lfo: { value: "on", options: ["off", "on"], label: "LFO" },
+      frequency: { value: 1290, min: 100, max: 16000, taper: "log", label: "Freq" },
+      feedback: { value: 0, min: -1, max: 1, label: "FeedBk" },
+      peaks: { value: 6, min: 1, max: 6, label: "Peaks" },
+      spread: { value: 0.5, min: 0, max: 1, label: "Spread" },
+    }, { speed: ["rate", (v) => masterRate(v, "lo")], lfo: ["lfoOn", isOn] });
+    const input = mod.inputs.In;
+    const bypass = this._bypass(input, mod.outputs.Out);
+    const { meter, peakLevel } = this._levelMeter(bypass.output);
+    mod.outputNode = bypass.output;
+    mod.outputs.Out = bypass.output;
+    mod._nodes.push(bypass.output, bypass.wet, bypass.dry, meter);
+    Object.assign(mod, { _bypass: bypass, peakLevel });
+    mod.params.InAtten = { value: 1, min: 0, max: 1, audioParam: input.gain, label: "In Atn", curve: "I" };
+    mod.params.bypass = bypass.param;
+    return mod;
+  }
+
+  // Compressor and Expander, which differ in what they do to the gain. The
+  // processor reports for the meter: how many dB down, and the light's state.
+  _dynamics(id, type, params) {
+    const button = (label) => ({ value: "off", options: ["off", "on"], label });
+    const mod = this._effect(id, type, "dynamics-processor", ["InL", "InR", "Side"], ["L", "R"], {
+      attack: { value: 0.0005, min: 0.0005, max: 0.7674, taper: "log", label: "Atk" },
+      release: { value: 0.25, min: 0.125, max: 10.2, taper: "log", label: "Rel" },
+      ...params,
+      sideOn: button("Act"),
+      monitor: button("Mon"),
+      bypass: button("Bypass"),
+    }, { sideOn: ["sideOn", isOn], monitor: ["monitor", isOn], bypass: ["bypass", isOn] });
+    let last = { dB: 0, active: false };
+    mod.node.port.onmessage = ({ data }) => { last = data; };
+    mod.reduction = () => last;
+    return mod;
+  }
+
+  _createCompressor(id) {
+    return this._dynamics(id, "Compressor", {
+      threshold: { value: -12, min: -30, max: THRESHOLD_OFF, label: "Thresh" },
+      ratio: { value: 4, min: 1, max: 80, taper: "ratio", label: "Ratio" },
+      reference: { value: 0, min: -30, max: 12, label: "Ref Lvl" },
+      limiter: { value: 0, min: -12, max: THRESHOLD_OFF, label: "Limiter" },
+    });
+  }
+
+  _createExpander(id) {
+    return this._dynamics(id, "Expander", {
+      threshold: { value: -60, min: EXPANDER_OFF, max: 0, label: "Thresh" },
+      ratio: { value: 4, min: 1, max: 80, taper: "ratio", label: "Ratio" },
+      gateLevel: { value: EXPANDER_OFF, min: EXPANDER_OFF, max: -12, label: "Gate" },
+      gateHold: { value: 0, min: 0, max: 508, label: "Hold" },
+    });
   }
 
   // The knob turns the carrier down as it turns the product up. Equal parts,

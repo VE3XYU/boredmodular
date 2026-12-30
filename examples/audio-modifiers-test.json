@@ -1,0 +1,339 @@
+{
+  "_readme": "The five modules that complete the Audio Modifier group. As soon as it loads you should hear a kick, a pad that ducks on every kick, random notes and a short hi-hat. Check: (1) Sample&Hold picks a new random pitch from the Noise on every sixteenth: unplug its Trig and the pitch stays put; (2) on Digitizer press Off under Sample: the random notes lose their metallic ring. Turn Bits down to 2 for a rougher sound, and press Off under Quant to undo that; (3) Phaser sweeps the pad. Turn FeedBk either way for a sharper sound, step Peaks down to 1, and press LFO to stop the sweep; (4) Compressor ducks the pad, because Act makes it listen to the kick at Side chain. Press Act: the pad stays level. Press Mon: you hear the kick instead of the pad; (5) Expander cuts the tail off the hi-hat. Turn Gate down to Off and it rings on. Turn Hold up and the cut comes later. The bars show how far each one turns the sound down.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 6,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 100,
+        "active": "on"
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "EventSeq",
+      "x": 20,
+      "y": 80,
+      "params": {
+        "steps": 16
+      },
+      "internalState": {
+        "triggers1": [
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ],
+        "triggers2": [
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false
+        ]
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "Noise",
+      "x": 20,
+      "y": 170,
+      "params": {
+        "color": "white",
+        "level": 0.8
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "SampleHold",
+      "x": 20,
+      "y": 235,
+      "params": {}
+    },
+    {
+      "id": "mod_5",
+      "type": "PercOsc",
+      "x": 20,
+      "y": 280,
+      "params": {
+        "frequency": 52,
+        "decay": 0.35,
+        "click": 0.3,
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "OscA",
+      "x": 305,
+      "y": 20,
+      "params": {
+        "frequency": 440,
+        "waveform": "square",
+        "level": 0.5,
+        "Pitch1Atten": 0.5
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "Digitizer",
+      "x": 305,
+      "y": 145,
+      "params": {
+        "bits": 6,
+        "sampleRate": 3000
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "ADEnv",
+      "x": 305,
+      "y": 205,
+      "params": {
+        "attack": 0.0005,
+        "decay": 1.4
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "Expander",
+      "x": 305,
+      "y": 265,
+      "params": {
+        "release": 0.125,
+        "gateLevel": -24
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "OscB",
+      "x": 590,
+      "y": 20,
+      "params": {
+        "frequency": 110,
+        "waveform": "sawtooth",
+        "level": 0.6
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "OscC",
+      "x": 590,
+      "y": 145,
+      "params": {
+        "frequency": 164.8,
+        "level": 0.6
+      }
+    },
+    {
+      "id": "mod_12",
+      "type": "Mixer3",
+      "x": 590,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "mod_13",
+      "type": "Phaser",
+      "x": 590,
+      "y": 285,
+      "params": {
+        "speed": 52,
+        "depth": 0.35,
+        "feedback": 0.5,
+        "frequency": 900
+      }
+    },
+    {
+      "id": "mod_14",
+      "type": "Compressor",
+      "x": 875,
+      "y": 20,
+      "params": {
+        "threshold": -15,
+        "ratio": 8,
+        "reference": -15,
+        "limiter": 0,
+        "release": 0.35,
+        "sideOn": "on"
+      }
+    },
+    {
+      "id": "mod_15",
+      "type": "Mixer8",
+      "x": 875,
+      "y": 140,
+      "params": {
+        "level1": 0.3,
+        "level2": 0.9,
+        "level3": 0.6,
+        "level4": 0.3
+      }
+    },
+    {
+      "id": "mod_16",
+      "type": "Output",
+      "x": 875,
+      "y": 215,
+      "params": {
+        "level": 0.6
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_2",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_2",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_4",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_6",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_7",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_15",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out1",
+      "toId": "mod_5",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_15",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_14",
+      "toPort": "Side"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_12",
+      "fromPort": "Out",
+      "toId": "mod_13",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_13",
+      "fromPort": "Out",
+      "toId": "mod_14",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_14",
+      "fromPort": "L",
+      "toId": "mod_15",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_8",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out2",
+      "toId": "mod_8",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_9",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "L",
+      "toId": "mod_15",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_15",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_15",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "InR"
+    }
+  ]
+}
