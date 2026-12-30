@@ -44,6 +44,7 @@ const ADSR_PARAMS = () => ({
 const LFO_WAVES = ["sine", "triangle", "sawtooth", "sawDown", "square"]; // in lfo-processor's order
 const SLAVE_WAVES = { LFOSlvB: "sawtooth", LFOSlvC: "sine", LFOSlvD: "square", LFOSlvE: "triangle" };
 const PULSE_TRAVEL = 0.98; // of a pulse width knob, 1% to 99%
+const monoParam = () => ({ value: "off", options: ["off", "on"], label: "Mono" });
 const LFO_SETTINGS = ({ waveform, phase, pulseWidth }) => ({
   ...(waveform ? { waveform: ["wave", (v) => Math.max(0, LFO_WAVES.indexOf(v))] } : {}),
   ...(phase ? { phase: ["phase", (v) => v] } : {}),
@@ -71,8 +72,12 @@ const clockPitch = (bpm) => (Math.log2((bpm * 32) / E4_FREQ) * 12) / 64;
 const slaveFreq = ({ partials, detune, fine, octShift }) =>
   E4_FREQ * partials.value * Math.pow(2, detune.value / 12 + fine.value / 1200 + (octShift ? octShift.value : 0));
 
+// One voice of a patch. On its own it is all there is. With several, PolyEngine
+// makes the others with a `lead`, whose audio context, volume and inputs they
+// share, and passes the keys on itself.
 class AudioEngine {
-  constructor() {
+  constructor({ lead = null, hearsKeys = !lead } = {}) {
+    this._lead = lead;
     this.ctx = null;
     this.modules = new Map();
     this.connections = [];
@@ -83,17 +88,42 @@ class AudioEngine {
     this._keyboardBend = null; // a ConstantSource: the pitch wheel, for KBT
     this._keyboardId = null; // the Keyboard it came from
     this._gates = new WeakMap(); // gate source -> { level, at }, its last change
-    this.keys = createKeyTracker();
-    this.keys.listen((event) => this._onKey(event));
-    this.midiClock = createMidiClock();
-    this.midiClock.listen((event) => this.modules.forEach((mod) => mod.hearClock?.(event)));
-    this._buses = {};
-    this.mic = createAudioInput((stream) => {
+    this.keys = lead ? lead.keys : createKeyTracker();
+    if (hearsKeys) this.keys.listen((event) => this.onKey(event));
+    this.midiClock = lead ? lead.midiClock : createMidiClock();
+    this._leaveClock = this.midiClock.listen((event) => this.modules.forEach((mod) => mod.hearClock?.(event)));
+    this._buses = lead ? lead._buses : {};
+    this.mic = lead ? lead.mic : createAudioInput((stream) => {
       const source = this.ctx.createMediaStreamSource(stream);
       source.connect(this._bus("mic"));
       return source;
     });
     this.isRunning = false;
+    if (lead) {
+      const { ctx, masterGain, _workletReady } = lead;
+      Object.assign(this, { ctx, masterGain, _workletReady });
+    }
+  }
+
+  // Makes this voice what the lead is now.
+  async copyLead() {
+    const { modules, connections } = this._lead;
+    for (const { id, type, params, _muted } of [...modules.values()]) {
+      const mod = await this.createModule(id, type);
+      Object.entries(params).forEach(([key, p]) => this.setParam(id, key, p.value));
+      if (_muted) this.setMute(id, true);
+      this.restoreInternalState(mod, this.extractInternalState(modules.get(id)));
+    }
+    connections.forEach((c) => this.connect(c.fromId, c.fromPort, c.toId, c.toPort));
+  }
+
+  dispose() {
+    this.clear();
+    this._leaveClock();
+    [this._keyboard, this._keyboardBend].forEach((source) => {
+      source?.stop();
+      source?.disconnect();
+    });
   }
 
   init() {
@@ -276,6 +306,7 @@ class AudioEngine {
     this._autoAddAttenuators(mod);
     this.modules.set(id, mod);
     if (type === "Keyboard") this._updateBend(); // the wheel may be held
+    if (this._lead && mod._restarts) mod.node.port.postMessage("scatter");
     return mod;
   }
 
@@ -1383,20 +1414,21 @@ class AudioEngine {
     this._trackKeyboard(null, signal);
   }
 
-  // What the key tracker reports (keyTracker.js).
-  _onKey(event) {
+  // What the key tracker reports (keyTracker.js). `plays` is false when another
+  // voice plays the key: then only modules that listen to all keys hear it.
+  onKey(event, plays = true) {
     if (event.type === "bend") {
       this._updateBend();
       return;
     }
-    const heard = event.type === "on" ? { ...event, note: this._heardNote(event) } : event;
+    const heard = event.type === "on" ? { ...event, note: this.heardNote(event) } : event;
     // A Keyboard passes on what KBT hears (playNote). A patch does not need one.
-    if (this.ctx && event.type === "on" && ![...this.modules.values()].some((mod) => mod.type === "Keyboard")) {
+    if (plays && this.ctx && event.type === "on" && ![...this.modules.values()].some((mod) => mod.type === "Keyboard")) {
       this._trackKeyboard(null, noteSignal(heard.note));
     }
     this.modules.forEach((mod) => {
       mod.hearKey?.(heard, `${event.source} ${event.note}`);
-      if (mod.type !== "Keyboard" || (event.target && event.target !== mod.id)) return;
+      if (!plays || mod.type !== "Keyboard" || (event.target && event.target !== mod.id)) return;
       if (event.type === "on") mod.playNote(event.note, event);
       else if (event.type === "up") mod.keyUp(event.note, event);
       else mod.releaseNote(event.note, event.source);
@@ -1405,7 +1437,7 @@ class AudioEngine {
 
   // The note a key plays, for modules without an Oct of their own. A computer key
   // counts as the first Keyboard's, and a piano's key as that Keyboard's.
-  _heardNote({ note, exact, target }) {
+  heardNote({ note, exact, target }) {
     if (exact) return note;
     const kbd = this.modules.get(target) || [...this.modules.values()].find((mod) => mod.type === "Keyboard");
     return note + (kbd ? kbd.params.octave.value * 12 : 0);
@@ -1739,6 +1771,22 @@ class AudioEngine {
     return mod;
   }
 
+  // Mono makes the LFOs of all voices one: the lead's plays in each of them, and
+  // hears the resets and clocks of them all.
+  _updateMono(mod) {
+    const leads = this._lead?.modules.get(mod.id);
+    const on = mod.params.mono.value === "on";
+    if (!leads || on === !!mod._sharing) return;
+    const [from, to] = on ? [mod.node, leads.node] : [leads.node, mod.node];
+    from.disconnect(mod.outputNode);
+    to.connect(mod.outputNode);
+    ["Rst", "Clk"].filter((jack) => mod.inputs[jack]).forEach((jack) => {
+      if (on) mod.inputs[jack].connect(leads.inputs[jack]);
+      else mod.inputs[jack].disconnect(leads.inputs[jack]);
+    });
+    mod._sharing = on;
+  }
+
   _applySetting(mod, key) {
     const [target, number] = mod._settings.get(key);
     target.setValueAtTime(number(mod.params[key].value), this.ctx.currentTime);
@@ -1770,6 +1818,7 @@ class AudioEngine {
     const mod = this._lfo(id, type, "wave", [type === "LFO" ? null : "Rst", type === "LFOB" ? "PwMod" : null], {
       speed: { value: 64, min: 0, max: 127, label: "Rate" },
       range: { value: "lo", options: ["hi", "lo", "sub"], label: "Range" },
+      mono: monoParam(),
       ...wave,
     }, LFO_SETTINGS(wave));
     const pitch = this._pitch(1);
@@ -1798,7 +1847,7 @@ class AudioEngine {
 
   // The five slave LFOs and the two random generators that take a master.
   _createSlaveLfo(id, type) {
-    const wave = type === "LFOSlvA" ? { waveform: { value: "sine", options: LFO_WAVES, label: "Wave" }, phase: this._phaseParam() } : {};
+    const wave = type === "LFOSlvA" ? { waveform: { value: "sine", options: LFO_WAVES, label: "Wave" }, phase: this._phaseParam(), mono: monoParam() } : {};
     const fixed = SLAVE_WAVES[type];
     const mod = this._lfo(id, type, fixed || type === "LFOSlvA" ? "wave" : type, [type === "LFOSlvA" ? "Rst" : null], {
       speed: { value: 64, min: 0, max: 127, label: "Rate" },
@@ -1830,6 +1879,7 @@ class AudioEngine {
 
   _createClkRndGen(id) {
     return this._lfo(id, "ClkRndGen", "ClkRndGen", ["Clk"], {
+      mono: monoParam(),
       colored: { value: "off", options: ["off", "on"], label: "Col" },
     }, { colored: ["colored", (v) => (v === "on" ? 1 : 0)] });
   }
@@ -1841,6 +1891,7 @@ class AudioEngine {
       bank: { value: 0, min: 0, max: 127, label: "Bank" },
       steps: { value: 16, min: 1, max: 128, label: "Steps" },
       delta: { value: "high", options: ["high", "low"], label: "Delta" },
+      mono: monoParam(),
     }, { pattern: ["pattern", whole], bank: ["bank", whole], steps: ["steps", whole], delta: ["low", (v) => (v === "low" ? 1 : 0)] });
   }
 
@@ -1921,7 +1972,8 @@ class AudioEngine {
         mod.node.port.postMessage("reset");
         mod._currentStep = 0;
       }
-      if (mod._restarts) mod.node.port.postMessage("reset");
+      // Each voice has LFOs of its own, which do not run together (manual, page 44).
+      if (mod._restarts) mod.node.port.postMessage(this._lead ? "scatter" : "reset");
     });
   }
 
@@ -3131,7 +3183,7 @@ class AudioEngine {
   }
 
   // The latest key, with one gate from the first key down to the last one up.
-  // `hearKey` gets what the tracker reports (see _onKey) and the key's own name.
+  // `hearKey` gets what the tracker reports (see onKey) and the key's own name.
   _createKeyboardPatch(id) {
     const mod = this._keyOutputs(id, "KeyboardPatch", ["Note", "Gate", "Vel", "RelVel"]);
     const { Note, Gate, Vel, RelVel } = mod.outputs;
@@ -3348,10 +3400,14 @@ class AudioEngine {
   removeModule(id) {
     const mod = this.modules.get(id);
     if (!mod) return;
-    this.keys.forget(`piano:${id}:`); // the piano goes, and cannot let go of its keys itself
+    if (!this._lead) this.keys.forget(`piano:${id}:`); // the piano goes, and cannot let go of its keys itself
     // Disconnect everything
     const toRemove = this.connections.filter((c) => c.fromId === id || c.toId === id);
     toRemove.forEach((c) => this.disconnect(c.fromId, c.fromPort, c.toId, c.toPort));
+    if (mod._sharing) {
+      mod.params.mono.value = "off";
+      this._updateMono(mod); // the lead's plays on in the other voices
+    }
     // Stop and disconnect all internal nodes
     const nodes = mod._nodes || [mod.node, mod.outputNode].filter(Boolean);
     nodes.forEach((n) => {
@@ -3362,7 +3418,7 @@ class AudioEngine {
     });
     this.modules.delete(id);
     if (mod._fromBus) this._bus(mod._fromBus).disconnect(mod.node);
-    if (mod.type === "AudioIn" && ![...this.modules.values()].some((m) => m.type === "AudioIn")) this.mic.stop();
+    if (!this._lead && mod.type === "AudioIn" && ![...this.modules.values()].some((m) => m.type === "AudioIn")) this.mic.stop();
     if (mod._kbt) this._keyboard.disconnect(mod._kbt);
     if (this._keyboardId === id) this._trackKeyboard(null, 0);
     else if (mod.type === "Keyboard") this._updateBend();
@@ -3373,7 +3429,7 @@ class AudioEngine {
   clear() {
     [...this.modules.keys()].forEach((id) => this.removeModule(id));
     if (this._keyboard) this._trackKeyboard(null, 0);
-    this.mic.stop();
+    if (!this._lead) this.mic.stop();
   }
 
   getScopeData() {
@@ -3418,6 +3474,7 @@ class AudioEngine {
     // Another key from here on. A drag also reports values that round to the same.
     if (mod.type === "NoteDetect" && paramName === "note" && Math.round(before) !== Math.round(value)) mod._letGo();
     if (paramName === "dest") this._updateDest(mod);
+    if (paramName === "mono") this._updateMono(mod);
     if (mod.type === "PolyAreaIn" && paramName === "boost") mod.node.gain.setValueAtTime(value === "on" ? 2 : 1, this.ctx.currentTime);
     // Handle Chorus cross-updates
     if (mod.type === "Chorus" && paramName === "rate") {

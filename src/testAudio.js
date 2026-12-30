@@ -38,12 +38,19 @@ class FakeParam {
 class FakeNode {
   sources = [];
   context = { currentTime: 0 };
+  targets = new Set();
   connect(target, output = 0, input = 0) {
+    this.targets.add(target);
     if (!target.sources.some((s) => s.node === this && s.output === output && s.input === input)) target.sources.push({ node: this, output, input });
     return target;
   }
   disconnect(target) {
-    if (target) target.sources = target.sources.filter((s) => s.node !== this);
+    // As in a browser: a node cannot let go of what it is not connected to.
+    if (target && !this.targets.has(target)) throw Object.assign(new Error("not connected"), { name: "InvalidAccessError" });
+    (target ? [target] : [...this.targets]).forEach((t) => {
+      t.sources = t.sources.filter((s) => s.node !== this);
+      this.targets.delete(t);
+    });
   }
   start() {}
   stop() {}

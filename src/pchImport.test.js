@@ -207,6 +207,7 @@ test("columns and order are kept, nothing overlaps, and the common area goes bel
     { modules: [[1, 12, 0, 0], [2, 12, 0, 3], [3, 12, 0, 20], [4, 12, 2, 1]] },
     { common: { modules: [[1, 4, 1, 0]] } },
   )));
+  expect(placed.map((m) => !!m.common)).toEqual([false, false, false, false, true]);
   const [a, b, c, d, e] = placed;
   expect([a, b, c, d, e].map((m) => m.x - a.x)).toEqual([0, 0, 0, 2, 1].map((n) => n * MODULE_WIDTH));
   const h = getModuleHeight("OscSlvD", a.params);
@@ -244,7 +245,7 @@ test("everything left out is named", () => {
   ));
   expect(patch.modules.map((m) => m.type)).toEqual(["FilterE", "Keyboard", "Output"]);
   const said = differences(report);
-  [/Vocoder/, /unknown.*250/i, /FilterE.*Freq/, /FilterE.*[Bb]ypass/, /3 voices/, /[Mm]orph/, /common/i, /[Pp]ortamento/, /key range/i, /knob/i, /controller/i]
+  [/Vocoder/, /unknown.*250/i, /FilterE.*Freq/, /FilterE.*[Bb]ypass/, /3 voices/, /[Mm]orph/, /common area/i, /[Pp]ortamento/, /key range/i, /knob/i, /controller/i]
     .forEach((line) => expect(said).toMatch(line));
   expect(report.modules).toBe(3);
 });
@@ -273,8 +274,24 @@ test("the kind of file is told by what is in it", () => {
 
 test("the patch is marked as current, starts on the first saved note, and takes the bend range", () => {
   const { patch } = readPch(pch({ modules: [[1, 1]] }, { notes: [48, 41, 64, 52, 52, 64], header: HEADER.map((v, i) => (i === 4 ? 12 : v)) }));
-  expect(patch).toMatchObject({ pitchVersion: PITCH_VERSION, signalVersion: SIGNAL_VERSION, layoutVersion: 2, restNote: 48 });
+  expect(patch).toMatchObject({ pitchVersion: PITCH_VERSION, signalVersion: SIGNAL_VERSION, layoutVersion: 2, restNotes: [48] });
+  expect(patch.voices).toBeUndefined();
   expect(patch.modules[0].params.bend).toBe(12);
+});
+
+// The first saved note is one too many: in the public patches it repeats another.
+test("a patch with several voices keeps their number and a note for each", () => {
+  const voices = (n) => HEADER.map((v, i) => (i === 7 ? n : v));
+  const saved = (...notes) => notes.flatMap((n) => [n, 64, 64]);
+  const { patch, report } = readPch(pch({ modules: [[1, 97, 0, 0, [64, 64, 1, 0, 0]]] }, { notes: saved(48, 52, 55, 48), header: voices(3) }));
+  expect(patch).toMatchObject({ voices: 3, restNotes: [52, 55, 48] });
+  expect(report.differences).toEqual([]);
+  expect(readPch(pch({ modules: [[1, 97]] }, { notes: saved(60, 60, 52, 64, 64), header: voices(2) })).patch.restNotes).toEqual([60, 52]);
+});
+
+test("Mono is read from the file", () => {
+  expect(one(26, [64, 1, 0, 0, 1, 0]).params.mono).toBe("on");
+  expect(one(26, [64, 1, 0, 0, 0, 0]).params.mono).toBe("off");
 });
 
 test("Windows line ends, unknown sections and brackets in the notes do no harm", () => {

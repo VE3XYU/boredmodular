@@ -200,6 +200,42 @@ const MIDI_HELP = {
   unsupported: "Chrome, Edge and Firefox on a computer have MIDI",
 };
 
+// How many voices the patch asks for (R) and has (C), as in the manual (v3.0,
+// pages 42 and 82).
+function Voices({ requested, current, onChange }) {
+  const arrow = (label, d, step) => (
+    <div
+      role="button"
+      aria-label={label}
+      onClick={() => onChange(requested + step)}
+      style={{ width: 17, height: 19, background: "#a4a4a4", boxShadow: "inset 1px 1px 0 rgba(255,255,255,0.5), inset -1px -1px 0 rgba(0,0,0,0.35)", cursor: "pointer" }}
+    >
+      <svg width={17} height={19} style={{ display: "block" }}><path d={d} fill={INK} /></svg>
+    </div>
+  );
+  const count = (letter, which, value) => (
+    <>
+      <span style={{ marginLeft: 7, marginRight: 3 }}>{letter}</span>
+      <span data-voices={which} style={{ width: 22, height: 17, lineHeight: "17px", textAlign: "center", background: "#1f1fff", color: "#fff", border: "1px solid #444" }}>{value}</span>
+    </>
+  );
+  const fewer = current < requested;
+  return (
+    <div
+      role="group"
+      aria-label="Voices"
+      title={fewer ? `${requested} voices requested, ${current} playing: the patch is too heavy for more, or has a common area` : "How many notes can sound at once: R is requested, C is current"}
+      style={{ display: "flex", alignItems: "center", alignSelf: "center", marginLeft: "auto", paddingLeft: 12, flexShrink: 0, color: INK, fontSize: 15, whiteSpace: "nowrap" }}
+    >
+      <span style={{ marginRight: 6 }}>Voices</span>
+      {arrow("Fewer voices", "M11 5V14L5 9.5Z", -1)}
+      {arrow("More voices", "M6 5V14L12 9.5Z", 1)}
+      {count("R", "requested", requested)}
+      {count("C", "current", current)}
+    </div>
+  );
+}
+
 function MidiButton({ status, onClick }) {
   const on = status.state === "on";
   return (
@@ -210,7 +246,7 @@ function MidiButton({ status, onClick }) {
       title={on ? `${status.devices.join(", ") || "Plug in a MIDI keyboard"}. Click to turn off` : MIDI_HELP[status.state]}
       onClick={onClick}
       style={{
-        marginLeft: "auto",
+        marginLeft: 12,
         alignSelf: "center",
         maxWidth: 260,
         padding: "0 9px",
@@ -232,7 +268,7 @@ function MidiButton({ status, onClick }) {
   );
 }
 
-const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi }) {
+const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices, onVoices }) {
   const [chosen, setChosen] = useState(TOOLBAR_GROUPS[0].key);
   const [hint, setHint] = useState(null); // { type, x } while the pointer is on an icon
   const group = TOOLBAR_GROUPS.find((g) => g.key === chosen);
@@ -267,6 +303,7 @@ const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi }) {
             </div>
           );
         })}
+        <Voices {...voices} onChange={onVoices} />
         <MidiButton status={midi} onClick={onMidi} />
       </div>
       <div role="tabpanel" aria-label={group.label} style={{ display: "flex", height: TOOLBAR_H - 26, padding: "3px 6px", boxSizing: "border-box", background: FACE }}>

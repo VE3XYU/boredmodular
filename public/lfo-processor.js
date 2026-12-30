@@ -1,5 +1,6 @@
 // The LFO group. `kind` picks one; each is a function that takes one sample from
-// its inputs and gives the output. 1 is 64 units. Above 0 is high.
+// its inputs and gives the output. 1 is 64 units. Above 0 is high. `start` is how
+// far along its cycle a wave begins, 0 to 1.
 
 const COLORED_STEP = 0.5; // 32 units, the furthest a colored value moves at once
 const LOW_DELTA = 0.125;
@@ -44,9 +45,9 @@ const WAVES = [
 
 const KINDS = {
   // Rst, and a signal that moves the pulse width.
-  wave() {
+  wave(start) {
     const reset = rising();
-    let t = 0;
+    let t = start;
     return (rst, pw, _, step, { wave, phase, width }) => {
       if (reset(rst > 0)) t = 0;
       const out = WAVES[wave]((t + phase) % 1, Math.max(0.01, Math.min(0.99, width + pw)));
@@ -140,10 +141,12 @@ class LfoProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions: { kind } }) {
     super();
     this.running = true;
-    this.step = KINDS[kind]();
+    this.step = KINDS[kind](0);
     // "reset" starts it over, so that the LFOs of a loaded patch start together.
+    // "scatter" does so at any point of the cycle, for the other voices' LFOs.
     this.port.onmessage = ({ data }) => {
-      if (data === 'reset') this.step = KINDS[kind]();
+      if (data === 'reset') this.step = KINDS[kind](0);
+      else if (data === 'scatter') this.step = KINDS[kind](Math.random());
       else this.running = false;
     };
     this.set = {};

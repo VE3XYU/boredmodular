@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import AudioEngine from "./AudioEngine";
+import PolyEngine from "./PolyEngine";
 import BoredModularEmulator from "./BoredModularEmulator";
 import { fakeContext } from "./testAudio";
 import { noteFreq } from "./units";
@@ -17,7 +18,7 @@ Version=Modular patch 3.0
 3 108 1 0
 [/ModuleDump]
 [CurrentNoteDump]
-52 41 64 48 0 0
+52 41 64 52 41 64 55 0 0 48 0 0
 [/CurrentNoteDump]
 [CableDump]
 1
@@ -30,6 +31,8 @@ Version=Modular patch 3.0
 [/ParameterDump]
 `;
 let container, root, engine;
+let poly;
+const app = () => poly;
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
 const open = async (text, name) => {
   const input = container.querySelector('input[type="file"]');
@@ -57,6 +60,11 @@ beforeEach(() => {
     this.ctx = fakeContext();
     this.masterGain = this.ctx.createGain();
   });
+  const { init } = PolyEngine.prototype;
+  jest.spyOn(PolyEngine.prototype, "init").mockImplementation(function () {
+    poly = this;
+    init.call(this);
+  });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -80,9 +88,47 @@ test("a .pch file opens, sounds its first saved note, and says what differs unti
   expect(message().textContent).toContain("2 modules");
   expect(message().textContent).toContain("1 cable");
   expect(message().textContent).toContain("Vocoder");
-  expect(message().textContent).toContain("3 voices");
   await click("Close");
   expect(message()).toBeNull();
+});
+
+const box = (which) => container.querySelector(`[data-voices="${which}"]`).textContent;
+const boxes = () => [box("requested"), box("current")];
+const arrow = async (label) => {
+  await act(async () => { container.querySelector(`[aria-label="${label}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await settle();
+};
+const chord = () => app().voices.map((v) => Math.round(12 * Math.log2([...v.modules.values()].find((m) => m.type === "MasterOsc")._pitch.hz.level() / noteFreq(64))) + 64);
+
+test("the voices of a .pch file sound together, and survive saving and loading", async () => {
+  expect(boxes()).toEqual(["1", "1"]);
+  await open(FILE, "drone.pch");
+  expect(boxes()).toEqual(["3", "3"]);
+  expect(chord()).toEqual([52, 55, 48]);
+  await click("Save");
+  await click("Load");
+  expect(boxes()).toEqual(["3", "3"]);
+  expect(chord()).toEqual([52, 55, 48]);
+});
+
+test("the arrows in the top bar change the number of voices", async () => {
+  await open(FILE, "drone.pch");
+  await arrow("More voices");
+  expect(boxes()).toEqual(["4", "4"]);
+  await arrow("Fewer voices");
+  await arrow("Fewer voices");
+  expect(boxes()).toEqual(["2", "2"]);
+  expect(app().voices).toHaveLength(2);
+});
+
+test("a common area keeps a patch at one voice, and the message says so", async () => {
+  const common = "[ModuleDump]\n0\n1 4 1 0\n[/ModuleDump]\n";
+  await open(FILE + common, "area.pch");
+  expect(boxes()).toEqual(["3", "1"]);
+  expect(message().textContent).toMatch(/common area.*one voice/i);
+  await click("Save");
+  await click("Load");
+  expect(boxes()).toEqual(["3", "1"]);
 });
 
 test("the note is still there after saving and loading", async () => {
@@ -107,4 +153,5 @@ test("a patch of ours still opens, without the message or the note", async () =>
   await open(JSON.stringify(ours), "ours.json");
   expect(message()).toBeNull();
   expect(slaveHz()).toBeCloseTo(noteFreq(64), 2);
+  expect(boxes()).toEqual(["1", "1"]);
 });

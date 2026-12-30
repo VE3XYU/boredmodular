@@ -129,7 +129,7 @@ describe("in the app", () => {
   describe("keys", () => {
     let heard;
     beforeEach(async () => {
-      heard = jest.spyOn(AudioEngine.prototype, "_onKey");
+      heard = jest.spyOn(AudioEngine.prototype, "onKey");
       await fire(icon("Keyboard"), "click");
     });
     const events = () => heard.mock.calls.splice(0).map(([e]) => [e.type, e.source, e.note]);
@@ -172,12 +172,12 @@ describe("in the app", () => {
       await fire(button(), "click");
       expect(button().textContent).toBe("MIDI: Tiny Keys");
       expect(button().getAttribute("aria-pressed")).toBe("true");
-      const heard = jest.spyOn(AudioEngine.prototype, "_onKey");
+      const heard = jest.spyOn(AudioEngine.prototype, "onKey");
       act(() => device.onmidimessage({ data: Uint8Array.of(0x90, 64, 127) }));
-      expect(heard).toHaveBeenCalledWith(expect.objectContaining({ type: "on", note: 64, velocity: 1 }));
+      expect(heard).toHaveBeenCalledWith(expect.objectContaining({ type: "on", note: 64, velocity: 1 }), true);
       await fire(button(), "click");
       expect(button().textContent).toBe("MIDI: off");
-      expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ type: "off", note: 64 }));
+      expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ type: "off", note: 64 }), true);
     });
 
     test.each([
