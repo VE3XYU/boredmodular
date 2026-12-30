@@ -158,6 +158,34 @@ test("a module dropped from the toolbar lands under the pointer on a magnified c
   expect(c.y).toBeCloseTo(560);
 });
 
+test("a click on a module moves nothing; a drag of one pixel is enough to snap", async () => {
+  // The toolbar puts a module near the first one without snapping it.
+  jest.spyOn(Math, "random").mockReturnValue(0);
+  const tool = (sel) => act(async () => { sel.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await tool([...container.querySelectorAll('[role="tab"]')].find((t) => t.textContent === "LFO"));
+  await tool(container.querySelector('[data-tool="LFO"]'));
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const places = () => modules().map((m) => m.getAttribute("transform"));
+  const before = places();
+  const { x, y } = corner(modules()[1]);
+  const press = () => mouse(modules()[1].querySelector("rect"), "mousedown", x + 130, y + 4);
+
+  press();
+  mouse(window, "mouseup", x + 130, y + 4);
+  expect(places()).toEqual(before);
+  press();
+  mouse(svg(), "mousemove", x + 130, y + 4); // browsers send this without any movement
+  mouse(window, "mouseup", x + 130, y + 4);
+  expect(places()).toEqual(before);
+
+  press();
+  mouse(svg(), "mousemove", x + 131, y + 4);
+  mouse(window, "mouseup", x + 131, y + 4);
+  const [first, second] = modules().map(corner);
+  expect(second.x).toBeCloseTo(first.x);
+  expect(places()).not.toEqual(before);
+});
+
 test("shift+drag over a module pans the canvas and leaves the module where it is", () => {
   for (let i = 0; i < 20; i++) click(button("Zoom in"));
   const m = modules()[0];
