@@ -183,8 +183,7 @@ function getPortPosition(moduleState, portName, isOutput) {
 // A knob standing at the foot of a slider: where its arrows go.
 const sliderAsKnob = ({ x, y, w, h }) => ({ x: x + w / 2, y: y + h - w / 2, r: w / 2 });
 
-const EDIT_W = 36;
-const EDIT_W_TIGHT = 30;
+const EDIT_WIDTHS = [36, 30, 27]; // the first that fits
 const EDIT_H = 15;
 
 // Where to open the typed-value box for a param. Jack hit areas are drawn above
@@ -200,7 +199,7 @@ function getEditBox(layout, key) {
     jacks.every((j) => Math.hypot(j.x - Math.max(b.x, Math.min(j.x, b.x + b.w)), j.y - Math.max(b.y, Math.min(j.y, b.y + b.h))) >= PORT_HIT_SIZE);
   const spots = [];
   for (const dy of [0, -8, 8, -16, 16, -24, 24]) {
-    for (const w of [EDIT_W, EDIT_W_TIGHT]) {
+    for (const w of EDIT_WIDTHS) {
       for (const dx of [0, 3, -3, 6, -6, 12, -12, 18, -18]) {
         spots.push({ x: k.x - w / 2 + dx, y: k.y - EDIT_H / 2 + dy, w, h: EDIT_H });
       }

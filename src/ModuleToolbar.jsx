@@ -96,7 +96,16 @@ const ICONS = {
   Shaper: [{ d: "M-10 8C-6 -3 5 4 10 -9", color: BLUE }, { d: "M-10 8L10 -9" }],
   RingMod: [{ d: "M-10 -7V7C-3 7 0 3 3 0S7 -7 11 -7M-10 -7C-3 -7 0 -3 3 0S7 7 11 7" }],
 
-  PortamentoA: [{ d: "M-10 7H-5C1 7 -1 -7 5 -7H10" }, { d: "M-5 7V-7H4", color: BLUE, dash: true }],
+  Constant: [{ d: "M-10 -4H10" }, { d: "M-10 7H10", color: BLUE, dash: true }],
+  Smooth: [{ d: "M-5 7V-7H4V7", color: BLUE }, { d: "M-10 7H-5C-3 7 -3 -7 1 -7H4C6 -7 5 6 11 7" }],
+  PortamentoA: [{ d: "M-10 8H-6C0 8 -2 -3 3 -3H10" }, { t: "A", x: -6, y: -1, s: 12 }],
+  PortamentoB: [{ d: "M-10 8H-6C0 8 -2 -3 3 -3H10" }, { t: "B", x: -6, y: -1, s: 12 }],
+  NoteScaler: [{ d: "M-9 -9V9M-11 -9H-7M-11 9H-7" }, { d: "M0 -4V4M-2 -4H2M-2 4H2", color: BLUE }, { d: "M7 5V-6L10 -4" }, dot(5, 5, 2.2)],
+  NoteQuant: [{ d: "M-10 8H-6V3H-2V-2H2V-7H5" }, { d: "M9 7V-3" }, dot(7, 7, 2.2)],
+  KeyQuant: [{ d: "M-10 -8H10V8H-10ZM-3.3 0V8M3.3 0V8" }, { d: "M-5.5 -8H-1.5V0H-5.5ZM1.5 -8H5.5V0H1.5Z", fill: true }],
+  PartialGen: [{ d: "M-10 8H-7V0H-4V-3H-1V-5.5H2V-7H5V-8H10" }, { d: "M-10 8H10", color: BLUE }],
+  ControlMixer: [{ d: "M-10 -6H-5L2 0M-10 6H-5L2 0H10", color: BLUE }, dot(2, 0, 2.5)],
+  NoteVelScal: [{ d: "M-10 -7L0 3L10 -3" }, { d: "M0 -9V9", color: BLUE, dash: true }],
 
   PosEdgeDelay: [{ d: "M-6 7V-7H0", color: BLUE }, { d: "M-11 7H0V-7H6V7H11" }],
   NegEdgeDelay: [{ d: "M0 -7V7H6", color: BLUE }, { d: "M-11 7H-6V-7H6V7H11" }],

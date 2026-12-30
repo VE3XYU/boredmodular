@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 71 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 80 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-1. **What waited on signals between modules:** most of Control Modifier, the LFO and Envelope groups.
+1. **What waited on signals between modules:** the LFO and Envelope groups.
 2. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
@@ -31,6 +31,9 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **FilterBank sliders:** how far down a slider goes, and its curve. Ours run from full level to silence in a straight line. The width of the bands is ours too.
 - **VocalFilter vowels:** the frequencies of A, E, I, O, U, Y, AA, AE and OE. We read them as the nine Swedish vowels, because the list follows the Swedish alphabet, and use the averages over 50 men in G. Fant, *Speech Sounds and Features* (1973). So O sounds as in "food" and AA as in "law". The table is `VOWELS` in `src/filterCurves.js`.
 - **VocalFilter knobs:** how far Freq shifts the vowels (ours: an octave either way) and how sharp Res makes them.
+- **Smooth and the portamentos:** the curve, and what "time" measures. Ours slow down towards the new value and are 99% there after the set time. The knobs turn by ratio.
+- **KeyQuant with no note selected:** ours passes the signal on, scaled by Range but not quantized.
+- **PartialGen:** a signal of 0 or 1 partial leaves the pitch alone, 2 is the second harmonic, and -2 is half the pitch.
 
 ## Coverage
 
@@ -43,10 +46,10 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 5 Filter | 10 of 11 | Vocoder |
 | 6 Mixer | 13 of 13 | none |
 | 7 Audio Modifier | 10 of 15 | Sample&Hold, Phaser, Compressor, Expander, Digitizer |
-| 8 Control Modifier | 1 of 10 | Constant, Smooth, PortamentoB, NoteScaler, NoteQuant, KeyQuant, PartialGen, ControlMixer, NoteVelScal |
+| 8 Control Modifier | 10 of 10 | none |
 | 9 Logic | 10 of 10 | none |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **71 of 109** | **38** |
+| **Total** | **80 of 109** | **29** |
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has a module of its own, not counted: `Delay` (a long echo). It once had a `Filter` and an `Envelope` too; old patches open with FilterE and ADSREnv in their place.
 
@@ -84,7 +87,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 - ADSREnv: `Env` output, `Amp` input, Invert.
 - OscB: pulse-width input. FormantOsc: timbre input. LFO: rate input, `Slv`, Hi/Lo/Sub.
-- ClkGen: `Slv`, which has nothing to drive until there are slave LFOs. PortamentoA: `On` input. ShortDelay: fixed 2.65 ms output.
+- ClkGen: `Slv`, which has nothing to drive until there are slave LFOs. ShortDelay: fixed 2.65 ms output.
 - Panner: separate L and R outputs. Mixer8: -6 dB button and level light. OscSineBank: a mute per partial.
 - Bypass button on Chorus and FilterE. Presets on DrumSynth.
 - Sequencers: `Snc`, `Link` (chains up to 128 steps), Loop, Clr; `Gclk`, Record and Stop/Go on the note sequencers; Rnd on CtrlSeq and NoteSeqB; Uni on CtrlSeq; Trigger/Gate mode on EventSeq; zoom on NoteSeqB.

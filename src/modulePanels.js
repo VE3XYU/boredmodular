@@ -114,6 +114,21 @@ const timerPanel = (title, glyph, incoming) => ({
   ...BELOW_TITLE,
 });
 
+// KeyQuant's twelve buttons, laid out like a keyboard: [note, left edge].
+const quantKeys = [
+  ...[["Cs", 30], ["Ds", 52], ["Fs", 97], ["Gs", 119], ["Bb", 141]].map((k) => [...k, 20]),
+  ...[["C", 20], ["D", 42], ["E", 64], ["F", 86], ["G", 107], ["A", 129], ["B", 151]].map((k) => [...k, 35]),
+].map(([note, x, y]) => ({ key: `key${note}`, toggle: ["off", "on"], text: note.replace("s", "#"), x, y, w: 19, h: 13 }));
+
+const portamentoPanel = (title, jack, extra) => ({
+  title,
+  h: 30,
+  ports: { [jack]: [184, 14], In: [206, 14], Out: [OUT_X, 14] },
+  knobs: { time: [131, 14, SMALL] },
+  labels: [["Time", 119, 18, "end"], extra],
+  ...inBoxOut(14),
+});
+
 const selectButtons = (y) =>
   ["1", "2", "3", "4"].map((value, i) => ({ key: "select", value, text: value, x: 172 + i * 20, y, w: 20, h: 14 }));
 
@@ -597,14 +612,6 @@ const PANELS = {
     lcds: { rate: [124, 8, 53, 13] },
     glyphs: [{ glyph: "random", x: 217, y: 8, w: 16, h: 14, bare: true }],
   },
-  PortamentoA: {
-    title: "PortamentoA",
-    h: 30,
-    ports: { In: [206, 14], Out: [OUT_X, 14] },
-    knobs: { time: [131, 14, ATTEN] },
-    labels: [["Time", 119, 18, "end"]],
-    ...inBoxOut(14),
-  },
   EventSeq: {
     title: "EventSeq",
     h: 75,
@@ -861,6 +868,90 @@ const PANELS = {
     fills: ["M222 23H228L225 28Z", "M215 30L220 33L215 36Z"],
   },
 
+  // ── Control Modifiers ──
+  Constant: {
+    title: "Constant",
+    h: 30,
+    ports: { Out: [OUT_X, 14] },
+    knobs: { offset: [194, 14, SMALL] },
+    lcds: { offset: [141, 8, 39, 13] },
+    buttons: [{ key: "unipolar", toggle: ["off", "on"], text: "Uni", x: 100, y: 8, w: 26, h: 13 }],
+  },
+  Smooth: {
+    title: "Smooth",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { time: [169, 14, SMALL] },
+    lcds: { time: [109, 8, 46, 13] },
+    lines: ["M218.5 19V10.5H226.5V19"],
+    glyphs: [{ glyph: "smooth", x: 217, y: 9, w: 16, h: 10, bare: true }],
+  },
+  PortamentoA: portamentoPanel("PortamentoA", "On", ["On", 174, 18, "end"]),
+  PortamentoB: { ...portamentoPanel("PortamentoB", "Jmp", ["Jmp", 170, 18, "end"]), edges: [[174, 14]] },
+  NoteScaler: {
+    title: "NoteScaler",
+    h: 30,
+    ...BELOW_TITLE,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { span: [168, 14, SMALL] },
+    lcds: { span: [96, 8, 57, 13] },
+    ...inBoxOut(14),
+  },
+  NoteQuant: {
+    title: "NoteQuant",
+    h: 30,
+    ...BELOW_TITLE,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { span: [134, 14, SMALL] },
+    lcds: { span: [88, 13, 34, 13], grid: [156, 13, 24, 13] },
+    arrows: [{ key: "grid", dir: "v", x: 182, y: 7, w: 10, h: 20 }],
+    labels: [["Range", 105, 10], ["Notes", 167, 10]],
+    ...inBoxOut(14),
+  },
+  KeyQuant: {
+    title: "KeyQuant",
+    h: 60,
+    ports: { In: [206, 48], Out: [OUT_X, 48] },
+    knobs: { span: [238, 13, SMALL] },
+    lcds: { span: [192, 6, 34, 13] },
+    buttons: [...quantKeys, { key: "cont", toggle: ["off", "on"], text: "Cont", x: 196, y: 23, w: 27, h: 13 }],
+    labels: [["Range", 188, 16, "end"], ["0", 73, 56]],
+    // E is 0: the signal goes down to its left and up to its right.
+    lines: [inBoxOut(48).lines[0], "M51 53H54M57 53H67M60 50.5L57 53L60 55.5M79 53H88M85 50.5L88 53L85 55.5M90 53H94M92 51V55"],
+    frames: inBoxOut(48).frames,
+  },
+  PartialGen: {
+    title: "PartialGen",
+    h: 30,
+    ports: { In: [206, 14], Out: [OUT_X, 14] },
+    knobs: { partialRange: [174, 14, SMALL] },
+    lcds: { partialRange: [115, 8, 44, 13] },
+    ...inBoxOut(14),
+  },
+  ControlMixer: {
+    title: "ControlMixer",
+    h: 30,
+    ...BELOW_TITLE,
+    ports: { In1: [139, 14], In2: [203, 14], Out: [OUT_X, 14] },
+    knobs: { level1: [158, 14, ATTEN], level2: [221, 14, ATTEN] },
+    buttons: [
+      { key: "lin", toggle: ["off", "on"], text: "Lin", x: 84, y: 8, w: 19, h: 13 },
+      { key: "inv1", toggle: ["off", "on"], text: "Inv", x: 111, y: 8, w: 19, h: 13 },
+      { key: "inv2", toggle: ["off", "on"], text: "Inv", x: 175, y: 8, w: 19, h: 13 },
+    ],
+    lines: ["M107 3V26M171 3V26"],
+  },
+  NoteVelScal: {
+    title: "NoteVelScal",
+    h: 60,
+    ...BELOW_TITLE,
+    ports: { Vel: [11, 48], Note: [35, 48], Out: [OUT_X, 48] },
+    knobs: { velSens: [64, 42, SMALL], lGain: [106, 42, SMALL], brkPnt: [141, 42, SMALL], rGain: [176, 42, SMALL] },
+    lcds: { lGain: [90, 13, 31, 13], brkPnt: [125, 13, 31, 13], rGain: [160, 13, 31, 13] },
+    labels: [["Vel", 10, 39], ["Note", 34, 39], ["Vel Sens", 61, 28], ["L Gain", 104, 10], ["Brk Pnt", 140, 10], ["R Gain", 175, 10]],
+    graph: { kind: "velScale", x: 196, y: 3, w: 54, h: 29 },
+  },
+
   // ── Logic ──
   PosEdgeDelay: timerPanel("PosEdgeDelay", "posEdgeDelay", "M221.5 19V9.5H225"),
   NegEdgeDelay: timerPanel("NegEdgeDelay", "negEdgeDelay", "M226.5 10V19.5H230"),
@@ -977,8 +1068,10 @@ function stepRatio(value, dir) {
   return n >= 0 ? n + 1 : 1 / (1 - n);
 }
 
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+
 const FORMATS = {
-  millisOrSeconds: (v) => (v < 0.01 ? `${(v * 1000).toFixed(1)}ms` : v < 0.9995 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(v < 9.995 ? 2 : 1)}s`),
+  millisOrSeconds: (v) => (v < 0.001 ? `${(v * 1000).toFixed(2)}ms` : v < 0.01 ? `${(v * 1000).toFixed(1)}ms` : v < 0.9995 ? `${Math.round(v * 1000)}ms` : `${v.toFixed(v < 9.995 ? 2 : 1)}s`),
   plain: (v) => (Math.abs(v) < 10 ? v.toFixed(2) : Math.abs(v) < 100 ? v.toFixed(1) : String(Math.round(v))),
   hz: (v) => (v < 10 ? `${v.toFixed(2)}Hz` : v < 1000 ? `${v.toFixed(1)}Hz` : `${(v / 1000).toFixed(2)}kHz`),
   seconds: (v) => (v < 0.01 ? `${(v * 1000).toFixed(1)}m` : v < 1 ? `${Math.round(v * 1000)}m` : `${v.toFixed(2)}s`),
@@ -993,6 +1086,16 @@ const FORMATS = {
   bpm: (v) => `${Math.round(v)} BPM`,
   whole: (v) => String(Math.round(v)),
   octaves: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} Oct`,
+  halves: (v) => String(Math.round(v * 2) / 2),
+  span: (v) => `${v ? "±" : ""}${Math.round(v)}`,
+  interval: (v) => {
+    const name = { 0: " (Oct)", 7: " (5th)" }[Math.round(v) % 12] || "";
+    return FORMATS.span(v) + name;
+  },
+  partialSpan: (v) => `${v ? "±" : ""}${v}${v > 32 ? "*" : ""}`, // * is past what can be played
+  grid: (v) => (v ? String(Math.round(v)) : "Off"),
+  noteName: (v) => `${NOTE_NAMES[Math.round(v) % 12]}${Math.floor(Math.round(v) / 12) - 1}`,
+  wholeDB: (v) => `${Math.round(v)}dB`,
   bits: (v) => (v < QUANTIZER_OFF ? String(Math.round(v)) : "Off"),
   vowel: (v) => VOWELS[Math.round(v)].name,
   semitones: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`,
@@ -1007,10 +1110,10 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
 };
 
-const LOGIC_TIMERS = ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay"];
+const TIMERS = ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay", "Smooth", "PortamentoA", "PortamentoB"];
 
 function formatName(type, key) {
   let format = FORMAT_BY_KEY[key] || "plain";
@@ -1019,7 +1122,9 @@ function formatName(type, key) {
   if (key === "kbt" && (type === "FilterD" || type === "FilterF")) format = "tracking";
   if (key === "rate") format = "hz";
   if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
-  if (key === "time" && LOGIC_TIMERS.includes(type)) format = "millisOrSeconds";
+  if (key === "time" && TIMERS.includes(type)) format = "millisOrSeconds";
+  if (type === "Constant" && key === "offset") format = "halves";
+  if (type === "NoteScaler" && key === "span") format = "interval";
   if (type === "Amplifier" && key === "level") format = "gain";
   return format;
 }
@@ -1027,8 +1132,10 @@ function formatName(type, key) {
 const formatParam = (type, key, value) => FORMATS[formatName(type, key)](value);
 
 // Shown without decimals, so a drag or a typed value must not leave a fraction.
-const isWholeParam = (key) => ["whole", "octaves", "bits", "vowel"].includes(FORMAT_BY_KEY[key]);
-const isTypedParam = (key) => FORMAT_BY_KEY[key] !== "vowel"; // vowels have names, not numbers
+const WHOLE = ["whole", "octaves", "bits", "vowel", "span", "grid", "noteName", "wholeDB"];
+const isWholeParam = (key) => WHOLE.includes(FORMAT_BY_KEY[key]);
+const roundParam = (key, v) => (isWholeParam(key) ? Math.round(v) : key === "partialRange" ? Math.round(v * 2) / 2 : v);
+const isTypedParam = (key) => !["vowel", "noteName"].includes(FORMAT_BY_KEY[key]); // these have names, not numbers
 
 // ─── Knob arrows ────────────────────────────────────────────────────────────
 
@@ -1052,7 +1159,9 @@ function stepKnob(type, key, params, dir) {
     return clamp(value + Math.max(-limit, Math.min(limit, next - value)));
   }
   let perUnit = 1;
-  if (span < 0.1) perUnit = 127 / span;
+  if (key === "partialRange" || (type === "Constant" && readsUnipolar(key, params))) perUnit = 2;
+  else if (isWholeParam(key)) perUnit = 1;
+  else if (span < 0.1) perUnit = 127 / span;
   else if (span <= 10) perUnit = 100;
   else if (span <= 100 && !/^(coarse|detune|fine\d?)$/.test(key)) perUnit = 10;
   // Land on the grid: from 0.853 up is 0.86 and down is 0.85.
@@ -1069,6 +1178,7 @@ const GLYPHS = {
   negEdgeDelay: "M-7 5.5H-4.5V-4.5H5.5V5.5H9",
   pulse: "M-7 5.5H-3.5V-4.5H0.5V5.5H9",
   logicDelay: "M-8 5.5H2.5V-4.5H6.5V5.5H8",
+  smooth: "M-8 5.5H-5C-3 5.5 -3 -4.5 0.5 -4.5H1.5C3 -4.5 3 4 9 5.5",
   sine: "M-6 0C-4.5 -5.5 -1.5 -5.5 0 0S4.5 5.5 6 0",
   triangle: "M-6 3L0 -3L6 3",
   sawtooth: "M-6 3L5 -3V3",
@@ -1094,4 +1204,4 @@ const GLYPHS = {
   positive: "M-6 0Q-3 -6 0 0T6 0M-6 3.5H6",
 };
 
-export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, knobPosition, knobValue, resolvePitch, shownValue, stepKnob, stepRatio, storedValue };
+export { ATTEN, GLYPHS, PANELS, SEQ_COLS, SEQ_STEP, formatParam, isTypedParam, isWholeParam, knobPosition, knobValue, resolvePitch, roundParam, shownValue, stepKnob, stepRatio, storedValue };

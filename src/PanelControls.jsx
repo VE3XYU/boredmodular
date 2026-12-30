@@ -295,6 +295,15 @@ function ladderCurve({ frequency, resonance, slope }) {
   return sample((t) => Math.max(0, Math.min(1, 0.5 + ladderDb(values, 20 * Math.pow(1000, t)) / 72)));
 }
 
+// NoteVelScal: level over the notes C-1 to G9. The manual's picture shows 12 dB
+// per octave as 12 pixels over 64 notes, so about 78 dB from the middle to an edge.
+const velScaleCurve = ({ lGain, brkPnt, rGain }) =>
+  Array.from({ length: 128 }, (_, note) => {
+    const octaves = (note - brkPnt.value) / 12;
+    const dB = octaves < 0 ? -octaves * lGain.value : octaves * rGain.value;
+    return [note / 127, Math.max(0, Math.min(1, 0.5 + dB / 156))];
+  });
+
 const RANDOM_STEPS = [0.6, 0.2, 0.85, 0.45, 0.1, 0.7, 0.95, 0.3];
 const WAVES = {
   sine: (t) => 0.5 + 0.5 * Math.sin(2 * Math.PI * t),
@@ -315,7 +324,7 @@ const TRANSFERS = {
 const transferCurve = (kind) => (params) => TRANSFERS[kind](params).map(([x, y]) => [(x + 1) / 2, (y + 1) / 2]);
 
 const CURVES = {
-  envelope: envelopeCurve, filter: filterCurve, eq: eqCurve, ladder: ladderCurve, lfo: lfoCurve,
+  envelope: envelopeCurve, filter: filterCurve, eq: eqCurve, ladder: ladderCurve, lfo: lfoCurve, velScale: velScaleCurve,
   ...Object.fromEntries(Object.keys(TRANSFERS).map((kind) => [kind, transferCurve(kind)])),
 };
 
@@ -325,7 +334,7 @@ function PanelGraph({ kind, x, y, w, h, params }) {
     <g pointerEvents="none">
       <rect x={x} y={y} width={w} height={h} fill="#0b5a3c" stroke="#063" strokeWidth={0.5} />
       {TRANSFERS[kind] && <path d={`M${x} ${y + h / 2}h${w}M${x + w / 2} ${y}v${h}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
-      {(kind === "eq" || kind === "ladder") && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
+      {["eq", "ladder", "velScale"].includes(kind) && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
       {["filter", "eq", "ladder"].includes(kind) && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
       <path d={`M${pts.join("L")}`} stroke="#8df59a" strokeWidth={1} fill="none" />
     </g>
