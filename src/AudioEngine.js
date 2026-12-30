@@ -65,22 +65,6 @@ function filterGcMakeup(q) {
   return Math.sqrt(Math.max(0, 1 - 1 / (4 * qlin * qlin))) / qlin;
 }
 
-// Pink noise filter (Paul Kellet refined coefficients) — fills a Float32Array in place
-function _fillPinkBuffer(data) {
-  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-  for (let i = 0; i < data.length; i++) {
-    const w = Math.random() * 2 - 1;
-    b0 = 0.99886 * b0 + w * 0.0555179;
-    b1 = 0.99332 * b1 + w * 0.0750759;
-    b2 = 0.96900 * b2 + w * 0.1538520;
-    b3 = 0.86650 * b3 + w * 0.3104856;
-    b4 = 0.55000 * b4 + w * 0.5329522;
-    b5 = -0.7616 * b5 - w * 0.0168980;
-    data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
-    b6 = w * 0.115926;
-  }
-}
-
 // What a ClkGen sends its slaves: 1 BPM is 1 Hz on a slave LFO at 1:1 (manual,
 // page 125), and those run five octaves below the signal.
 const clockPitch = (bpm) => (Math.log2((bpm * 32) / E4_FREQ) * 12) / 64;
@@ -147,6 +131,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/logic-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/control-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/lfo-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/noise-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/digitizer-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/phaser-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/dynamics-processor.js`),
@@ -585,28 +570,15 @@ class AudioEngine {
   }
 
   _createNoise(id) {
-    const bufferSize = this.ctx.sampleRate * 2;
-    const whiteBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const whiteData = whiteBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      whiteData[i] = Math.random() * 2 - 1;
-    }
-    const pinkBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    _fillPinkBuffer(pinkBuffer.getChannelData(0));
-    const source = this.ctx.createBufferSource();
-    source.buffer = whiteBuffer;
-    source.loop = true;
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0.3;
-    source.connect(gain);
-    source.start();
+    const node = new AudioWorkletNode(this.ctx, "noise-processor", { numberOfInputs: 0, outputChannelCount: [1] });
+    const gain = this._gain(0.3);
+    node.connect(gain);
     return {
-      id, type: "Noise", node: source, outputNode: gain,
+      id, type: "Noise", node, outputNode: gain,
       outputs: { Out: gain },
       inputs: {},
-      _nodes: [source, gain],
-      _whiteBuffer: whiteBuffer,
-      _pinkBuffer: pinkBuffer,
+      _nodes: [node, gain],
+      _settings: new Map([["color", [node.parameters.get("pink"), (v) => (v === "pink" ? 1 : 0)]]]),
       params: {
         level: { value: 0.3, min: 0, max: 1, audioParam: gain.gain, label: "Level" },
         color: { value: "white", options: ["white", "pink"], label: "Color" },
@@ -3197,20 +3169,6 @@ class AudioEngine {
     if (mod.type === "DrumSynth" && paramName === "filterMode") {
       const map = { LP: "lowpass", BP: "bandpass", HP: "highpass" };
       mod._noiseFilter.type = map[value] || "bandpass";
-    }
-    // Noise: swap source buffer when color changes (buffer can't change after start())
-    if (mod.type === "Noise" && paramName === "color") {
-      const oldSrc = mod.node;
-      try { oldSrc.stop(); } catch (e) {}
-      try { oldSrc.disconnect(); } catch (e) {}
-      mod._nodes = mod._nodes.filter((n) => n !== oldSrc);
-      const newSrc = this.ctx.createBufferSource();
-      newSrc.buffer = value === "pink" ? mod._pinkBuffer : mod._whiteBuffer;
-      newSrc.loop = true;
-      newSrc.connect(mod.outputNode);
-      newSrc.start();
-      mod.node = newSrc;
-      mod._nodes.push(newSrc);
     }
     if (mod._keys) {
       const { params } = mod;
