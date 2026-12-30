@@ -1,5 +1,5 @@
 {
-  "_readme": "The five modules that complete the Audio Modifier group. As soon as it loads you should hear a kick, a pad that ducks on every kick, random notes and a short hi-hat. Check: (1) Sample&Hold picks a new random pitch from the Noise on every sixteenth: unplug its Trig and the pitch stays put; (2) on Digitizer press Off under Sample: the random notes lose their harsh, metallic edge. Turn Bits down to 2 for a rougher sound, and press Off under Quant to undo that; (3) Phaser sweeps the pad. Turn FeedBk either way for a sharper sound, step Peaks down to 1, and press LFO to stop the sweep; (4) Compressor ducks the pad, because Act makes it listen to the kick at Side chain. Press Act: the pad stays level. Press Mon: you hear the kick instead of the pad; (5) Expander cuts the tail off the hi-hat. Turn Gate down to Off and it rings on. Turn Hold up and the cut comes later. The bars show how far each one turns the sound down.",
+  "_readme": "The five modules that complete the Audio Modifier group. As soon as it loads you should hear a kick, a pad that ducks on every kick, random notes and a burst of noise every other beat. Check: (1) Sample&Hold picks a new random pitch from the Noise on every sixteenth: unplug its Trig and the pitch stays put; (2) on Digitizer press Off under Sample: the random notes lose their harsh, metallic edge. Turn Bits down to 2 for a rougher sound, and press Off under Quant to undo that; (3) Phaser sweeps the pad. Turn FeedBk either way for a sharper sound, step Peaks down to 1, and press LFO to stop the sweep; (4) Compressor ducks the pad, because Act makes it listen to the kick at Side chain. Press Act: the pad stays level. Press Mon: you hear the kick instead of the pad; (5) Expander cuts each burst of noise off to silence. Turn Gate down to Off, or press its B button, and the noise never stops. Turn Hold up and the cut comes later. The bars show how far each one turns the sound down.",
   "layoutVersion": 2,
   "pitchVersion": 2,
   "signalVersion": 6,
@@ -48,15 +48,15 @@
           false,
           false,
           false,
-          true,
           false,
-          false,
-          false,
-          true,
           false,
           false,
           false,
           true,
+          false,
+          false,
+          false,
+          false,
           false
         ]
       }
@@ -96,10 +96,10 @@
       "x": 305,
       "y": 20,
       "params": {
-        "frequency": 440,
+        "frequency": 660,
         "waveform": "sawtooth",
-        "level": 0.5,
-        "Pitch1Atten": 0.5
+        "level": 0.6,
+        "Pitch1Atten": 0.6
       }
     },
     {
@@ -119,7 +119,7 @@
       "y": 205,
       "params": {
         "attack": 0.0005,
-        "decay": 1.4
+        "decay": 4
       }
     },
     {
@@ -192,10 +192,10 @@
       "x": 875,
       "y": 140,
       "params": {
-        "level1": 0.3,
-        "level2": 0.9,
-        "level3": 0.6,
-        "level4": 0.3
+        "level1": 0.5,
+        "level2": 0.8,
+        "level3": 0.35,
+        "level4": 0.35
       }
     },
     {
