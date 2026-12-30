@@ -45,7 +45,8 @@ src/
 ├── envelopeTimes.js          # The 128 positions of an envelope's time knob, and the shapes of its stages
 ├── lfoRates.js               # LFO rates: from a knob position to Hz or a ratio, and back; engine and panels share it
 ├── keyTracker.js             # Which keys are down, from the computer, the piano under a Keyboard or MIDI, and the pedal and pitch wheel
-├── midiInput.js              # MIDI devices and their messages, passed on to the key tracker
+├── midiInput.js              # MIDI devices and their messages, passed on to the key tracker and the clock tracker
+├── midiClock.js              # The clock of a MIDI device: which device leads, and where it is in its song
 ├── audioInput.js             # The microphone: permission, one stream for every AudioIn, and what went wrong
 ├── units.js                  # The signal scale: what a note is on a cable
 ├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope
@@ -97,7 +98,7 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (108 total, by category)
+### Modules (109 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
@@ -108,7 +109,7 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 - **Effects** (16): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`, `SampleHold`, `Phaser`, `Compressor`, `Expander`, `Digitizer`
 - **Control** (10): `Constant`, `Smooth`, `PortamentoA`, `PortamentoB`, `NoteScaler`, `NoteQuant`, `KeyQuant`, `PartialGen`, `ControlMixer`, `NoteVelScal`
 - **Logic** (10): `PosEdgeDelay`, `NegEdgeDelay`, `Pulse`, `LogicDelay`, `LogicInv`, `LogicProc`, `CompareLev`, `CompareAB`, `ClkDiv`, `ClkDivFix`
-- **I/O** (9): `Keyboard` (playable), `KeyboardPatch` (latest key, one gate), `NoteDetect`, `KeybSplit`, `Output` (the manual's 2 outputs), `Output1`, `Output4`, `PolyAreaIn`, `AudioIn`
+- **I/O** (10): `Keyboard` (playable), `KeyboardPatch` (latest key, one gate), `NoteDetect`, `KeybSplit`, `MIDIGlobal` (clock), `Output` (the manual's 2 outputs), `Output1`, `Output4`, `PolyAreaIn`, `AudioIn`
 
 ### Port semantics
 
@@ -148,6 +149,7 @@ A module starts on what arrives at its own inputs: above 0 is high, and going fr
 Both run in the audio engine and only know what arrives at their inputs. No page timers, no calls between modules.
 
 - **`clock-processor.js`** counts samples: 24 and 4 pulses a beat, and `Sync` only when the clock starts or is reset. The first pulse of each comes together with `Sync`.
+- **`midi-clock-processor.js`** is MIDIGlobal's: 24 pulses a beat and `Sync` every few beats, counted by itself, or on Ext one for each message the page posts. MIDI clocks reach it through `engine.midiClock` (`midiClock.js`) and the module's `hearClock`. `Sync` follows the position in the song; `Active` follows Start, Continue and Stop whatever the source.
 - **`sequencer-processor.js`** serves all four sequencers. A rise at `Clk` plays the next step; `Rst` takes effect at the next clock. `_sequencer(id, type, lengths, pattern, rows)` makes one: `lengths` gives each output a gate length, or `null` to hold a value.
 - **The pattern lives on the module** (`_values`, `_pitchValues`, `_gatePattern`, `_triggers1`/`2`), where the panel edits it. `_sendPattern` posts it to the processor. After an edit, set `steps` again: `setParam` sends the pattern, and React saves it.
 - **Lights:** the processor posts the step that is playing to `_currentStep`, at most every 30 ms.
@@ -228,6 +230,6 @@ When adding a module that needs sync between params, extend this method.
 
 ## Known limitations (for future work)
 
-- **MIDI input** covers notes, velocities, the sustain pedal and pitch bend. No clock, channel choice or controllers on knobs. Safari has no MIDI.
+- **MIDI input** covers notes, velocities, the sustain pedal, pitch bend and the clock. A MIDI clock goes out when its message reaches the page, so a busy page can make it uneven. No channel choice or controllers on knobs. Safari has no MIDI.
 - **Zoom is not saved** — 25% to 300% in steps of 5% (`canvasView.js`), back at 100% on every visit.
 - **Connection type checking is minimal** — any output can connect to any input that isn't already filled. Audio-into-modulation usually works but may sound surprising.

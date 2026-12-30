@@ -1271,6 +1271,12 @@ const PANELS = {
     ports: { Note: [48, 33], Gate: [110, 33], Vel: [172, 33], RelVel: [234, 33] },
     labels: [["Latest note", 47, 24], ["Patch gate", 111, 24], ["Latest", 172, 13], ["vel on", 172, 24], ["Latest", 234, 13], ["rel vel", 234, 24]],
   },
+  MIDIGlobal: {
+    title: "MIDIGlobal",
+    h: 30,
+    ports: { Clock: [126, 14], Sync: [185, 14], Active: [OUT_X, 14] },
+    labels: [["Clock", 117, 18, "end"], ["Sync", 175, 18, "end"], ["Active", 235, 18, "end"]],
+  },
   NoteDetect: {
     title: "NoteDetect",
     h: 30,
@@ -1456,7 +1462,7 @@ const DRUM_FORMATS = {
   filterDecay: "seconds", bendDecay: "seconds",
 };
 const FORMAT_BY_KEY = {
-  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole", bend: "whole",
+  frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", syncEvery: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole", bend: "whole",
   baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", note: "noteName", lower: "noteName", upper: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage",
   threshold: "dBOrOff", limiter: "dBOrOff", gateLevel: "dBOrOff", reference: "wholeDB", ratio: "squash", gateHold: "holdTime", peaks: "whole", sampleRate: "sampleHz", ...DRUM_FORMATS,
 };

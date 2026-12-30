@@ -914,11 +914,12 @@ export default function BoredModularEmulator() {
     }
   }, [audioStarted]);
 
-  // MIDI keyboards play through the same key tracker as the computer's keys.
+  // MIDI keyboards play through the same key tracker as the computer's keys. A
+  // device's clock goes to MIDIGlobal.
   const [midi, setMidi] = useState({ state: "off", devices: [] });
   const midiRef = useRef(null);
   useEffect(() => {
-    midiRef.current = createMidiInput(engineRef.current.keys, setMidi);
+    midiRef.current = createMidiInput({ keys: engineRef.current.keys, clock: engineRef.current.midiClock }, setMidi);
     return () => midiRef.current.stop();
   }, []);
   const toggleMidi = useCallback(() => {

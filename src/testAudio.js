@@ -77,7 +77,7 @@ class FakeBufferSource extends withParams({ playbackRate: 1 }) {
 // Runs the real processor on steady inputs where that says something.
 // Each look at anything but a pitch moves it on by one block. Other worklets
 // make sound, so here they only hold their parameters.
-const CONTROL = new Set(["pitch-processor", "envelope-processor", "follower-processor", "hit-processor", "clock-processor", "sequencer-processor", "logic-processor", "control-processor", "lfo-processor", "digitizer-processor", "phaser-processor", "dynamics-processor", "split-processor"]);
+const CONTROL = new Set(["pitch-processor", "envelope-processor", "follower-processor", "hit-processor", "clock-processor", "midi-clock-processor", "sequencer-processor", "logic-processor", "control-processor", "lfo-processor", "digitizer-processor", "phaser-processor", "dynamics-processor", "split-processor"]);
 class FakeWorklet extends FakeNode {
   constructor(ctx, name, options = {}) {
     super();

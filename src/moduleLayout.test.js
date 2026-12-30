@@ -460,7 +460,7 @@ test.each(TYPES)("%s: an arrow click moves every knob, by about a hundredth of i
   layoutOf(type).knobs.forEach((_, key) => {
     const { min, max } = params[key];
     // These count in semitones, cents, dB or whole numbers, however wide the range.
-    const byUnit = /^(coarse|detune|fine\d?|tune\d|gain|offset|span|partialRange|[lr]Gain|threshold|reference|limiter|gateLevel|ratio)$/.test(key);
+    const byUnit = /^(coarse|detune|fine\d?|tune\d|gain|offset|span|partialRange|[lr]Gain|threshold|reference|limiter|gateLevel|ratio|syncEvery)$/.test(key);
     [0.1, 0.5, 0.9].forEach((at) => {
       const { taper } = params[key];
       const value = min + (max - min) * at;
