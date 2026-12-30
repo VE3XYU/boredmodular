@@ -2,13 +2,13 @@
 
 **Goal: all 109 modules in the manual, with room to go further.** 108 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
-**One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
+**It also opens the original's `.pch` patch files** and plays something that sounds approximately similar. What still differs is under "Opening `.pch` files".
 
 ## Going beyond the original
 
 The manual is the least a module does, not the most. Its limits often came from the processing power of the time, such as a Delay of only 2.65 ms, and we don't have those limits. We can extend modules and add new ones, with these rules:
 
-- **Keep the original inside.** Every manual control, port and range stays available, and some setting of the extras makes the module behave as the manual describes. An imported patch would use that setting.
+- **Keep the original inside.** Every manual control, port and range stays available, and some setting of the extras makes the module behave as the manual describes. An imported patch uses that setting.
 - **Extend or add, don't replace.** Go past a range or add a control in the strip. If the result would be a different module, make it a new one, as with our long `Delay`.
 - **Keep additions recognizable as ours**, listed under Coverage and not counted in the 109.
 - **Agree on each extension with Matthew first.** This is room to grow, not a reason to add things unasked.
@@ -17,7 +17,9 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-**The rest:** Vocoder.
+**Opening `.pch` files:** the gaps that patches use most, then several voices (see below).
+
+**Put off:** Vocoder, the last module.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -77,16 +79,39 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 - [x] Triggers
 - [x] Clock and sequencers
 
-## Later: opening `.pch` files
+## Opening `.pch` files
 
-Needs its own design. What we know it depends on:
+- [x] Keyboard tracking, which patches use instead of a note cable
+- [x] The reader, a table for all 108 modules, and a message that says what differs
+- [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
+- [ ] Several voices at once. Needs its own design
 
-- all the modules a patch uses, with their manual ports and controls
-- the signal design above, since patches rely on gates and pitch passing through modules
-- a table from the file's modules, ports and control values to ours, and a clear message for anything we can't load
-- several voices at once, and probably morph groups. The app plays one voice today
+Not planned yet: morph groups, links to the front panel's knobs and to MIDI controllers, the patch's own portamento, key and velocity ranges, and saving `.pch` files.
 
-The file format has not been researched yet.
+How many of 719 public patches meet each gap (counted on 2026-12-30):
+
+| Patches | Gap |
+|---|---|
+| 304 | Pan has one stereo output where the original has L and R. Exact when it goes straight into both sides of Output |
+| 300 | A signal at `AM` (OscSlvA, OscSlvE, OscC, OscSineBank) and `Amp` (PercOsc) adds to the level. The original most likely multiplies, since patches shape partials with envelopes there |
+| 210 | Noise is white or pink, with nothing between |
+| 177 | The Freq modulation knobs of FilterD, FilterE and FilterF stop at x1. The manual has them go to x2 (type III, page 33) |
+| 139 | More than one voice |
+| 132 | Morph groups |
+| 88 | StereoChorus: Detune and Amount are only roughly the same |
+| 85 | Sequencers: `Link` and `Snc` outputs, more than 16 steps, Gate mode |
+| 55 | One cable in Output plays on both sides |
+| 38 | Grey `Slv` outputs patched into ordinary jacks, and ordinary signals into `Mst` |
+| 33 | ShortDelay always mixes in the dry sound; its fixed output |
+| 18 | Vocoder |
+| 15 | X-Fade has no knob for its modulation |
+| 11 | Bypass on StereoChorus and FilterE |
+
+Rarer ones: FormantOsc has 5 vowels instead of 127 timbres and no timbre input, PatternGen has patterns of its own, PercOsc's decay times are our estimate, OscSineBank's partials reach 5 octaves, and OscB has no pulse width.
+
+**FilterE can break down:** noise on its Freq input at high resonance makes it unstable, and then the patch falls silent or overloads until it is loaded again. It happened in 1 of 81 of those patches that were played. The browser's own filter is the cause, so the cure is a filter of ours. FilterD and FilterC use the same kind.
+
+**For Matthew to decide:** the manual calls mixer knobs linear, so 12 o'clock is half the level, and that is what we use. I. Doornekamp's measurements of the original, in J. Clark's book (table 6.1), give 0.07 there and 0.41 at 100. If those are right, sounds that patches mix in quietly are too loud here. `mixLevel` in `src/pchModules.js` is the one place to change for imports.
 
 ## Gaps in modules we already have
 
@@ -119,7 +144,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 ## Decided: we differ here on purpose
 
-Do not file these as gaps. Opening `.pch` files may reopen some of them.
+Do not file these as gaps.
 
 - Extra controls the manual lacks, such as `level` on oscillators, `frequency` in Hz, modulation depth knobs, feedback and mix on ShortDelay, and a curve per ADSREnv segment. They sit in the strip under the panel.
 - Fine tuning is continuous, not 128 steps. Resonance is a Web Audio Q, not 0 to 127, except on FilterF.

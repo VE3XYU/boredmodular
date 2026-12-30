@@ -100,3 +100,24 @@ test("a slave that modulates its own master's sound is no loop, because Slv carr
   plug("slv", "Out", "mst", "Pitch1"); // this does come back out at Slv
   expect(made.filter((d) => d.sources.length)).toHaveLength(1);
 });
+
+test.each([[0.5, 0.5], [-3.9, -3.9], [1000, 4], [-1e38, -4]])("a level of %s goes round a loop as %s: it clips at the headroom, so feedback cannot run away", (level, expected) => {
+  const { createWaveShaper } = engine.ctx;
+  engine.ctx.createWaveShaper = () => {
+    const node = createWaveShaper();
+    // As the browser does it: held to -1..1, then read off the curve.
+    node.level = () => {
+      const at = ((Math.max(-1, Math.min(1, node.input())) + 1) / 2) * (node.curve.length - 1);
+      const i = Math.min(Math.floor(at), node.curve.length - 2);
+      return node.curve[i] + (at - i) * (node.curve[i + 1] - node.curve[i]);
+    };
+    return node;
+  };
+  plug(...cable("a", "a"));
+  const { delay } = engine.connections[0];
+  const source = engine.ctx.createConstantSource();
+  source.offset.value = level;
+  delay.input.sources = []; // the loop itself has no steady level
+  source.connect(delay.input);
+  expect(delay.output.level()).toBeCloseTo(expected, 5);
+});

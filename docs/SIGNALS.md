@@ -111,7 +111,7 @@ Trigger inputs mix stereo down to one channel. Mute silences a real signal, so i
 
 Web Audio silences any loop of cables that has no delay in it. Loops are normal with clocks and logic, such as a sequencer output resetting its own clock.
 
-When cables form a loop without a delay, the engine puts a short one on the cable that closes it: 128 samples, about 3 ms. It is removed when the loop is broken. Audio loops, which are silent today, start to work as well.
+When cables form a loop without a delay, the engine puts a short one on the cable that closes it: 128 samples, about 3 ms. It is removed when the loop is broken. That cable also clips at the headroom (256 units, a level of 4), as the original does, so feedback that gains level each time round cannot run away. Audio loops, which are silent today, start to work as well.
 
 ### What goes away
 
