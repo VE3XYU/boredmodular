@@ -1,6 +1,6 @@
-import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
+import { MAX_ZOOM, MIN_ZOOM, keepInView, scaleOf, stepZoom, toCanvas, zoomAt } from "./canvasView";
 
-const toScreen = (p, v) => ({ x: v.x + p.x * v.zoom, y: v.y + p.y * v.zoom });
+const toScreen = (p, v) => ({ x: v.x + p.x * scaleOf(v), y: v.y + p.y * scaleOf(v) });
 
 describe("toCanvas", () => {
   test("undoes the pan and the zoom", () => {
@@ -58,7 +58,7 @@ describe("stepZoom", () => {
 
 describe("keepInView", () => {
   const size = { width: 1000, height: 600 };
-  const edges = (v, b) => ({ ...toScreen({ x: b.left, y: b.top }, v), right: v.x + b.right * v.zoom, bottom: v.y + b.bottom * v.zoom });
+  const edges = (v, b) => ({ ...toScreen({ x: b.left, y: b.top }, v), right: v.x + b.right * scaleOf(v), bottom: v.y + b.bottom * scaleOf(v) });
 
   test("a small patch in the corner is still whole after magnifying", () => {
     const b = { left: 60, top: 40, right: 315, bottom: 150 };

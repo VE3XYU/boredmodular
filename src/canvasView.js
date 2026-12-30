@@ -1,5 +1,9 @@
-// The canvas view: { x, y, zoom }. A canvas point p is drawn at x + p.x * zoom,
-// y + p.y * zoom, measured from the svg's top left corner.
+// The canvas view: { x, y, zoom }. A canvas point p is drawn at x + p.x * scale,
+// y + p.y * scale, measured from the svg's top left corner. `zoom` is what the
+// zoom control reads, 1 for 100%, where a canvas unit is FULL_SIZE pixels.
+
+const FULL_SIZE = 1.05;
+const scaleOf = (view) => view.zoom * FULL_SIZE;
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
@@ -9,8 +13,8 @@ const STEP = 5; // percent
 const EDGE = 20;
 
 const toCanvas = (point, view) => ({
-  x: (point.x - view.x) / view.zoom,
-  y: (point.y - view.y) / view.zoom,
+  x: (point.x - view.x) / scaleOf(view),
+  y: (point.y - view.y) / scaleOf(view),
 });
 
 // Change the zoom while the canvas point under `at` (svg pixels) stays put.
@@ -18,7 +22,8 @@ function zoomAt(view, at, zoom) {
   const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
   if (next === view.zoom) return view;
   const p = toCanvas(at, view);
-  return { x: at.x - p.x * next, y: at.y - p.y * next, zoom: next };
+  const scale = next * FULL_SIZE;
+  return { x: at.x - p.x * scale, y: at.y - p.y * scale, zoom: next };
 }
 
 // The next multiple of 5% up (dir 1) or down (dir -1). A pinch can stop between
@@ -33,9 +38,10 @@ function stepZoom(zoom, dir) {
 // whole when it fits in the window, and leaves no empty side when it does not.
 function keepInView(view, bounds, size) {
   if (!bounds) return view;
+  const scale = scaleOf(view);
   const shift = (offset, from, to, room) => {
-    const atStart = EDGE - from * view.zoom;
-    const atEnd = room - EDGE - to * view.zoom;
+    const atStart = EDGE - from * scale;
+    const atEnd = room - EDGE - to * scale;
     return Math.max(Math.min(atStart, atEnd), Math.min(Math.max(atStart, atEnd), offset));
   };
   return {
@@ -45,4 +51,4 @@ function keepInView(view, bounds, size) {
   };
 }
 
-export { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt };
+export { FULL_SIZE, MAX_ZOOM, MIN_ZOOM, keepInView, scaleOf, stepZoom, toCanvas, zoomAt };

@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import AudioEngine from "./AudioEngine";
 import BoredModularEmulator from "./BoredModularEmulator";
+import { FULL_SIZE } from "./canvasView";
 
 // Stand in for Web Audio with nodes that accept any call.
 const AUDIO_PARAMS = new Set(["frequency", "detune", "gain", "Q", "offset", "pan", "delayTime"]);
@@ -60,13 +61,13 @@ const mouse = (el, type, clientX, clientY, more) => act(() => {
   el.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY, ...more }));
 });
 const numbers = (el) => el.getAttribute("transform").match(/-?[\d.]+(e-?\d+)?/g).map(Number);
-const view = () => { const [x, y, zoom] = numbers(container.querySelector("[data-canvas]")); return { x, y, zoom }; };
+const view = () => { const [x, y, zoom] = numbers(container.querySelector("[data-canvas]")); return { x, y, zoom: Number((zoom / FULL_SIZE).toFixed(9)) }; };
 const modules = () => [...container.querySelectorAll("[data-module]")];
 // Where a module's top left corner is on the page.
 const corner = (m) => {
   const [x, y] = numbers(m);
   const v = view();
-  return { x: RECT.left + v.x + x * v.zoom, y: RECT.top + v.y + y * v.zoom };
+  return { x: RECT.left + v.x + x * v.zoom * FULL_SIZE, y: RECT.top + v.y + y * v.zoom * FULL_SIZE };
 };
 async function drop(type, clientX, clientY) {
   const e = new MouseEvent("drop", { bubbles: true, cancelable: true, clientX, clientY });
@@ -107,6 +108,12 @@ test("the buttons magnify the canvas in steps, and the number goes back to 100%"
   expect(c.y).toBeGreaterThanOrEqual(RECT.top);
   click(button("Reset zoom"));
   expect(view().zoom).toBe(1);
+});
+
+test("100% draws modules a little larger than their own size", () => {
+  expect(FULL_SIZE).toBe(1.05);
+  expect(container.querySelector("[data-canvas]").getAttribute("transform")).toContain("scale(1.05)");
+  expect(button("Reset zoom").textContent).toBe("100%");
 });
 
 test("Ctrl or Cmd with the wheel (or a trackpad pinch) zooms at the pointer; a plain wheel does not", () => {
