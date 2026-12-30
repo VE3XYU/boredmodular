@@ -67,8 +67,8 @@ export function migratePitch(patch) {
 // feeds are set so that together they move the target as far as before.
 
 // 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks),
-// 5 is LFO rates (migrateLfos).
-export const SIGNAL_VERSION = 5;
+// 5 is LFO rates (migrateLfos), 6 is where envelopes start (migrateEnvelopes).
+export const SIGNAL_VERSION = 6;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -401,4 +401,15 @@ export function migrateLfos(patch) {
     return [cable];
   });
   return { ...patch, modules: patch.modules.map(convert), connections };
+}
+
+// ─── Envelopes that start as the original's do ──────────────────────────────
+// A new ADSREnv has other settings than it used to. Patches that leave some out
+// meant the old ones.
+
+const OLD_ADSR = { attack: 0.01, decay: 0.2, sustain: 0.6, release: 0.5, attackCurve: "lin", decayCurve: "lin", releaseCurve: "lin" };
+
+export function migrateEnvelopes(patch) {
+  if (patch.signalVersion >= 6) return patch;
+  return { ...patch, modules: patch.modules.map((m) => (m.type === "ADSREnv" ? { ...m, params: { ...OLD_ADSR, ...m.params } } : m)) };
 }

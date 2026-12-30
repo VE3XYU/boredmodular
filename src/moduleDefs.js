@@ -244,9 +244,54 @@ const MODULE_DEFS = {
     category: "modulator",
     color: "#c90",
     inputs: ["In"],
+    outputs: ["Out", "Env"],
+    modInputs: ["Gate", "Retrig", "Amp"],
+    description: "Attack, decay, sustain, release",
+  },
+  ADEnv: {
+    label: "AD-Env",
+    category: "modulator",
+    color: "#c90",
+    inputs: ["In"],
+    outputs: ["Out", "Env"],
+    modInputs: ["Trig", "Amp"],
+    description: "Attack and decay, from a gate or a trigger",
+  },
+  ModEnv: {
+    label: "Mod-Env",
+    category: "modulator",
+    color: "#c90",
+    inputs: ["In"],
+    outputs: ["Out", "Env"],
+    modInputs: ["Gate", "Retrig", "Amp", "AttackMod", "DecayMod", "SustainMod", "ReleaseMod"],
+    description: "ADSR with an input for each stage",
+  },
+  AHDEnv: {
+    label: "AHD-Env",
+    category: "modulator",
+    color: "#c90",
+    inputs: ["In"],
+    outputs: ["Out", "Env"],
+    modInputs: ["Trig", "Amp", "AttackMod", "HoldMod", "DecayMod"],
+    description: "Attack, hold, decay, each with an input",
+  },
+  MultiEnv: {
+    label: "Multi-Env",
+    category: "modulator",
+    color: "#c90",
+    inputs: ["In"],
+    outputs: ["Out", "Env"],
+    modInputs: ["Gate", "Amp"],
+    description: "Four levels and five times",
+  },
+  EnvFollower: {
+    label: "EnvFollower",
+    category: "modulator",
+    color: "#c90",
+    inputs: ["In"],
     outputs: ["Out"],
-    modInputs: ["Gate", "Retrig"],
-    description: "Enhanced ADSR with curve control",
+    modInputs: [],
+    description: "Follows how loud a sound is",
   },
   LFO: {
     label: "LFOC",
@@ -836,7 +881,7 @@ const TOOLBAR_GROUPS = [
   { key: "io", label: "In/Out", sets: [["Keyboard"], ["Output"]] },
   { key: "osc", label: "Osc", sets: [["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc"], ["OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM"], ["Noise"], ["PercOsc", "DrumSynth"]] },
   { key: "lfo", label: "LFO", sets: [["LFOA", "LFOB", "LFO"], ["LFOSlvA", "LFOSlvB", "LFOSlvC", "LFOSlvD", "LFOSlvE"], ["ClkGen"], ["ClkRndGen", "RndStepGen", "RandomGen", "RndPulsGen"], ["PatternGen"]] },
-  { key: "env", label: "Env", sets: [["ADSREnv"]] },
+  { key: "env", label: "Env", sets: [["ADSREnv", "ADEnv", "ModEnv", "AHDEnv", "MultiEnv"], ["EnvFollower"]] },
   { key: "filter", label: "Filter", sets: [["FilterA", "FilterB", "FilterC"], ["FilterD", "FilterE", "FilterF"], ["VocalFilter", "FilterBank"], ["EqMid", "EqShelving"]] },
   { key: "mixer", label: "Mixer", sets: [["Mixer3", "Mixer8"], ["GainControl", "XFade", "Panner", "Fade1to2", "Fade2to1"], ["LevMult", "LevAdd"], ["OnOff", "Switch4to1", "Switch1to4"], ["Amplifier"]] },
   { key: "audio", label: "Audio", sets: [["Clip", "Overdrive", "WaveWrapper"], ["Quantizer", "ShortDelay", "Diode", "Chorus"], ["InvLevShift"], ["Shaper"], ["RingMod"], ["Delay"]] },
@@ -865,6 +910,12 @@ const PORT_SIGNAL_TYPE_OVERRIDES = {
   OscC: { PitchMod: "audio" },
   OscSlvB: { PwMod: "audio" },
   PercOsc: { Trig: "audio" },
+  ADSREnv: { Amp: "control" },
+  ADEnv: { Amp: "control" },
+  ModEnv: { Amp: "control" },
+  AHDEnv: { Amp: "control" },
+  MultiEnv: { Amp: "control" },
+  EnvFollower: { Out: "control" },
   FilterE: { FreqMod1: "audio", FreqMod2: "audio", ResMod: "audio" },
   GainControl: { Ctrl: "audio" },
   XFade: { FadeMod: "audio" },
@@ -924,7 +975,7 @@ function getPortSignalType(portName, kind, moduleType) {
   if (kind === "output") {
     if (portName === "Slv") return "slave";
     if (portName === "Gate" || portName === "Clk24" || portName === "Clk4" || portName === "Sync") return "logic";
-    if (portName === "Note" || portName === "Vel") return "control";
+    if (portName === "Note" || portName === "Vel" || portName === "Env") return "control";
     return "audio";
   }
   if (kind === "input") {
@@ -976,6 +1027,8 @@ const PORT_ATTENUATOR_TYPES = {
   FilterF: { FreqMod1: "III", FreqMod2: "III" },
   VocalFilter: { FreqMod: "II", VowelMod: "I" },
   // Modulators (Gate/Retrig/Rst are logic, no attenuators)
+  ModEnv: { AttackMod: "I", DecayMod: "I", SustainMod: "I", ReleaseMod: "I" }, // Amp fixed 1:1
+  AHDEnv: { AttackMod: "I", HoldMod: "I", DecayMod: "I" },
   LFO: { RateMod: "II" },
   LFOA: { RateMod: "II" },
   LFOB: { RateMod: "II", PwMod: "I" },

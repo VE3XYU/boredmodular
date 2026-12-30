@@ -1,6 +1,6 @@
 # Roadmap
 
-**Goal: all 109 modules in the manual, with room to go further.** 90 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
+**Goal: all 109 modules in the manual, with room to go further.** 95 exist. Each one covers everything the manual gives it: panel, controls, ranges and ports. The audio processing inside may be approximate.
 
 **One day: open the original's `.pch` patch files** and play something that sounds approximately similar. Not scheduled, but it shapes what we build now.
 
@@ -17,8 +17,8 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-1. **What waited on signals between modules:** the Envelope group.
-2. **The rest:** the last of Audio Modifier and In/Out, and Vocoder.
+1. **Audio Modifier:** Sample&Hold, Phaser, Compressor, Expander, Digitizer.
+2. **The rest:** the last of In/Out, and Vocoder.
 
 One group, or a coherent part of one, per PR. Each PR has panels measured from the manual's pictures, tests, and an example patch.
 
@@ -37,6 +37,10 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **Colored random** (ClkRndGen, RndStepGen): how close neighbours stay. Ours move by at most 32 units.
 - **ClkGen into a slave LFO:** the manual says 1 BPM is 1 Hz at 1:1, and we follow it. It gives fast LFOs: 120 BPM is 120 Hz, and 3 Hz at the lowest ratio. It may be a slip for one cycle a beat.
 - **KeyQuant with no note selected:** ours passes the signal on, scaled by Range but not quantized.
+- **Time inputs on Mod-Env and AHD-Env:** how far they reach. Ours take a time through its whole range, 0.5 ms to 45 s, for a full signal with the knob fully up.
+- **Invert on ADSR-Env and Mod-Env:** ours flips the sound as well as `Env`, because the picture shows one line feeding both. So an inverted envelope is loud at rest.
+- **Multi-Env:** ours skips to the stage after the sustain level when the gate drops early, as the Wizoo guide (page 70) says of gated envelopes. With no sustain level it plays to the end.
+- **EnvFollower:** what its times measure. Ours is 99% there after the set time.
 - **PartialGen:** a signal of 0 or 1 partial leaves the pitch alone, 2 is the second harmonic, and -2 is half the pitch.
 
 ## Coverage
@@ -46,14 +50,14 @@ The manual does not give these, so the values are our choice until Matthew has l
 | 1 In/Out | 2 of 10 | KeyboardPatch, MIDIGlobal, AudioIn, PolyAreaIn, 1 Output, 4 Outputs, NoteDetect, KeybSplit |
 | 2 Oscillator | 16 of 16 | none |
 | 3 LFO | 14 of 14 | none |
-| 4 Envelope | 1 of 6 | AD-Env, Mod-Env, AHD-Env, Multi-Env, EnvFollower |
+| 4 Envelope | 6 of 6 | none |
 | 5 Filter | 10 of 11 | Vocoder |
 | 6 Mixer | 13 of 13 | none |
 | 7 Audio Modifier | 10 of 15 | Sample&Hold, Phaser, Compressor, Expander, Digitizer |
 | 8 Control Modifier | 10 of 10 | none |
 | 9 Logic | 10 of 10 | none |
 | 10 Sequencer | 4 of 4 | none |
-| **Total** | **90 of 109** | **19** |
+| **Total** | **95 of 109** | **14** |
 
 `LFO` counts as LFOC, `Output` as the 2-output version, `ShortDelay` as Delay. The app also has a module of its own, not counted: `Delay` (a long echo). It once had a `Filter` and an `Envelope` too; old patches open with FilterE and ADSREnv in their place.
 
@@ -84,11 +88,9 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 - `KBT` on MasterOsc, OscB, OscC, SpectralOsc and FormantOsc. It is missing from OscA and FilterE. OscC and FormantOsc show a knob where the manual has a button.
 - ShortDelay: the dry signal is always mixed into `Out`, so no setting gives the manual's plain delay.
-- ADSREnv: the Log curve sounds the same as Linear.
 
 **Missing inputs, outputs and buttons**
 
-- ADSREnv: `Env` output, `Amp` input, Invert.
 - OscB: pulse-width input. FormantOsc: timbre input.
 - ShortDelay: fixed 2.65 ms output.
 - Panner: separate L and R outputs. Mixer8: -6 dB button and level light. OscSineBank: a mute per partial.
@@ -100,7 +102,6 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 
 - Frequency knobs on FilterC, FilterE and the oscillators turn in equal steps of Hz. The manual pictures 330 Hz near 12 o'clock, so they should turn by ratio, as on the newer filters (`taper: "log"`).
 - OscB coarse is ±60 and SpectralOsc coarse is ±24; both should be ±64. SpectralOsc fine is ±100 cents and should be ±50.
-- Envelope times stop at 4 seconds (8 for release); the manual says 0.5 ms to 45 seconds.
 - Mixer8 levels start at 0.5; the manual says 100 of 127.
 - Noise switches between white and pink; the manual has a continuous knob. FormantOsc has a vowel selector where the manual has 127 timbres and Random.
 

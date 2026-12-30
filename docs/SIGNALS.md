@@ -64,6 +64,8 @@ The manual gives no figure for the last row, so that is our call.
 - Going from low to high is a rising edge. Any signal can make one, so an LFO or an oscillator can clock a sequencer.
 - **Gate** on an envelope: a rising edge starts it, a falling edge releases it, at any stage. A restart continues from the current level (p. 129).
 - **Retrig** restarts an envelope only while its gate is high (p. 130).
+- **Trig** on AHD-Env, and on AD-Env in Trig mode, needs only the rising edge. The envelope then runs to its end.
+- **Amp** on an envelope multiplies its level. With no cable the level is full, not 0.
 - **Clk** on a sequencer: one step per rising edge.
 - **Rst** on a sequencer: takes effect at the next clock (p. 180). If both rise on the same sample, that clock plays step 1.
 - **Rst** on an LFO and **Reset** on ClkGen act at once. ClkGen then sends `Sync`.
@@ -96,7 +98,7 @@ FM stays a separate Hz signal added after it, so its depth does not grow with th
 
 Each becomes a processor that reads its own trigger inputs, sample by sample.
 
-- **Envelope processor:** sends the envelope level. In ADSREnv that level drives the gain the audio already passes through, and it is ready for the missing `Env` output.
+- **Envelope processor:** sends the envelope level. That level drives the gain the audio passes through, and leaves at `Env`. The same processor serves the whole Envelope group, except EnvFollower.
 - **PercOsc and DrumSynth:** start on a rising edge at `Trig`.
 - **Clock processor:** counts samples instead of using page timers, so tempo no longer depends on how busy the page is. Loading a patch starts all its clocks on one beat.
 - **Sequencer processor:** one for all four. The page sends it pattern edits. It reports the step that is playing, for the lights. If a gate is still high when the next one starts, it goes low for one sample first. Saved patterns keep their format.

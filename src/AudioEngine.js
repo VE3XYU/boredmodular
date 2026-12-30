@@ -5,6 +5,7 @@ import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./mo
 import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue } from "./filterCurves";
 import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
+import { ENVELOPE_TIMES } from "./envelopeTimes";
 import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
 
 const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 36)
@@ -19,7 +20,19 @@ const NOTE_LENGTH = 0.06;
 const SILENCE = 0.0001; // where a drum's decay ends
 const LOGIC_MODES = ["and", "or", "xor"]; // in logic-processor's order
 const KEY_PARAMS = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "Bb", "B"].map((note) => `key${note}`);
+// The Envelope group. A time knob has the original's 128 positions (envelopeTimes.js).
 const CURVE_INT = { lin: 0, log: 1, exp: 2 }; // envelope-processor
+const curveNumber = (v) => CURVE_INT[v] ?? CURVE_INT.lin;
+const isOn = (v) => (v === "on" ? 1 : 0);
+const SEGMENTS = ["bipolar", "uniexp", "unilin"]; // in envelope-processor's order
+const MULTI_TIME = ENVELOPE_TIMES[29];
+const envelopeTime = (value, label) => ({ value, min: ENVELOPE_TIMES[0], max: ENVELOPE_TIMES[127], taper: "envelope", label });
+const ADSR_PARAMS = () => ({
+  attack: envelopeTime(0.0005, "Atk"),
+  decay: envelopeTime(0.52, "Dec"),
+  sustain: { value: 1, min: 0, max: 1, label: "Sus" },
+  release: envelopeTime(0.0005, "Rel"),
+});
 const LFO_WAVES = ["sine", "triangle", "sawtooth", "sawDown", "square"]; // in lfo-processor's order
 const SLAVE_WAVES = { LFOSlvB: "sawtooth", LFOSlvC: "sine", LFOSlvD: "square", LFOSlvE: "triangle" };
 const PULSE_TRAVEL = 0.98; // of a pulse width knob, 1% to 99%
@@ -126,6 +139,7 @@ class AudioEngine {
       this.ctx.audioWorklet.addModule(`${base}/ladder-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/pitch-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/envelope-processor.js`),
+      this.ctx.audioWorklet.addModule(`${base}/follower-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/hit-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/clock-processor.js`),
       this.ctx.audioWorklet.addModule(`${base}/sequencer-processor.js`),
@@ -161,6 +175,11 @@ class AudioEngine {
       case "EqMid": mod = this._createEqMid(id); break;
       case "EqShelving": mod = this._createEqShelving(id); break;
       case "ADSREnv": mod = this._createADSREnv(id); break;
+      case "ADEnv": mod = this._createADEnv(id); break;
+      case "ModEnv": mod = this._createModEnv(id); break;
+      case "AHDEnv": mod = this._createAHDEnv(id); break;
+      case "MultiEnv": mod = this._createMultiEnv(id); break;
+      case "EnvFollower": mod = this._createEnvFollower(id); break;
       case "LFO":
       case "LFOA":
       case "LFOB": mod = this._createMasterLfo(id, type); break;
@@ -260,14 +279,15 @@ class AudioEngine {
       if (!target || (typeof target.connect === "function" && !mod._modTargets?.has(target))) continue;
       const curve = spec[portName];
       const attenGain = this.ctx.createGain();
-      attenGain.gain.value = 1;
+      const start = mod._attenStart ?? 1;
+      attenGain.gain.value = start;
       attenGain.connect(target);
       mod.inputs[portName] = attenGain;
       mod._nodes.push(attenGain);
       const paramName = portName + "Atten";
       const isBipolar = curve === "III";
       mod.params[paramName] = {
-        value: 1,
+        value: start,
         min: isBipolar ? -1 : 0,
         max: 1,
         audioParam: attenGain.gain,
@@ -1441,34 +1461,122 @@ class AudioEngine {
     });
   }
 
-  _createADSREnv(id) {
+  // The Envelope group: a gain that the processor opens, and its level at Env.
+  // `mods` are the inputs that move a knob, in envelope-processor.js's order;
+  // the first input of all is `trig`. `settings` are as in _lfo.
+  _envelope(id, type, { trig = "Gate", retrig = false, mods = [], params, settings = {} }) {
+    const names = [trig, retrig ? "Retrig" : null, "Amp", ...mods];
+    const { node, jacks, held } = this._triggered("envelope-processor", names.length, 1, { kind: type });
     const gain = this._gain(0);
-    const { node, jacks: [gate, retrig], held } = this._triggered("envelope-processor", 2, 1);
+    const env = this._gain(1);
     node.connect(gain.gain);
+    node.connect(env);
+    const meter = this.ctx.createAnalyser();
+    meter.fftSize = 32;
+    jacks[0].connect(meter);
+    const samples = new Float32Array(32);
     const at = (name) => node.parameters.get(name);
-    const time = (name, value, max, label) => {
-      at(name).value = value;
-      return { value, min: 0.001, max, audioParam: at(name), label };
-    };
-    at("sustain").value = 0.6;
-
-    return {
-      id, type: "ADSREnv", node: gain, outputNode: gain,
-      outputs: { Out: gain },
-      inputs: { In: gain, Gate: gate, Retrig: retrig },
-      _nodes: [gain, gate, retrig, node],
+    Object.entries(params).forEach(([key, p]) => {
+      if (settings[key]) return;
+      p.audioParam = at(key);
+      p.audioParam.value = p.value;
+    });
+    const mod = {
+      id, type, node: gain, outputNode: gain,
+      outputs: { Out: gain, Env: env },
+      inputs: { In: gain, ...Object.fromEntries(names.map((name, k) => [name, jacks[k]]).filter(([name]) => name)) },
+      _nodes: [gain, env, node, meter, ...jacks],
       _held: held,
-      _curves: { attackCurve: at("attackCurve"), decayCurve: at("decayCurve"), releaseCurve: at("releaseCurve") },
-      params: {
-        attack: time("attack", 0.01, 4, "Atk"),
-        decay: time("decay", 0.2, 4, "Dec"),
-        sustain: { value: 0.6, min: 0, max: 1, audioParam: at("sustain"), label: "Sus" },
-        release: time("release", 0.5, 8, "Rel"),
-        attackCurve: { value: "lin", options: ["lin", "log", "exp"], label: "AtkC" },
-        decayCurve: { value: "lin", options: ["lin", "log", "exp"], label: "DecC" },
-        releaseCurve: { value: "lin", options: ["lin", "log", "exp"], label: "RelC" },
+      _amped: at("amped"),
+      _modTargets: new Set(jacks.slice(3)),
+      _attenStart: 0, // the original's; a new cable does nothing until its knob is turned
+      _settings: new Map(Object.entries(settings).map(([key, [name, number]]) => [key, [at(name), number]])),
+      // The light by the Gate or Trig jack.
+      isHigh: () => {
+        meter.getFloatTimeDomainData(samples);
+        return samples[31] > 0;
       },
+      params,
     };
+    mod._settings.forEach((_, key) => this._applySetting(mod, key));
+    return mod;
+  }
+
+  _createADSREnv(id) {
+    const curve = (value, label) => ({ value, options: ["lin", "log", "exp"], label });
+    const { sustain, release, ...times } = ADSR_PARAMS();
+    return this._envelope(id, "ADSREnv", {
+      retrig: true,
+      params: {
+        ...times, sustain, release,
+        attackCurve: curve("log", "AtkC"),
+        decayCurve: curve("exp", "DecC"),
+        releaseCurve: curve("exp", "RelC"),
+        invert: { value: "off", options: ["off", "on"], label: "Inv" },
+      },
+      settings: {
+        attackCurve: ["attackCurve", curveNumber], decayCurve: ["decayCurve", curveNumber], releaseCurve: ["releaseCurve", curveNumber],
+        invert: ["invert", isOn],
+      },
+    });
+  }
+
+  _createModEnv(id) {
+    return this._envelope(id, "ModEnv", {
+      retrig: true,
+      mods: ["AttackMod", "DecayMod", "SustainMod", "ReleaseMod"],
+      params: { ...ADSR_PARAMS(), invert: { value: "off", options: ["off", "on"], label: "Inv" } },
+      settings: { invert: ["invert", isOn] },
+    });
+  }
+
+  _createADEnv(id) {
+    const { attack, decay } = ADSR_PARAMS();
+    return this._envelope(id, "ADEnv", {
+      trig: "Trig",
+      params: { attack, decay, trigger: { value: "trig", options: ["trig", "gate"], label: "Trig" } },
+      settings: { trigger: ["gated", (v) => (v === "gate" ? 1 : 0)] },
+    });
+  }
+
+  _createAHDEnv(id) {
+    const { attack, decay } = ADSR_PARAMS();
+    return this._envelope(id, "AHDEnv", {
+      trig: "Trig",
+      mods: ["AttackMod", "HoldMod", "DecayMod"],
+      params: { attack, hold: envelopeTime(0.015, "Hold"), decay },
+    });
+  }
+
+  _createMultiEnv(id) {
+    const knob = (value, label) => ({ value, min: 0, max: 1, label });
+    return this._envelope(id, "MultiEnv", {
+      params: {
+        l1: knob(1, "L1"), l2: knob(45 / 128, "L2"), l3: knob(0.5, "L3"), l4: knob(0, "L4"),
+        t1: envelopeTime(0.0005, "T1"), t2: envelopeTime(MULTI_TIME, "T2"), t3: envelopeTime(MULTI_TIME, "T3"),
+        t4: envelopeTime(MULTI_TIME, "T4"), t5: envelopeTime(0.0005, "T5"),
+        sustainAt: { value: 3, min: 0, max: 4, label: "Sustain" },
+        segments: { value: "unilin", options: SEGMENTS, label: "Curve" },
+      },
+      settings: { segments: ["segments", (v) => Math.max(0, SEGMENTS.indexOf(v))] },
+    });
+  }
+
+  _createEnvFollower(id) {
+    const node = new AudioWorkletNode(this.ctx, "follower-processor", { channelCount: 1, channelCountMode: "explicit" });
+    const input = this._gain(1);
+    const out = this._gain(1);
+    input.connect(node);
+    node.connect(out);
+    const time = (name, value, max, label) => {
+      const audioParam = node.parameters.get(name);
+      audioParam.value = value;
+      return { value, min: value, max, taper: "log", audioParam, label };
+    };
+    const params = { attack: time("attack", 0.0005, 0.7676, "Atk"), release: time("release", 0.04, 3.26, "Rel") };
+    params.release.value = 0.08;
+    params.release.audioParam.value = 0.08;
+    return { id, type: "EnvFollower", node, outputNode: out, outputs: { Out: out }, inputs: { In: input }, _nodes: [input, node, out], params };
   }
 
   // One processor serves the whole group (see lfo-processor.js). `settings` are
@@ -1681,6 +1789,13 @@ class AudioEngine {
   }
 
   // PortamentoA's On counts only while a cable is in it (manual p. 169).
+  // Without a cable at Amp an envelope is at its full level.
+  _updateAmped(mod) {
+    if (!mod._amped) return;
+    const patched = this.connections.some((c) => c.toId === mod.id && c.toPort === "Amp");
+    mod._amped.setValueAtTime(patched ? 1 : 0, this.ctx.currentTime);
+  }
+
   _updateGated(mod) {
     if (!mod._gated) return;
     const patched = this.connections.some((c) => c.toId === mod.id && c.toPort === "On");
@@ -2654,6 +2769,7 @@ class AudioEngine {
       this._updateIdle(toMod);
       this._updateSides(toMod);
       this._updateGated(toMod);
+      this._updateAmped(toMod);
       this._updateMastered(toMod);
 
       return true;
@@ -2700,6 +2816,7 @@ class AudioEngine {
     this._updateIdle(toMod);
     this._updateSides(toMod);
     this._updateGated(toMod);
+    this._updateAmped(toMod);
     this._updateMastered(toMod);
   }
 
@@ -3013,9 +3130,6 @@ class AudioEngine {
     }
     if (mod._logicMode && paramName === "mode") {
       mod._logicMode.setValueAtTime(Math.max(0, LOGIC_MODES.indexOf(value)), this.ctx.currentTime);
-    }
-    if (mod._curves && Object.prototype.hasOwnProperty.call(mod._curves, paramName)) {
-      mod._curves[paramName].setValueAtTime(CURVE_INT[value] ?? CURVE_INT.lin, this.ctx.currentTime);
     }
     // OscA: waveform string -> integer for sync-osc-processor
     if (mod.type === "OscA" && paramName === "waveform") {

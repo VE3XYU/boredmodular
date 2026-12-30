@@ -126,7 +126,7 @@ test.each(TYPES)("%s: jacks, knobs and buttons stay on the module and never over
     ...[...l.selects].map(([key, r]) => ({ name: `select ${key}`, ...r })),
     ...[...l.sliders].map(([key, r]) => ({ name: `slider ${key}`, ...r })),
     ...l.panel.presets.map((p) => ({ name: `preset ${p.text}`, ...p })),
-    ...[l.panel.light, l.panel.rateLight].filter(Boolean).map(([x, y]) => ({ name: "light", x: x - 3, y: y - 3, w: 6, h: 6 })),
+    ...[l.panel.light, l.panel.rateLight, l.panel.gateLight].filter(Boolean).map(([x, y]) => ({ name: "light", x: x - 3, y: y - 3, w: 6, h: 6 })),
     { name: "mute", ...l.mute },
     { name: "close", ...l.close },
   ];
@@ -209,6 +209,8 @@ test.each([
   ["FilterF", "FreqMod2", "FreqMod2Atten"],
   ["VocalFilter", "VowelMod", "VowelModAtten"],
   ["RingMod", "DepthMod", "DepthModAtten"],
+  ["ModEnv", "ReleaseMod", "ReleaseModAtten"],
+  ["AHDEnv", "HoldMod", "HoldModAtten"],
 ])("%s.%s sits just left of its %s knob", (type, port, key) => {
   const m = states[type];
   const jack = getPortPosition(m, port, false);
@@ -402,6 +404,39 @@ test.each([
   expect(points[0][0]).toBeCloseTo(-1, 1);
   expect(points[points.length - 1][0]).toBeCloseTo(1, 1);
   expected.forEach(([x, y]) => expect([x, Math.abs(heightAt(points, x) - y) < 0.06]).toEqual([x, true]));
+});
+
+// ─── Envelope graphs ────────────────────────────────────────────────────────
+
+const drawn = (type, values = {}) => {
+  const params = { ...states[type].params };
+  Object.entries(values).forEach(([key, value]) => (params[key] = { ...params[key], value }));
+  return renderToStaticMarkup(<PanelGraph {...PANELS[type].graph} params={params} />);
+};
+
+test.each(["ADSREnv", "ADEnv", "ModEnv", "AHDEnv", "MultiEnv"])("%s draws its curve inside the graph", (type) => {
+  const { x, y, w, h } = PANELS[type].graph;
+  [{}, { attack: 45, hold: 45, decay: 45, release: 45, t1: 45, t2: 45, t3: 45, t4: 45, t5: 45 }].forEach((values) => {
+    const real = Object.fromEntries(Object.entries(values).filter(([key]) => key in states[type].params));
+    const points = drawn(type, real).match(/M([^"]*)" stroke="#8df59a"/)[1].split("L").map((p) => p.split(" ").map(Number));
+    points.forEach(([px, py]) => {
+      expect(px >= x && px <= x + w).toBe(true);
+      expect(py >= y && py <= y + h).toBe(true);
+    });
+    expect(points[points.length - 1][0]).toBeCloseTo(x + w - 1, 0);
+  });
+});
+
+test("only the part that waits for the gate is drawn in yellow", () => {
+  const yellow = (svg) => svg.includes("data-held");
+  expect(["ADSREnv", "ModEnv", "MultiEnv", "ADEnv", "AHDEnv"].map((t) => yellow(drawn(t)))).toEqual([true, true, true, false, false]);
+  expect(yellow(drawn("MultiEnv", { sustainAt: 0 }))).toBe(false);
+});
+
+test("an inverted envelope is drawn upside down", () => {
+  const top = (svg) => Number(svg.match(/data-held="true" d="M\S+ ([\d.]+)/)[1]);
+  const { y, h } = PANELS.ADSREnv.graph;
+  expect(top(drawn("ADSREnv")) + top(drawn("ADSREnv", { invert: "on" }))).toBeCloseTo(2 * y + h, 0);
 });
 
 // ─── Arrows under a hovered knob (manual v3.0, page 27) ─────────────────────
