@@ -170,8 +170,9 @@ const Scope = memo(function Scope({ engine }) {
       const canvas = canvasRef.current;
       if (!canvas || !engine.current) return;
       const ctx = canvas.getContext("2d");
-      const w = canvas.width;
+      const w = canvas.clientWidth || canvas.width;
       const h = canvas.height;
+      if (canvas.width !== w) canvas.width = w; // follows the side panel; this also clears it
       const data = engine.current.getScopeData();
 
       ctx.fillStyle = "#0a0a0a";
@@ -221,7 +222,7 @@ const Scope = memo(function Scope({ engine }) {
     };
   }, [engine]);
 
-  return <canvas ref={canvasRef} width={280} height={90} style={{ borderRadius: 4, border: "1px solid #1a2a1a" }} />;
+  return <canvas ref={canvasRef} width={200} height={90} style={{ display: "block", width: "100%", height: 90, boxSizing: "border-box", borderRadius: 4, border: "1px solid #1a2a1a" }} />;
 });
 
 // Pitch classes rendered as black keys (piano roll row shading); mirrors the
