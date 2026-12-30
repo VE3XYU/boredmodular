@@ -48,3 +48,28 @@ describe("modules in the next column", () => {
     expect(drop(at("d", 0, H + 12), at("a", 0, 0), at("r", right, H + 2))).toEqual({ d: [0, H] });
   });
 });
+
+describe("a drop beside a module", () => {
+  test("goes edge to edge with it, on either side, and keeps its height", () => {
+    expect(drop(at("d", W + 15, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [W, 40] });
+    expect(drop(at("d", -W - 15, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [-W, 40] });
+  });
+  test("closes a small overlap as well", () => {
+    expect(drop(at("d", W - 30, 40), at("a", 0, 0, "ADSREnv"))).toEqual({ d: [W, 40] });
+  });
+  test("stays put when it is too far away, or not level with the module", () => {
+    expect(drop(at("d", W + 30, 40), at("a", 0, 0, "ADSREnv"))).toEqual({});
+    expect(drop(at("d", W + 15, H + 5), at("a", 0, 0))).toEqual({});
+  });
+  test("goes to the nearer of two neighbours", () => {
+    expect(drop(at("d", W + 14, 0), at("a", 0, 0), at("b", 2 * W + 20, 0))).toEqual({ d: [W + 20, 0] });
+  });
+  test("lines up with its own column first", () => {
+    expect(drop(at("d", W + 12, H + 5), at("a", 0, 0, "ADSREnv"), at("up", W + 10, 0))).toEqual({ d: [W + 10, H] });
+  });
+  test("snaps to a module above it there too, and pushes the one below", () => {
+    // 45 to the right of its column: only the neighbour on the left brings it within reach.
+    const moved = drop(at("d", W + 20, H + 5), at("a", 0, 0, "ADSREnv"), at("up", W - 25, 0), at("under", W - 25, H + 8));
+    expect(moved).toEqual({ d: [W - 25, H], under: [W - 25, 2 * H] });
+  });
+});
