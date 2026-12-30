@@ -1591,7 +1591,7 @@ export default function BoredModularEmulator() {
         <div
           style={{
             fontSize: 17,
-            color: "#555",
+            color: "#bbb",
             textTransform: "uppercase",
             letterSpacing: 2,
             padding: "4px 12px",
@@ -1655,8 +1655,8 @@ export default function BoredModularEmulator() {
                 }}
               />
               <div>
-                <div style={{ fontSize: 17, color: "#bbb" }}>{d.label}</div>
-                <div style={{ fontSize: 13, color: "#888" }}>{d.description}</div>
+                <div style={{ fontSize: 17, color: "#eee" }}>{d.label}</div>
+                <div style={{ fontSize: 13, color: "#bbb" }}>{d.description}</div>
               </div>
             </div>
           );
@@ -1740,9 +1740,9 @@ export default function BoredModularEmulator() {
             borderBottom: "1px solid #222",
           }}
         >
-          <div style={{ fontSize: 17, letterSpacing: 3, color: "#666", textTransform: "uppercase" }}>bored</div>
-          <div style={{ fontSize: 25, fontWeight: 500, color: "#e33", letterSpacing: 1 }}>modular</div>
-          <div style={{ fontSize: 15, color: "#555", marginTop: 2 }}>v0.1</div>
+          <div style={{ fontSize: 17, letterSpacing: 3, color: "#bbb", textTransform: "uppercase" }}>bored</div>
+          <div style={{ fontSize: 25, fontWeight: 500, color: "#f55", letterSpacing: 1 }}>modular</div>
+          <div style={{ fontSize: 15, color: "#bbb", marginTop: 2 }}>v0.1</div>
         </div>
 
         {/* Module palette */}
@@ -1752,7 +1752,7 @@ export default function BoredModularEmulator() {
 
         {/* Patches */}
         <div style={{ padding: "8px 10px", borderTop: "1px solid #222" }}>
-          <div style={{ fontSize: 17, color: "#555", textTransform: "uppercase", letterSpacing: 2, marginBottom: 6 }}>
+          <div style={{ fontSize: 17, color: "#bbb", textTransform: "uppercase", letterSpacing: 2, marginBottom: 6 }}>
             Patches
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
@@ -1774,12 +1774,12 @@ export default function BoredModularEmulator() {
                   borderRadius: 3,
                   cursor: "pointer",
                   fontSize: 15,
-                  color: "#999",
+                  color: "#ddd",
                   border: "1px solid #333",
                   ...(btn.span2 ? { gridColumn: "1 / -1" } : {}),
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "#2a2a2e"; e.currentTarget.style.color = "#ddd"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "#222"; e.currentTarget.style.color = "#999"; }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "#2a2a2e"; e.currentTarget.style.color = "#fff"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "#222"; e.currentTarget.style.color = "#ddd"; }}
               >
                 {btn.label}
               </div>
@@ -1793,7 +1793,7 @@ export default function BoredModularEmulator() {
 
         {/* Scope & controls */}
         <div style={{ padding: "8px 10px 12px", borderTop: "1px solid #222" }}>
-          <div style={{ fontSize: 17, color: "#555", textTransform: "uppercase", letterSpacing: 2, marginBottom: 4 }}>
+          <div style={{ fontSize: 17, color: "#bbb", textTransform: "uppercase", letterSpacing: 2, marginBottom: 4 }}>
             Scope
           </div>
           <Scope engine={engineRef} />
@@ -1819,7 +1819,7 @@ export default function BoredModularEmulator() {
                 padding: "8px 0",
                 textAlign: "center",
                 background: keyHeld ? "#e33" : "#222",
-                color: keyHeld ? "#fff" : "#888",
+                color: keyHeld ? "#fff" : "#ddd",
                 borderRadius: 4,
                 cursor: "pointer",
                 fontSize: 15,
@@ -1830,7 +1830,7 @@ export default function BoredModularEmulator() {
               {keyHeld ? "▶ GATE ON" : "GATE (Space / Click)"}
             </div>
           </div>
-          <div style={{ marginTop: 8, fontSize: 15, color: "#444", lineHeight: 1.5 }}>
+          <div style={{ marginTop: 8, fontSize: 15, color: "#bbb", lineHeight: 1.5 }}>
             Drag from output (red) to input (blue/yellow) to patch.
             <br />
             Double-click cable to remove.
@@ -1901,13 +1901,13 @@ export default function BoredModularEmulator() {
         {/* Empty state */}
         {modules.length === 0 && (
           <g textAnchor="middle" fontSize={17} fontFamily="'Pixel Operator', 'DM Mono', monospace">
-            <text x="50%" y="50%" fill="#333">
+            <text x="50%" y="50%" fill="#ccc">
               Click a module above or in the sidebar to begin patching
             </text>
-            <text x="50%" y="50%" dy={32} fill="#999" style={{ cursor: "pointer" }} data-testid="featured-demo" onClick={() => loadDemo(featuredDemo)}>
+            <text x="50%" y="50%" dy={32} fill="#fff" style={{ cursor: "pointer" }} data-testid="featured-demo" onClick={() => loadDemo(featuredDemo)}>
               ▶ Play the featured demo: Polyphonic Drift
             </text>
-            <text x="50%" y="50%" dy={64} fill="#999" style={{ cursor: "pointer" }} data-testid="vowel-demo" onClick={() => loadDemo(vowelDemo)}>
+            <text x="50%" y="50%" dy={64} fill="#fff" style={{ cursor: "pointer" }} data-testid="vowel-demo" onClick={() => loadDemo(vowelDemo)}>
               ▶ Try the new filters: Vowel Glide
             </text>
           </g>
