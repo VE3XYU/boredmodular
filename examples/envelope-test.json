@@ -1,0 +1,470 @@
+{
+  "_readme": "The Envelope group. As soon as it loads you should hear a kick (AD-Env), a bass (ADSR-Env opens its filter through the blue Env output, Mod-Env sets its volume) and a hi-hat (AHD-Env). Check: (1) on AD-Env turn Dcy: the kick gets longer, and its pitch falls more slowly because Env drives that too; (2) on ADSR-Env press the button right of the three curves (Invert): the bass filter is now open between the notes and dips on each one; (3) on Mod-Env turn the small knob under D up: notes ring for different lengths, moved by RandomGen, and at 0 they are all the same; (4) on AHD-Env turn H up: the hi-hat becomes a burst of noise; (5) hold a key (A to K): Multi-Env swells to L1, falls to L2, rises to L3 and stays there until you let go. Move Sustain to L1 and hold again: it stays at the top; (6) with a key held, the pad gets brighter on every kick, because EnvFollower follows it. Turn Rel up and the brightness fades more slowly.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 6,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 104,
+        "active": "on"
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "EventSeq",
+      "x": 20,
+      "y": 80,
+      "params": {
+        "steps": 16
+      },
+      "internalState": {
+        "triggers1": [
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false
+        ],
+        "triggers2": [
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          true,
+          true,
+          false
+        ]
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "NoteSeqA",
+      "x": 20,
+      "y": 170,
+      "params": {
+        "steps": 16
+      },
+      "internalState": {
+        "pitchValues": [
+          40,
+          40,
+          52,
+          40,
+          43,
+          40,
+          55,
+          47,
+          40,
+          40,
+          52,
+          40,
+          45,
+          40,
+          50,
+          47
+        ],
+        "gatePattern": [
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          false,
+          true,
+          false,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 330,
+      "params": {
+        "octave": 0
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "RandomGen",
+      "x": 20,
+      "y": 440,
+      "params": {
+        "speed": 84,
+        "amount": 1
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "OscB",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "frequency": 46,
+        "waveform": "sine",
+        "Pitch1Atten": 0.6,
+        "level": 1
+      }
+    },
+    {
+      "id": "mod_7",
+      "type": "OscB",
+      "x": 290,
+      "y": 160,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 0.8
+      }
+    },
+    {
+      "id": "mod_8",
+      "type": "OscA",
+      "x": 290,
+      "y": 300,
+      "params": {
+        "waveform": "sawtooth",
+        "level": 0.7
+      }
+    },
+    {
+      "id": "mod_9",
+      "type": "Noise",
+      "x": 290,
+      "y": 450,
+      "params": {
+        "color": "white",
+        "level": 0.6
+      }
+    },
+    {
+      "id": "mod_10",
+      "type": "ADEnv",
+      "x": 560,
+      "y": 20,
+      "params": {
+        "attack": 0.0005,
+        "decay": 0.4,
+        "trigger": "trig"
+      }
+    },
+    {
+      "id": "mod_11",
+      "type": "ADSREnv",
+      "x": 560,
+      "y": 90,
+      "params": {
+        "attack": 0.004,
+        "decay": 0.17,
+        "sustain": 0.1,
+        "release": 0.12,
+        "attackCurve": "log",
+        "decayCurve": "exp",
+        "releaseCurve": "exp",
+        "invert": "off"
+      }
+    },
+    {
+      "id": "mod_12",
+      "type": "FilterE",
+      "x": 560,
+      "y": 210,
+      "params": {
+        "frequency": 140,
+        "resonance": 9,
+        "filterType": "lowpass",
+        "slope": "24dB",
+        "FreqMod1Atten": 0.6
+      }
+    },
+    {
+      "id": "mod_13",
+      "type": "MultiEnv",
+      "x": 560,
+      "y": 380,
+      "params": {
+        "l1": 1,
+        "l2": 0.35,
+        "l3": 0.7,
+        "l4": 0.4,
+        "t1": 0.4,
+        "t2": 0.4,
+        "t3": 0.88,
+        "t4": 0.52,
+        "t5": 1.8,
+        "sustainAt": 3,
+        "segments": "unilin"
+      }
+    },
+    {
+      "id": "mod_14",
+      "type": "ModEnv",
+      "x": 830,
+      "y": 20,
+      "params": {
+        "attack": 0.0005,
+        "decay": 0.26,
+        "sustain": 0.25,
+        "release": 0.13,
+        "DecayModAtten": 0.25
+      }
+    },
+    {
+      "id": "mod_15",
+      "type": "AHDEnv",
+      "x": 830,
+      "y": 130,
+      "params": {
+        "attack": 0.0005,
+        "hold": 0.012,
+        "decay": 0.088
+      }
+    },
+    {
+      "id": "mod_16",
+      "type": "EnvFollower",
+      "x": 830,
+      "y": 220,
+      "params": {
+        "attack": 0.004,
+        "release": 0.35
+      }
+    },
+    {
+      "id": "mod_17",
+      "type": "FilterE",
+      "x": 830,
+      "y": 290,
+      "params": {
+        "frequency": 500,
+        "resonance": 4,
+        "filterType": "lowpass",
+        "slope": "24dB",
+        "FreqMod1Atten": 0.4
+      }
+    },
+    {
+      "id": "mod_18",
+      "type": "Mixer8",
+      "x": 1100,
+      "y": 20,
+      "params": {
+        "level1": 0.9,
+        "level2": 0.55,
+        "level3": 0.25,
+        "level4": 0.5
+      }
+    },
+    {
+      "id": "mod_19",
+      "type": "Output",
+      "x": 1100,
+      "y": 110,
+      "params": {
+        "level": 0.6
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_2",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_2",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_3",
+      "toPort": "Clk"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Sync",
+      "toId": "mod_3",
+      "toPort": "Rst"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out1",
+      "toId": "mod_10",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_10",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Env",
+      "toId": "mod_6",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_18",
+      "toPort": "In1"
+    },
+    {
+      "fromId": "mod_10",
+      "fromPort": "Out",
+      "toId": "mod_16",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Note",
+      "toId": "mod_7",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Gate",
+      "toId": "mod_11",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_11",
+      "fromPort": "Env",
+      "toId": "mod_12",
+      "toPort": "FreqMod1"
+    },
+    {
+      "fromId": "mod_7",
+      "fromPort": "Out",
+      "toId": "mod_12",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_12",
+      "fromPort": "Out",
+      "toId": "mod_14",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Gate",
+      "toId": "mod_14",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_5",
+      "fromPort": "Out",
+      "toId": "mod_14",
+      "toPort": "DecayMod"
+    },
+    {
+      "fromId": "mod_14",
+      "fromPort": "Out",
+      "toId": "mod_18",
+      "toPort": "In2"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out2",
+      "toId": "mod_15",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_9",
+      "fromPort": "Out",
+      "toId": "mod_15",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_15",
+      "fromPort": "Out",
+      "toId": "mod_18",
+      "toPort": "In3"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Note",
+      "toId": "mod_8",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Gate",
+      "toId": "mod_13",
+      "toPort": "Gate"
+    },
+    {
+      "fromId": "mod_8",
+      "fromPort": "Out",
+      "toId": "mod_17",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_16",
+      "fromPort": "Out",
+      "toId": "mod_17",
+      "toPort": "FreqMod1"
+    },
+    {
+      "fromId": "mod_17",
+      "fromPort": "Out",
+      "toId": "mod_13",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_13",
+      "fromPort": "Out",
+      "toId": "mod_18",
+      "toPort": "In4"
+    },
+    {
+      "fromId": "mod_18",
+      "fromPort": "Out",
+      "toId": "mod_19",
+      "toPort": "InL"
+    },
+    {
+      "fromId": "mod_18",
+      "fromPort": "Out",
+      "toId": "mod_19",
+      "toPort": "InR"
+    }
+  ]
+}

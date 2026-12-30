@@ -6,6 +6,7 @@
 import { memo, useEffect, useState } from "react";
 import { SIGNAL_TYPE_COLORS } from "./moduleDefs";
 import { eqGainDb, ladderDb } from "./filterCurves";
+import { shapeAt, timePosition } from "./envelopeTimes";
 import { GLYPHS, knobPosition, knobValue } from "./modulePanels";
 import { clipLine, overdriveLine, wrapLine } from "./shaping";
 import { LABEL_FONT, MODULE_WIDTH, PORT_SIZE, STRIP_FONT, TITLE_FONT } from "./moduleLayout";
@@ -36,7 +37,7 @@ function startValueDrag(e, { min, max, value, taper, travel = 140, onChange, onE
   const range = max - min;
   const from = knobPosition({ min, max, value, taper });
   const roundVal = (val) => {
-    if (taper === "log") return Number(val.toPrecision(4));
+    if (taper) return Number(val.toPrecision(4));
     if (range > 100) return Math.round(val);
     if (range > 10) return Math.round(val * 10) / 10;
     return Math.round(val * 1000) / 1000;
@@ -45,7 +46,7 @@ function startValueDrag(e, { min, max, value, taper, travel = 140, onChange, onE
   const move = (me) => {
     const fine = me.shiftKey ? 0.2 : 1;
     const deltaRatio = ((startClientY - me.clientY) / travel) * fine;
-    const next = taper === "log" ? knobValue({ min, max, taper }, from + deltaRatio) : value + deltaRatio * range;
+    const next = taper ? knobValue({ min, max, taper }, from + deltaRatio) : value + deltaRatio * range;
     onChange(Math.max(min, Math.min(max, roundVal(Math.max(min, Math.min(max, next))))));
   };
   trackDrag(move, onEnd);
@@ -263,12 +264,57 @@ function ParamNumericInput({ x, y, w, h, value, color, onCommit, onCancel }) {
 const GRAPH_STEPS = 48;
 const sample = (fn) => Array.from({ length: GRAPH_STEPS + 1 }, (_, i) => [i / GRAPH_STEPS, fn(i / GRAPH_STEPS)]);
 
-function envelopeCurve({ attack, decay, sustain, release }) {
-  // Square roots keep a short stage visible beside a long one.
-  const [a, d, r] = [attack, decay, release].map((p) => Math.sqrt(p.value));
-  const k = 0.75 / (a + d + r);
-  const s = sustain.value;
-  return [[0, 0], [a * k, 1], [(a + d) * k, s], [(a + d) * k + 0.25, s], [1, 0]];
+// Envelopes. As in the manual's pictures every stage has an equal share of the
+// width, and its time knob says how much of that it fills. `held` is the part
+// that lasts as long as the gate does, drawn in yellow.
+const STAGE_STEPS = 12;
+const stageWidth = (time, share) => timePosition(time.value) * share;
+function drawStages(stages, start = 0) {
+  let [x, y] = [0, start];
+  const line = [[x, y]];
+  let held;
+  stages.forEach(({ to = y, w, curve = "exp", holds }) => {
+    const [x0, y0] = [x, y];
+    if (holds) held = [[x0, y0], [x0 + w, y0]];
+    for (let i = 1; i <= STAGE_STEPS; i++) line.push([x0 + (w * i) / STAGE_STEPS, shapeAt(curve, y0, to, i / STAGE_STEPS)]);
+    [x, y] = [x0 + w, to];
+  });
+  if (x < 1) line.push([1, y]);
+  return { line, held };
+}
+
+function envelopeCurve({ attack, decay, sustain, release, attackCurve, decayCurve, releaseCurve, invert }) {
+  const [a, d, r] = [attack, decay, release].map((p) => stageWidth(p, 0.25));
+  const { line, held } = drawStages([
+    { to: 1, w: a, curve: attackCurve?.value || "lin" },
+    { to: sustain.value, w: d, curve: decayCurve?.value },
+    { w: 1 - a - d - r, holds: true },
+    { to: 0, w: r, curve: releaseCurve?.value },
+  ]);
+  const turn = (points) => (invert.value === "on" ? points.map(([x, y]) => [x, 1 - y]) : points);
+  return { line: turn(line), held: turn(held) };
+}
+const adCurve = ({ attack, decay }) => drawStages([
+  { to: 1, w: stageWidth(attack, 0.5), curve: "lin" },
+  { to: 0, w: stageWidth(decay, 0.5) },
+]);
+const ahdCurve = ({ attack, hold, decay }) => drawStages([
+  { to: 1, w: stageWidth(attack, 1 / 3), curve: "lin" },
+  { w: stageWidth(hold, 1 / 3) },
+  { to: 0, w: stageWidth(decay, 1 / 3) },
+]);
+function multiCurve({ l1, l2, l3, l4, t1, t2, t3, t4, t5, sustainAt, segments }) {
+  const bipolar = segments.value === "bipolar"; // then 0 is halfway up
+  const zero = bipolar ? 0.5 : 0;
+  const widths = [t1, t2, t3, t4, t5].map((t) => stageWidth(t, 1 / 6));
+  const rest = 1 - widths.reduce((sum, w) => sum + w, 0);
+  let from = zero;
+  const stages = [l1.value, l2.value, l3.value, l4.value, zero].flatMap((to, i) => {
+    const curve = bipolar || (to > from && segments.value === "unilin") ? "lin" : "exp";
+    from = to;
+    return [{ to, w: widths[i], curve }, ...(sustainAt.value === i + 1 ? [{ w: rest, holds: true }] : [])];
+  });
+  return { ...drawStages(stages, zero), zero: bipolar };
 }
 
 function filterCurve({ frequency, resonance, filterType, slope }) {
@@ -323,19 +369,24 @@ const TRANSFERS = {
 const transferCurve = (kind) => (params) => TRANSFERS[kind](params).map(([x, y]) => [(x + 1) / 2, (y + 1) / 2]);
 
 const CURVES = {
-  envelope: envelopeCurve, filter: filterCurve, eq: eqCurve, ladder: ladderCurve, lfo: lfoCurve, velScale: velScaleCurve,
+  envelope: envelopeCurve, adEnvelope: adCurve, ahdEnvelope: ahdCurve, multiEnvelope: multiCurve, filter: filterCurve, eq: eqCurve, ladder: ladderCurve, lfo: lfoCurve, velScale: velScaleCurve,
   ...Object.fromEntries(Object.keys(TRANSFERS).map((kind) => [kind, transferCurve(kind)])),
 };
 
 function PanelGraph({ kind, x, y, w, h, params }) {
-  const pts = CURVES[kind](params).map(([px, py]) => `${(x + 1 + px * (w - 2)).toFixed(1)} ${(y + h - 1 - py * (h - 2)).toFixed(1)}`);
+  const drawn = CURVES[kind](params);
+  const { line, held, zero } = Array.isArray(drawn) ? { line: drawn } : drawn;
+  const place = (points) => points.map(([px, py]) => `${(x + 1 + px * (w - 2)).toFixed(1)} ${(y + h - 1 - py * (h - 2)).toFixed(1)}`);
+  const pts = place(line);
   return (
     <g pointerEvents="none">
       <rect x={x} y={y} width={w} height={h} fill="#0b5a3c" stroke="#063" strokeWidth={0.5} />
       {TRANSFERS[kind] && <path d={`M${x} ${y + h / 2}h${w}M${x + w / 2} ${y}v${h}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
       {["eq", "ladder", "velScale"].includes(kind) && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} fill="none" />}
       {["filter", "eq", "ladder"].includes(kind) && <path d={`M${pts.join("L")}V${y + h - 1}H${x + 1}Z`} fill="#8fdc9a" fillOpacity={0.45} />}
+      {zero && <path d={`M${x} ${y + h / 2}h${w}`} stroke="#a9bdb3" strokeWidth={1} strokeDasharray="3 2" fill="none" />}
       <path d={`M${pts.join("L")}`} stroke="#8df59a" strokeWidth={1} fill="none" />
+      {held && <path data-held d={`M${place(held).join("L")}`} stroke="#f5e04a" strokeWidth={1} fill="none" />}
     </g>
   );
 }
@@ -356,7 +407,8 @@ function LevelLight({ x, y, readLevel }) {
   return <circle data-light cx={x} cy={y} r={3} fill={color} stroke="#222" strokeWidth={0.75} pointerEvents="none" />;
 }
 
-// Lit while an LFO is above 0, which shows its rate as far as the eye can follow.
+// Lit while an LFO, or the gate of an envelope, is above 0. It shows a rate as far
+// as the eye can follow.
 function RateLight({ x, y, readHigh }) {
   const [high, setHigh] = useState(false);
   useEffect(() => {
@@ -388,6 +440,10 @@ function Port({ x, y, isOutput, signalType, isConnected }) {
     </g>
   );
 }
+
+const EdgeArrow = ({ x, y, both }) => (
+  <path d={`M${x} ${y + 5}V${y - 4}M${x - 1.5} ${y - 2}L${x} ${y - 4}L${x + 1.5} ${y - 2}${both ? `M${x - 1.5} ${y + 3}L${x} ${y + 5}L${x + 1.5} ${y + 3}` : ""}`} stroke={INK} strokeWidth={1} fill="none" pointerEvents="none" />
+);
 
 // ─── Printed face ───────────────────────────────────────────────────────────
 // Everything on a panel that never changes: body, title, frames, connecting
@@ -434,9 +490,7 @@ const PanelFace = memo(function PanelFace({ layout, color, name }) {
         </g>
       ))}
       {/* Small arrow beside inputs that act on a rising edge, or on both */}
-      {panel.edges.map(([x, y, both]) => (
-        <path key={`${x},${y}`} d={`M${x} ${y + 5}V${y - 4}M${x - 1.5} ${y - 2}L${x} ${y - 4}L${x + 1.5} ${y - 2}${both ? `M${x - 1.5} ${y + 3}L${x} ${y + 5}L${x + 1.5} ${y + 3}` : ""}`} stroke={INK} strokeWidth={1} fill="none" />
-      ))}
+      {panel.edges.map(([x, y, both]) => <EdgeArrow key={`${x},${y}`} x={x} y={y} both={both} />)}
       <text x={4} y={11} fill={INK} fontSize={TITLE_FONT} fontFamily={FONT}>
         {name ?? panel.title}
       </text>
@@ -460,6 +514,7 @@ const PanelFace = memo(function PanelFace({ layout, color, name }) {
 
 export {
   ArrowPair,
+  EdgeArrow,
   FONT,
   LcdDisplay,
   LevelLight,

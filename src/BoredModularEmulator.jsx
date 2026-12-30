@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo, memo } from "react";
 import { createPortal } from "react-dom";
 import AudioEngine from "./AudioEngine";
-import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateFilter, migrateLfos, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateEnvelopes, migrateFilter, migrateLfos, migratePitch, migrateSignals, migrateStereo, migrateTriggers } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, stepZoom, toCanvas, zoomAt } from "./canvasView";
@@ -25,6 +25,7 @@ import { ModuleMenu, PlacingOverlay } from "./ModuleMenu";
 import { ModuleToolbar, TOOLBAR_H } from "./ModuleToolbar";
 import {
   ArrowPair,
+  EdgeArrow,
   FONT,
   LcdDisplay,
   LevelLight,
@@ -623,6 +624,8 @@ const ModuleNode = memo(function ModuleNode({
           onClick={() => Object.entries(values).forEach(([key, v]) => setParam(key, v))} />
       ))}
       {panel.light && <LevelLight x={panel.light[0]} y={panel.light[1]} readLevel={readLevel} />}
+      {panel.gateLight && <RateLight x={panel.gateLight[0]} y={panel.gateLight[1]} readHigh={readHigh} />}
+      {panel.trigEdge && params[panel.trigEdge.key]?.value === panel.trigEdge.value && <EdgeArrow x={panel.trigEdge.at[0]} y={panel.trigEdge.at[1]} />}
       {panel.rateLight && <RateLight x={panel.rateLight[0]} y={panel.rateLight[1]} readHigh={readHigh} />}
 
       {panel.piano && (
@@ -1034,7 +1037,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch)))))));
+      patch = migrateEnvelopes(migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))))))));
 
       // Clear existing
       modules.forEach((m) => engineRef.current.removeModule(m.id));

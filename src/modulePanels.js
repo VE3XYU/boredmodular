@@ -17,6 +17,7 @@
 //   presets  { text, values } sets several params at once
 //   light    [x, y] shows the module's output level; rateLight blinks with an LFO
 //   units    paramKey -> the param that says what its display counts in; a click there switches it
+//   gateLight   [x, y] is lit while the Gate or Trig jack is high
 //   mute     centre of the M button (default: after the title)
 //   labels   [text, x, baseline, anchor]; anchor is middle unless given
 //   attenFirst   attenuators sit left of their jacks instead of right: true, or the ports where they do
@@ -30,6 +31,7 @@
 import { bipolarPosition, unipolarValue } from "./moduleDefs";
 import { BANK_FREQS, VOWELS } from "./filterCurves";
 import { masterRate, positionOf, ratioPosition, slaveRatio } from "./lfoRates";
+import { stepTime, timeAt, timePosition } from "./envelopeTimes";
 import { QUANTIZER_OFF } from "./shaping";
 
 const LARGE = 14;
@@ -166,13 +168,16 @@ const slaveOsc = (title, glyph, extra) => ({
 const SINE_BANK = [1, 2, 3, 4, 5, 6].map((n) => ({ n, dx: (n - 1) * 41 }));
 const byOsc = (fn) => Object.fromEntries(SINE_BANK.map(fn));
 
-const envelopeRight = {
-  knobs: { attack: [71, 58, SMALL], decay: [108, 58, SMALL], sustain: [145, 58, SMALL], release: [182, 58, SMALL] },
-  lcds: { attack: [55, 33, 33, 13], decay: [92, 33, 33, 13], sustain: [129, 33, 33, 13], release: [166, 33, 33, 13] },
-  labels: [["A", 53, 66], ["D", 90, 66], ["S", 127, 66], ["R", 164, 66]],
-  lines: [inAmpOut(63)],
-  graph: { kind: "envelope", x: 183, y: 3, w: 68, h: 26 },
-};
+// The right-hand end of an envelope: the amplifier, and its level at Env.
+const envelopeEnd = (y, envY) => ({
+  ports: { In: [206, y], Out: [OUT_X, y], Env: [OUT_X, envY] },
+  label: ["Env", 225, envY + 3],
+  lines: [inAmpOut(y), `M225 ${envY + 6}V${y - 3}`],
+});
+const adsrEnd = envelopeEnd(63, 43);
+const modEnd = envelopeEnd(78, 57);
+const ahdEnd = envelopeEnd(63, 42);
+const multiEnd = envelopeEnd(92, 73);
 
 // Sixteen sequencer columns: `x` is the left edge of the first, 12 apart.
 const SEQ_COLS = 16;
@@ -585,15 +590,99 @@ const PANELS = {
 
   // ── Modulators ──
   ADSREnv: {
-    ...envelopeRight,
     title: "ADSR-Env",
     h: 75,
-    ports: { Gate: [13, 30], Retrig: [13, 47], In: [206, 63], Out: [OUT_X, 63] },
-    buttons: ["log", "lin", "exp"].map((value, i) => ({
-      key: "attackCurve", value, glyph: value, x: 55 + i * 22, y: 16, w: 22, h: 13,
-    })),
-    labels: [...envelopeRight.labels, ["Gate", 22, 34, "start"], ["Retrig", 22, 52, "start"]],
+    ports: { Gate: [13, 30], Retrig: [13, 47], Amp: [13, 63], ...adsrEnd.ports },
+    knobs: { attack: [71, 58, SMALL], decay: [108, 58, SMALL], sustain: [145, 58, SMALL], release: [182, 58, SMALL] },
+    lcds: { attack: [55, 33, 33, 13], decay: [92, 33, 33, 13], sustain: [129, 33, 33, 13], release: [166, 33, 33, 13] },
+    buttons: [
+      ...["log", "lin", "exp"].map((value, i) => ({ key: "attackCurve", value, glyph: value, x: 55 + i * 22, y: 16, w: 22, h: 13 })),
+      { key: "invert", toggle: ["off", "on"], glyph: "invert", x: 150, y: 16, w: 24, h: 13 },
+    ],
+    gateLight: [13, 18],
+    labels: [["A", 53, 66], ["D", 90, 66], ["S", 127, 66], ["R", 164, 66], ["Gate", 22, 34, "start"], ["Retrig", 22, 52, "start"], ["Amp", 22, 68, "start"], adsrEnd.label],
+    lines: adsrEnd.lines,
+    graph: { kind: "envelope", x: 183, y: 3, w: 68, h: 26 },
     edges: [[4, 47]],
+  },
+  ADEnv: {
+    title: "AD-Env",
+    h: 45,
+    ports: { Trig: [14, 34], Amp: [47, 34], In: [206, 34], Out: [OUT_X, 34], Env: [OUT_X, 16] },
+    knobs: { attack: [111, 29, SMALL], decay: [163, 29, SMALL] },
+    lcds: { attack: [94, 4, 33, 13], decay: [147, 4, 33, 13] },
+    buttons: [{ key: "trigger", toggle: ["trig", "gate"], text: "Gate", x: 6, y: 13, w: 25, h: 14 }],
+    gateLight: [26, 34],
+    // Only in Trig mode, where the edge is all that counts.
+    trigEdge: { key: "trigger", value: "trig", at: [4, 34] },
+    labels: [["Amp", 48, 25], ["Attack", 98, 35, "end"], ["Dcy", 150, 35, "end"]],
+    lines: [inAmpOut(34)],
+    graph: { kind: "adEnvelope", x: 195, y: 2, w: 39, h: 24 },
+  },
+  ModEnv: {
+    title: "Mod-Env",
+    h: 90,
+    ports: { Amp: [14, 31], Gate: [13, 55], Retrig: [13, 79], AttackMod: [40, 73], DecayMod: [80, 73], SustainMod: [120, 73], ReleaseMod: [160, 73], ...modEnd.ports },
+    knobs: {
+      attack: [53, 44, SMALL], decay: [90, 44, SMALL], sustain: [126, 44, SMALL], release: [163, 44, SMALL],
+      AttackModAtten: [62, 73, ATTEN], DecayModAtten: [102, 73, ATTEN], SustainModAtten: [142, 73, ATTEN], ReleaseModAtten: [182, 73, ATTEN],
+    },
+    lcds: { attack: [34, 17, 33, 13], decay: [71, 17, 33, 13], sustain: [107, 17, 33, 13], release: [143, 17, 33, 13] },
+    buttons: [{ key: "invert", toggle: ["off", "on"], glyph: "invert", x: 181, y: 37, w: 24, h: 14 }],
+    gateLight: [25, 55],
+    labels: [["Amp", 14, 22], ["Gate", 13, 46], ["Retrig", 15, 70], ["A", 37, 49], ["D", 75, 49], ["S", 111, 49], ["R", 148, 49], modEnd.label],
+    lines: modEnd.lines,
+    graph: { kind: "envelope", x: 181, y: 4, w: 69, h: 27 },
+    edges: [[4, 79]],
+  },
+  AHDEnv: {
+    title: "AHD-Env",
+    h: 75,
+    ports: { Trig: [13, 33], Amp: [14, 63], AttackMod: [59, 61], HoldMod: [107, 61], DecayMod: [155, 61], ...ahdEnd.ports },
+    knobs: {
+      attack: [60, 40, SMALL], hold: [107, 40, SMALL], decay: [155, 40, SMALL],
+      AttackModAtten: [81, 61, ATTEN], HoldModAtten: [129, 61, ATTEN], DecayModAtten: [177, 61, ATTEN],
+    },
+    lcds: { attack: [40, 15, 33, 13], hold: [88, 15, 33, 13], decay: [137, 15, 33, 13] },
+    gateLight: [26, 33],
+    labels: [["Trig", 13, 24], ["Amp", 15, 54], ["A", 44, 42], ["H", 90, 42], ["D", 138, 42], ahdEnd.label],
+    lines: ahdEnd.lines,
+    graph: { kind: "ahdEnvelope", x: 182, y: 4, w: 71, h: 26 },
+    edges: [[4, 33]],
+  },
+  MultiEnv: {
+    title: "Multi-Env",
+    h: 105,
+    ports: { Gate: [12, 38], Amp: [12, 87], ...multiEnd.ports },
+    knobs: {
+      l1: [45, 48, SMALL], l2: [80, 48, SMALL], l3: [115, 48, SMALL], l4: [150, 48, SMALL],
+      t1: [45, 88, SMALL], t2: [80, 88, SMALL], t3: [115, 88, SMALL], t4: [150, 88, SMALL], t5: [185, 88, SMALL],
+    },
+    lcds: {
+      l1: [25, 22, 33, 13], l2: [60, 22, 33, 13], l3: [95, 22, 33, 13], l4: [130, 22, 33, 13],
+      t1: [25, 63, 33, 13], t2: [60, 63, 33, 13], t3: [95, 63, 33, 13], t4: [130, 63, 33, 13], t5: [165, 63, 33, 13],
+      sustainAt: [196, 45, 19, 13],
+    },
+    arrows: [{ key: "sustainAt", dir: "v", x: 217, y: 42, w: 10, h: 20 }],
+    buttons: ["bipolar", "uniexp", "unilin"].map((value, i) => ({ key: "segments", value, glyph: value === "bipolar" ? "segments" : value, x: 97 + i * 22, y: 4, w: 22, h: 13 })),
+    gateLight: [12, 50],
+    labels: [
+      ["Gate", 12, 29], ["Amp", 13, 78], ["Sustain", 211, 40], multiEnd.label,
+      ...["L1", "L2", "L3", "L4"].map((text, i) => [text, 29 + i * 35, 46]),
+      ...["T1", "T2", "T3", "T4", "T5"].map((text, i) => [text, 29 + i * 35, 86]),
+    ],
+    lines: multiEnd.lines,
+    graph: { kind: "multiEnvelope", x: 169, y: 4, w: 84, h: 26 },
+  },
+  EnvFollower: {
+    title: "EnvFollower",
+    h: 45,
+    ...BELOW_TITLE,
+    ports: { In: [206, 33], Out: [OUT_X, 33] },
+    knobs: { attack: [118, 29, SMALL], release: [173, 29, SMALL] },
+    lcds: { attack: [99, 4, 37, 13], release: [154, 4, 37, 13] },
+    labels: [["Atk", 104, 34, "end"], ["Rel", 159, 34, "end"]],
+    ...inBoxOut(33),
   },
   // No exact counterpart in the manual; the LFOC panel minus what it lacks.
   LFO: {
@@ -1101,12 +1190,17 @@ const PANELS = {
 // ─── Values ─────────────────────────────────────────────────────────────────
 
 // How far a knob is turned, 0 to 1, and the value there. With a log taper equal
-// turns are equal ratios, as the ear hears frequency.
+// turns are equal ratios, as the ear hears frequency. An envelope's times go by
+// the original's table.
 function knobPosition({ min, max, value, taper }) {
+  if (taper === "envelope") return timePosition(value);
   const at = taper === "log" ? Math.log(value / min) / Math.log(max / min) : (value - min) / (max - min);
   return Math.max(0, Math.min(1, at));
 }
-const knobValue = ({ min, max, taper }, at) => (taper === "log" ? min * Math.pow(max / min, at) : min + at * (max - min));
+function knobValue({ min, max, taper }, at) {
+  if (taper === "envelope") return timeAt(at);
+  return taper === "log" ? min * Math.pow(max / min, at) : min + at * (max - min);
+}
 
 const valueOf = (params, key) => (params[key] ? params[key].value : 0);
 
@@ -1135,13 +1229,20 @@ function ratePosition(shown, params) {
   return positionOf(format === "hz" ? shown : 1 / shown, params.range?.value || "lo");
 }
 
+// Levels of an envelope are kept from 0 to 1 and read in units. Multi-Env's knobs
+// go from -64 to 64 when it is bipolar.
+const isLevel = (key) => key === "sustain" || /^l[1-4]$/.test(key);
+const isBipolarLevel = (key, params) => key !== "sustain" && params.segments?.value === "bipolar";
+
 function shownValue(key, params) {
+  if (isLevel(key)) return isBipolarLevel(key, params) ? params[key].value * 128 - 64 : params[key].value * 64;
   if (key === "speed") return rateReading(params).value;
   if (key === "frequency") return resolvePitch(params);
   const { value, max } = params[key];
   return readsUnipolar(key, params) ? unipolarValue(value, max) : value;
 }
 function storedValue(key, shown, params) {
+  if (isLevel(key)) return isBipolarLevel(key, params) ? (shown + 64) / 128 : shown / 64;
   if (key === "speed") return ratePosition(shown, params);
   if (key === "frequency") return shown / pitchRatio(params);
   return readsUnipolar(key, params) ? bipolarPosition(shown, params[key].max) : shown;
@@ -1186,6 +1287,8 @@ const FORMATS = {
   },
   partialSpan: (v) => `${v ? "±" : ""}${v}${v > 32 ? "*" : ""}`, // * is past what can be played
   grid: (v) => (v ? String(Math.round(v)) : "Off"),
+  stage: (v) => (Math.round(v) ? `L${Math.round(v)}` : "-"),
+  fastest: (v) => (v < 0.00051 ? "Fast" : FORMATS.seconds(v)),
   noteName: (v) => `${NOTE_NAMES[Math.round(v) % 12]}${Math.floor(Math.round(v) / 12) - 1}`,
   wholeDB: (v) => `${Math.round(v)}dB`,
   bits: (v) => (v < QUANTIZER_OFF ? String(Math.round(v)) : "Off"),
@@ -1202,7 +1305,7 @@ const DRUM_FORMATS = {
 };
 const FORMAT_BY_KEY = {
   frequency: "hz", partials: "ratio", octShift: "octaves", bpm: "bpm", steps: "whole", pattern: "whole", bank: "whole", density: "whole", octave: "whole",
-  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", decay: "seconds", release: "seconds", ...DRUM_FORMATS,
+  baseOctave: "whole", phase: "whole", gain: "whole", offset: "whole", limit: "whole", span: "span", partialRange: "partialSpan", grid: "grid", brkPnt: "noteName", lGain: "wholeDB", rGain: "wholeDB", divider: "whole", bits: "bits", eqGain: "dB", bandwidth: "octaveWidth", vowel1: "vowel", vowel2: "vowel", vowel3: "vowel", shift: "semitones", attack: "seconds", hold: "seconds", decay: "seconds", release: "seconds", sustain: "halves", sustainAt: "stage", ...DRUM_FORMATS,
 };
 
 const TIMERS = ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay", "Smooth", "PortamentoA", "PortamentoB"];
@@ -1213,6 +1316,9 @@ function formatName(type, key) {
   if (type === "FilterF" && key === "resonance") format = "whole";
   if (key === "kbt" && (type === "FilterD" || type === "FilterF")) format = "tracking";
   if (key === "rate") format = "hz";
+  if (type === "MultiEnv" && /^l\d$/.test(key)) format = "halves";
+  if (type === "MultiEnv" && /^t\d$/.test(key)) format = "seconds";
+  if (type === "EnvFollower" && key === "attack") format = "fastest";
   if (key === "time") format = type === "ShortDelay" ? "millis" : "seconds";
   if (key === "time" && TIMERS.includes(type)) format = "millisOrSeconds";
   if (type === "Constant" && key === "offset") format = "halves";
@@ -1224,16 +1330,16 @@ function formatName(type, key) {
 const formatParam = (type, key, value, params) => FORMATS[key === "speed" && params ? rateReading(params).format : formatName(type, key)](value);
 
 // Shown without decimals, so a drag or a typed value must not leave a fraction.
-const WHOLE = ["whole", "octaves", "bits", "vowel", "span", "grid", "noteName", "wholeDB"];
+const WHOLE = ["whole", "octaves", "bits", "vowel", "span", "grid", "noteName", "wholeDB", "stage"];
 const isWholeParam = (key) => WHOLE.includes(FORMAT_BY_KEY[key]);
 const PHASE_STEP = 360 / 128;
 const roundParam = (key, v) => (key === "phase" ? Math.round(v / PHASE_STEP) * PHASE_STEP : isWholeParam(key) ? Math.round(v) : key === "partialRange" ? Math.round(v * 2) / 2 : v);
-const isTypedParam = (key) => !["vowel", "noteName"].includes(FORMAT_BY_KEY[key]); // these have names, not numbers
+const isTypedParam = (key) => !["vowel", "noteName", "stage"].includes(FORMAT_BY_KEY[key]); // these have names, not numbers
 
 // ─── Knob arrows ────────────────────────────────────────────────────────────
 
 const SEMITONE = Math.pow(2, 1 / 12);
-const BY_RATIO = ["hz", "seconds", "millisOrSeconds", "ratio"];
+const BY_RATIO = ["hz", "seconds", "fastest", "millisOrSeconds", "ratio"];
 const DRAG_STEPS = 140; // a knob's travel in pixels
 
 // Where one click on a knob's arrows takes it. Tuning moves by a semitone or a
@@ -1247,6 +1353,7 @@ function stepKnob(type, key, params, dir) {
   if (/^tune\d$/.test(key)) return clamp(value * Math.pow(SEMITONE, dir));
   if (key === "speed") return clamp(dir > 0 ? Math.floor(value + 1e-6) + 1 : Math.ceil(value - 1e-6) - 1);
   if (key === "phase") return clamp(value + dir * PHASE_STEP);
+  if (taper === "envelope") return stepTime(value, dir);
   if (BY_RATIO.includes(formatName(type, key))) {
     const next = value * Math.pow(max / min, dir / 127);
     if (taper === "log") return clamp(next);
@@ -1255,6 +1362,7 @@ function stepKnob(type, key, params, dir) {
   }
   let perUnit = 1;
   if (key === "partialRange" || (type === "Constant" && readsUnipolar(key, params))) perUnit = 2;
+  else if (isLevel(key)) perUnit = isBipolarLevel(key, params) ? 1 : 2;
   else if (isWholeParam(key)) perUnit = 1;
   else if (span < 0.1) perUnit = 127 / span;
   else if (span <= 10) perUnit = 100;
@@ -1289,6 +1397,10 @@ const GLYPHS = {
   log: "M-5 4Q-3 -3 5 -3.5",
   lin: "M-5 4L5 -4",
   exp: "M-5 3.5Q3 3 5 -4",
+  invert: "M-8 -3L-4 4L-1 1H4L8 -4",
+  segments: "M-8 -2H-3M-5.5 -4.5V0.5M-2 4L0 1H3L7 -4",
+  uniexp: "M-8 -2H-3M-5.5 -4.5V0.5M-3 4Q5 3.5 7 -4",
+  unilin: "M-8 -2H-3M-5.5 -4.5V0.5M-3 4L7 -4",
   log2: "M-6 4H-4C1 4 -2 -4 3 -4H6",
   log1: "M-6 4C-1 3 0 -3 6 -4",
   linear: "M-6 4L6 -4",

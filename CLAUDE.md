@@ -42,9 +42,10 @@ src/
 ├── moduleLayout.js           # Pure geometry — resolves a panel to positions, module height, old-patch migration
 ├── dropSnap.js               # Where a dropped module lands next to another, and what makes room for it
 ├── canvasView.js             # Pan and zoom arithmetic: screen to canvas, zoom steps, keeping the patch in view
+├── envelopeTimes.js          # The 128 positions of an envelope's time knob, and the shapes of its stages
 ├── lfoRates.js               # LFO rates: from a knob position to Hz or a ratio, and back; engine and panels share it
 ├── units.js                  # The signal scale: what a note is on a cable
-├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, and our old Filter and Envelope
+├── patchMigration.js         # Updates old patches on load: signal scale, tuning, triggers, clocks, the Chorus's single output, where envelopes start, and our old Filter and Envelope
 ├── filterCurves.js           # FilterBank bands, vowels, and what the equalizers and FilterF do to a frequency; engine and graphs share it
 ├── shaping.js                # What Clip, Overdrive, WaveWrapper and Quantizer do to a sample; engine and graphs share it
 ├── ModuleMenu.jsx            # Right-click menu on the background, and placing what it chose
@@ -90,13 +91,13 @@ Each module is defined in **both** `moduleDefs.js` (UI metadata: label, color, c
 
 **Changing a module that saved patches use:** a renamed param is dropped silently on load, a cable to a renamed port is lost, and a value outside a narrowed range is clamped. Add a migration (`patchMigration.js`, `loadPatchData`), and update `examples/` and `src/demos/`.
 
-### Modules (91 total, by category)
+### Modules (96 total, by category)
 
 The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
 - **Oscillators** (16): `OscA`, `OscB`, `OscC`, `MasterOsc`, `SpectralOsc`, `FormantOsc`, `OscSlvA`–`OscSlvE`, `OscSlvFM`, `OscSineBank`, `Noise`, `PercOsc`, `DrumSynth`
 - **Filters** (10): `FilterA`/`FilterB` (6 dB lowpass/highpass), `FilterC` and `FilterD` (3-output LP/BP/HP, static and dynamic), `FilterE` (12/24 dB slope), `FilterF` (analog-style ladder that can oscillate), `VocalFilter` (vowels), `FilterBank` (14 bands), `EqMid`, `EqShelving`
-- **Modulators** (19): `ADSREnv`, `LFOA`, `LFOB`, `LFO` (the manual's LFOC), `LFOSlvA`–`LFOSlvE`, `ClkGen`, `ClkRndGen`, `RndStepGen`, `RandomGen`, `RndPulsGen`, `PatternGen`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
+- **Modulators** (24): `ADSREnv`, `ADEnv`, `ModEnv`, `AHDEnv`, `MultiEnv`, `EnvFollower`, `LFOA`, `LFOB`, `LFO` (the manual's LFOC), `LFOSlvA`–`LFOSlvE`, `ClkGen`, `ClkRndGen`, `RndStepGen`, `RandomGen`, `RndPulsGen`, `PatternGen`, `EventSeq`, `CtrlSeq`, `NoteSeqA`, `NoteSeqB`
 - **Level** (13): `Amplifier` (fixed-gain), `GainControl` (VCA), `Mixer3`, `Mixer8`, `XFade`, `Panner`, `Fade1to2`, `Fade2to1`, `LevMult`, `LevAdd`, `OnOff`, `Switch4to1`, `Switch1to4`
 - **Effects** (11): `Delay`, `ShortDelay` (flanger), `Chorus`, `Shaper`, `Clip`, `Overdrive`, `WaveWrapper`, `Quantizer`, `Diode`, `InvLevShift`, `RingMod`
 - **Control** (10): `Constant`, `Smooth`, `PortamentoA`, `PortamentoB`, `NoteScaler`, `NoteQuant`, `KeyQuant`, `PartialGen`, `ControlMixer`, `NoteVelScal`
@@ -127,7 +128,7 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 A module starts on what arrives at its own inputs: above 0 is high, and going from low to high is a trigger. `connect()` makes no calls for gates.
 
 - `_triggered(name, jacks, outputs)` makes a processor that watches its inputs sample by sample. Return its `held` param as `_held`: the space bar raises it on every module (`triggerEnvelopes`).
-- **`envelope-processor.js`** sends an ADSR level, which drives the gain ADSREnv's audio passes through. A restart continues from the current level, and `Retrig` works only while a gate is high.
+- **`envelope-processor.js`** serves the Envelope group (`_envelope`): its `kind` lists the stages. The level drives the gain the audio passes through and leaves at `Env`; `follower-processor.js` is EnvFollower. `_updateAmped` tells it whether `Amp` has a cable. A restart continues from the current level, and `Retrig` works only while a gate is high.
 - **`hit-processor.js`** makes the falling levels of PercOsc and DrumSynth, up to six. `_hits(targets, shape)` works out `[from, to, seconds]` for each from the params, and `setParam` refreshes them.
 - **`logic-processor.js`** serves all ten Logic modules; `_logic(id, type, inputs, outputs)` makes one, and its `kind` is the module's type.
 - **`control-processor.js`** serves the Control Modifiers that plain gains cannot do; `_control(id, type, inputs, knobs)` makes one. PortamentoB jumps on the rise at `Jmp`, not while it is high: the manual's legato patch depends on that.
