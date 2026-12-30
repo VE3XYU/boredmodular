@@ -31,7 +31,7 @@ class DigitizerProcessor extends AudioWorkletProcessor {
     // As quantize() in src/shaping.js.
     const step = Math.pow(2, 1 - Math.round(params.bits[0]));
     for (let i = 0; i < out.length; i++) {
-      this.due += mod ? base * Math.pow(2, (mod[i] * 64) / 12) : base;
+      this.due += mod ? base * Math.pow(2, Math.max(-20, Math.min(20, (mod[i] * 64) / 12 || 0))) : base;
       if (every || this.due >= 1) {
         this.due = every ? 1 : this.due % 1;
         const x = sound ? sound[i] : 0;

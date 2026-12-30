@@ -1,5 +1,5 @@
 {
-  "_readme": "The five modules that complete the Audio Modifier group. As soon as it loads you should hear a kick, a pad that ducks on every kick, random notes and a short hi-hat. Check: (1) Sample&Hold picks a new random pitch from the Noise on every sixteenth: unplug its Trig and the pitch stays put; (2) on Digitizer press Off under Sample: the random notes lose their metallic ring. Turn Bits down to 2 for a rougher sound, and press Off under Quant to undo that; (3) Phaser sweeps the pad. Turn FeedBk either way for a sharper sound, step Peaks down to 1, and press LFO to stop the sweep; (4) Compressor ducks the pad, because Act makes it listen to the kick at Side chain. Press Act: the pad stays level. Press Mon: you hear the kick instead of the pad; (5) Expander cuts the tail off the hi-hat. Turn Gate down to Off and it rings on. Turn Hold up and the cut comes later. The bars show how far each one turns the sound down.",
+  "_readme": "The five modules that complete the Audio Modifier group. As soon as it loads you should hear a kick, a pad that ducks on every kick, random notes and a short hi-hat. Check: (1) Sample&Hold picks a new random pitch from the Noise on every sixteenth: unplug its Trig and the pitch stays put; (2) on Digitizer press Off under Sample: the random notes lose their harsh, metallic edge. Turn Bits down to 2 for a rougher sound, and press Off under Quant to undo that; (3) Phaser sweeps the pad. Turn FeedBk either way for a sharper sound, step Peaks down to 1, and press LFO to stop the sweep; (4) Compressor ducks the pad, because Act makes it listen to the kick at Side chain. Press Act: the pad stays level. Press Mon: you hear the kick instead of the pad; (5) Expander cuts the tail off the hi-hat. Turn Gate down to Off and it rings on. Turn Hold up and the cut comes later. The bars show how far each one turns the sound down.",
   "layoutVersion": 2,
   "pitchVersion": 2,
   "signalVersion": 6,
@@ -97,7 +97,7 @@
       "y": 20,
       "params": {
         "frequency": 440,
-        "waveform": "square",
+        "waveform": "sawtooth",
         "level": 0.5,
         "Pitch1Atten": 0.5
       }
@@ -129,7 +129,7 @@
       "y": 265,
       "params": {
         "release": 0.125,
-        "gateLevel": -24
+        "gateLevel": -12
       }
     },
     {

@@ -63,6 +63,10 @@ describe("Digitizer", () => {
       digitize(x, { ...set, quantOff: 1 }).forEach((v, i) => expect(v).toBeCloseTo(x(i), 5));
     });
   });
+  test("a runaway signal at the rate does not freeze it", () => {
+    const out = digitize((i) => i / 10000, { quantOff: 1 }, (i) => (i < 200 ? 1e6 : i < 400 ? NaN : 0));
+    expect(changes(out.slice(1000))).toBeGreaterThan(50);
+  });
   test("keeps the top bits, as the Quantizer does", () => {
     const steps = (bits, quantOff = 0) => new Set(digitize(sine(100, 0.999), { bits, quantOff, sampleOff: 1 })).size;
     expect([steps(1), steps(3)]).toEqual([2, 8]);
@@ -94,7 +98,7 @@ describe("Phaser", () => {
     expect(width(1)).toBeGreaterThan(width(0.5) + 1);
   });
   test("the graph shows what is heard", () => {
-    [[150, {}], [860, {}], [1290, { peaks: 1 }], [1500, { feedback: 0.6 }], [700, { feedback: -0.6 }]].forEach(([hz, set]) => {
+    [[150, {}], [860, {}], [1290, { peaks: 1 }], [1500, { feedback: 0.6 }], [700, { feedback: -0.6 }], [6711, { feedback: 0.8 }], [9429, { frequency: 6000, peaks: 2, feedback: 0.8 }], [1700, { peaks: 3.5 }]].forEach(([hz, set]) => {
       const heard = levelAt(hz, { ...VALUES, ...set });
       const drawn = phaserDb({ ...VALUES, ...set }, hz);
       expect([hz, Math.max(-30, drawn) - Math.max(-30, heard) < 2.5 && Math.max(-30, heard) - Math.max(-30, drawn) < 2.5]).toEqual([hz, true]);
@@ -108,6 +112,38 @@ describe("Phaser", () => {
       expect(out.every(Number.isFinite)).toBe(true);
       expect(peak(out)).toBeLessThan(8);
     });
+  });
+  test("no modulation, however fast, makes it run away", () => {
+    const FULL = { frequency: 100, peaks: 6, spread: 0.5, feedback: 1 };
+    const cases = [
+      [{ ...FULL, depth: 1, lfoOn: 1, rate: 24.4 }, {}],
+      [{ ...FULL, frequency: 150, spread: 1, feedback: -1, depth: 1, lfoOn: 1, rate: 24.4 }, {}],
+      [VALUES, { freq: sine(660) }], [{ ...VALUES, feedback: 0.5 }, { freq: sine(165, 0.5) }],
+      [{ ...VALUES, feedback: 1 }, { freq: sine(3000) }],
+      [{ ...VALUES, feedback: 1 }, { spread: sine(200) }], [{ ...VALUES, feedback: 1 }, { spread: sine(1000) }],
+      [{ ...VALUES, feedback: -1 }, { freq: sine(440), spread: sine(1000) }],
+    ];
+    cases.forEach(([set, opts], i) => {
+      const out = phase(sine(110, 0.5), { depth: 0, ...set }, { ...opts, seconds: 2 });
+      expect([i, out.every(Number.isFinite) && peak(out) < 8]).toEqual([i, true]);
+    });
+  });
+  test("a broken sample does not stay in it", () => {
+    const out = phase((i) => (i === 100 ? NaN : i === 200 ? Infinity : sine(300)(i)), { ...VALUES, feedback: 1 });
+    expect(out.slice(300).every(Number.isFinite)).toBe(true);
+  });
+  test("more peaks do not bring back an old sound", () => {
+    const Processor = loadProcessor("phaser-processor.js");
+    const node = new Processor({ processorOptions: {} });
+    const params = Object.fromEntries(Processor.parameterDescriptors.map((d) => [d.name, [d.defaultValue]]));
+    const block = (level, peaks) => {
+      const out = new Float32Array(BLOCK);
+      node.process([[Float32Array.from({ length: BLOCK }, (_, i) => level * Math.sin(i / 5))], [], []], [[out]], { ...params, peaks: [peaks] });
+      return peak(out);
+    };
+    for (let i = 0; i < 50; i++) block(1, 6);
+    for (let i = 0; i < 700; i++) block(0, 1);
+    expect(block(0, 6)).toBeLessThan(1e-4);
   });
   test("the inputs move the center by semitones and the spread by its travel", () => {
     const one = { ...VALUES, peaks: 1 };
@@ -188,6 +224,17 @@ describe("Compressor", () => {
     expect(last(6, { limiter: 0 }).active).toBe(true);
     expect(press([null, null, null], {}).posted.length).toBeLessThanOrEqual(1);
   });
+  test("the limiter leaves bass clean", () => {
+    const out = press([sine(40, 1)], { threshold: 12, limiter: -12, release: 0.125 })[0].slice(-24000);
+    const part = (hz) => Math.hypot(...[Math.sin, Math.cos].map((f) => out.reduce((sum, v, i) => sum + v * f((2 * Math.PI * hz * i) / RATE), 0)));
+    expect(dB(part(120) / part(40))).toBeLessThan(-40);
+  });
+  test.each(["Compressor", "Expander"])("a broken sample does not stay in %s", (kind) => {
+    const clean = (i) => 0.01 * Math.sin(i / 7);
+    const go = (x) => run("dynamics-processor.js", { kind, inputs: [x], outputs: 2, set: { ...COMP, threshold: -30, gateLevel: -60 }, seconds: 2 })[0].slice(-4800);
+    const [broken, whole] = [(i) => (i === 100 ? NaN : i === 200 ? Infinity : clean(i)), clean].map((x) => peak(go(x)));
+    expect(broken).toBeCloseTo(whole, 4);
+  });
   test("is silent with nothing patched in", () => {
     press([null, null, null], {}).forEach((out) => expect(peak(out)).toBe(0));
   });
@@ -254,7 +301,7 @@ describe("in the engine and on the panel", () => {
     node.offset.value = value;
     engine.modules.set(id, { id, type: "Signal", node, outputNode: node, outputs: { Out: node }, inputs: {}, params: {}, _nodes: [node] });
   };
-  const settle = (node) => { let v; for (let i = 0; i < 100; i++) v = node.level(); return v; };
+  const settle = (node) => { let v; for (let i = 0; i < 200; i++) v = node.level(); return v; };
 
   test.each(GROUP)("%s has the ports and params that its definition and panel name, and nothing in the strip", async (type) => {
     const mod = await add(type);

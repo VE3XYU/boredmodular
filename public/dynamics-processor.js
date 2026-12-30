@@ -10,6 +10,9 @@ const LISTEN = 0.03; // seconds in which Expander's idea of the level falls by 4
 const REPORT = 0.05; // seconds between messages for the meter
 const MOST = 60; // dB, the end of the longest meter
 
+const LINGER = 0.025; // seconds the limiter waits before letting go, half a cycle of 20 Hz
+
+const sane = (v) => (v < 1e6 ? v : 0); // NaN and Infinity would stay for good
 const decibels = (v) => 20 * Math.log10(Math.max(SILENCE, v));
 const factor = (dB) => Math.pow(10, dB / 20);
 const share = (time) => 1 - Math.exp(-SETTLED / (time * sampleRate));
@@ -22,6 +25,7 @@ const KINDS = {
   Compressor() {
     let heard = 0;
     let limit = 1;
+    let since = 0; // samples since the limiter last had to act
     return {
       gain(key, level, { up, down, threshold, ratio, reference, limiter }) {
         heard += (key - heard) * (key > heard ? up : down);
@@ -33,8 +37,10 @@ const KINDS = {
         }
         const gain = factor(raised - this.turnedDown);
         // The limiter acts at once, so nothing is ever louder than it.
-        limit += (1 - limit) * down;
-        if (limiter < COMPRESSOR_OFF) limit = Math.min(limit, factor(limiter) / Math.max(SILENCE, level * gain));
+        const most = limiter < COMPRESSOR_OFF ? factor(limiter) / Math.max(SILENCE, level * gain) : 1;
+        since = most < limit * 1.0001 ? 0 : since + 1;
+        if (since > LINGER * sampleRate) limit += (1 - limit) * down;
+        limit = Math.min(limit, most);
         this.active = limiter < COMPRESSOR_OFF && limit < 0.999;
         if (this.active) this.turnedDown -= decibels(limit);
         else if (limiter >= COMPRESSOR_OFF) limit = 1;
@@ -110,8 +116,8 @@ class DynamicsProcessor extends AudioWorkletProcessor {
       const l = left ? left[i] : 0;
       const r = right ? right[i] : 0;
       const s = side ? side[i] : 0;
-      const level = Math.max(Math.abs(l), Math.abs(r));
-      const gain = dynamics.gain(sideOn ? Math.abs(s) : level, level, set);
+      const level = sane(Math.max(Math.abs(l), Math.abs(r)));
+      const gain = dynamics.gain(sideOn ? sane(Math.abs(s)) : level, level, set);
       outL[i] = bypass ? l : monitor ? s : l * gain;
       outR[i] = bypass ? r : monitor ? s : r * gain;
       if (dynamics.turnedDown > this.most) this.most = dynamics.turnedDown;

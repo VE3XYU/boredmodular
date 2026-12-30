@@ -46,10 +46,13 @@ function ladderDb({ frequency, resonance, slope }, f) {
 const PHASER_Q = 3;
 const PHASER_WIDEST = 1.1; // octaves between two filters at full Spread
 const PHASER_LOOP = 0.85;
+// Digital filters bend the scale near the top. The graph takes 48 kHz.
+const bent = (f) => Math.tan((Math.PI * Math.max(10, Math.min(0.45 * 48000, f))) / 48000);
 function phaserDb({ frequency, peaks, spread, feedback }, f) {
+  const count = Math.round(peaks);
   let angle = 0;
-  for (let n = 0; n < peaks; n++) {
-    const w = f / (frequency * Math.pow(2, (n - (peaks - 1) / 2) * spread * PHASER_WIDEST));
+  for (let n = 0; n < count; n++) {
+    const w = bent(f) / bent(frequency * Math.pow(2, (n - (count - 1) / 2) * spread * PHASER_WIDEST));
     angle -= 2 * Math.atan2(w / PHASER_Q, 1 - w * w);
   }
   const loop = feedback * PHASER_LOOP;

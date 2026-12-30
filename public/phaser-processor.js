@@ -11,6 +11,11 @@ const LOOP = 0.85; // of the sound comes back at full feedback
 const SWEEP = Math.log2(160) / 2; // octaves either way: the whole range of the center knob
 const EVERY = 8; // samples between two looks at where the filters stand
 
+// Far above any sound; stops what fast modulation can pump up. NaN becomes 0.
+const LOUDEST = 16;
+const hold = (v) => (v >= -LOUDEST && v <= LOUDEST ? v : v > 0 ? LOUDEST : v < 0 ? -LOUDEST : 0);
+const settle = (v) => (Math.abs(v) < 1e-20 ? 0 : hold(v));
+
 const param = (name, defaultValue, minValue, maxValue) => ({ name, defaultValue, minValue, maxValue, automationRate: 'k-rate' });
 
 class PhaserProcessor extends AudioWorkletProcessor {
@@ -30,33 +35,35 @@ class PhaserProcessor extends AudioWorkletProcessor {
     super();
     this.running = true;
     this.port.onmessage = () => { this.running = false; };
-    // What went into each filter one and two samples ago; the last pair is what
-    // came out of the last filter.
-    this.one = new Float64Array(MOST + 1);
-    this.two = new Float64Array(MOST + 1);
+    // Each filter is a state-variable one, which stays stable however fast it is
+    // moved. `s1` and `s2` are its memory.
+    this.s1 = new Float64Array(MOST);
+    this.s2 = new Float64Array(MOST);
     this.a = new Float64Array(MOST);
     this.b = new Float64Array(MOST);
-    this.back = 0;
+    this.count = 0;
     this.t = 0;
   }
 
-  // Sets the filters around `octaves` from the center frequency.
+  // Sets the filters around the center frequency.
   place(center, gap, count) {
     const top = sampleRate * 0.45;
     for (let n = 0; n < count; n++) {
       const f = Math.max(10, Math.min(top, center * Math.pow(2, (n - (count - 1) / 2) * gap)));
-      const w = (2 * Math.PI * f) / sampleRate;
-      const alpha = Math.sin(w) / (2 * Q);
-      this.a[n] = (-2 * Math.cos(w)) / (1 + alpha);
-      this.b[n] = (1 - alpha) / (1 + alpha);
+      const g = Math.tan((Math.PI * f) / sampleRate);
+      this.a[n] = 1 / (1 + g * (g + 1 / Q));
+      this.b[n] = g * this.a[n];
     }
   }
 
   process(inputs, outputs, params) {
     const [sound, freqMod, spreadMod] = inputs.map((x) => x[0]);
     const out = outputs[0][0];
-    const { one, two, a, b } = this;
+    const { s1, s2, a, b } = this;
     const count = Math.round(params.peaks[0]);
+    // A filter that comes back into use starts empty.
+    for (let n = this.count; n < count; n++) s1[n] = s2[n] = 0;
+    this.count = count;
     const loop = params.feedback[0] * LOOP;
     const level = Math.sqrt(1 - loop) / 2; // keeps the peaks from growing as fast as the loop
     const depth = params.lfoOn[0] > 0.5 ? params.depth[0] * SWEEP : 0;
@@ -64,22 +71,29 @@ class PhaserProcessor extends AudioWorkletProcessor {
     for (let i = 0; i < out.length; i++) {
       if (i % EVERY === 0) {
         const octaves = (freqMod ? (freqMod[i] * 64) / 12 : 0) + depth * Math.sin(2 * Math.PI * this.t);
-        const spread = Math.max(0, Math.min(1, params.spread[0] + (spreadMod ? spreadMod[i] : 0)));
-        this.place(params.frequency[0] * Math.pow(2, Math.max(-20, Math.min(20, octaves))), spread * WIDEST, count);
+        const spread = Math.max(0, Math.min(1, params.spread[0] + (spreadMod ? spreadMod[i] || 0 : 0)));
+        this.place(params.frequency[0] * Math.pow(2, Math.max(-20, Math.min(20, octaves || 0))), spread * WIDEST, count);
       }
       this.t = (this.t + step) % 1;
-      const into = (sound ? sound[i] : 0) + loop * this.back;
+      // What comes out of the row is `through` times what goes in, plus `rest`,
+      // so the feedback can be worked out without a delay.
+      let through = 1;
+      let rest = 0;
+      for (let n = 0; n < count; n++) {
+        const pass = 1 - (2 / Q) * b[n];
+        rest = rest * pass - (2 / Q) * (a[n] * s1[n] - b[n] * s2[n]);
+        through *= pass;
+      }
+      const x0 = sound ? sound[i] : 0;
+      const into = hold((hold(x0) + loop * rest) / (1 - loop * through));
       let x = into;
       for (let n = 0; n < count; n++) {
-        let y = b[n] * (x - two[n + 1]) + a[n] * (one[n] - one[n + 1]) + two[n];
-        if (Math.abs(y) < 1e-20) y = 0;
-        two[n] = one[n];
-        one[n] = x;
-        x = y;
+        const v1 = a[n] * s1[n] + b[n] * (x - s2[n]);
+        const v2 = s2[n] + (b[n] / a[n]) * v1;
+        s1[n] = settle(2 * v1 - s1[n]);
+        s2[n] = settle(2 * v2 - s2[n]);
+        x -= (2 / Q) * v1;
       }
-      two[count] = one[count];
-      one[count] = x;
-      this.back = x;
       out[i] = (into + x) * level;
     }
     return this.running;
