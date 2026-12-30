@@ -208,7 +208,7 @@ When adding a module that needs sync between params, extend this method.
 - **Oscillators always run**: every oscillator `.start()`s on creation; there's no voice allocation. Audibility is gated by amplifier envelopes, not oscillator on/off.
 - **`removeModule` cleanup**: walks `_nodes` to disconnect and tells every worklet to stop (one that listens runs until then). A processor missing from `_nodes` leaks.
 - **Jacks stop mouse events**: their hit areas lie over everything, so a `mouseup` there never bubbles to the window. Anything that follows the mouse must listen in the capture phase: use `trackDrag` (`PanelControls.jsx`).
-- **e.preventDefault() on port mousedown**: required to prevent browser text selection from interfering with cable drags. The SVG has `userSelect: "none"` for the same reason.
+- **e.preventDefault() on port mousedown**: required to prevent browser text selection from interfering with cable drags. The app root turns selection off for the same reason, with both `userSelect` and `WebkitUserSelect`: Safari only knows the prefixed one, and React does not add it. Playwright's WebKit accepts both, so it does not show the difference.
 
 ## Known limitations (for future work)
 
