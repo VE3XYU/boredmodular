@@ -3265,6 +3265,13 @@ class AudioEngine {
     else if (mod.type === "Keyboard") this._updateBend();
   }
 
+  // Before another patch opens. A load that failed can leave modules behind that
+  // the canvas does not show, so this goes by the engine's own list.
+  clear() {
+    [...this.modules.keys()].forEach((id) => this.removeModule(id));
+    this.mic.stop();
+  }
+
   getScopeData() {
     if (!this.analyser) return new Float32Array(256);
     this.analyser.getFloatTimeDomainData(this.scopeData);

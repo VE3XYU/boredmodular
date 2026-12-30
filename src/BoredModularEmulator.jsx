@@ -1024,13 +1024,13 @@ export default function BoredModularEmulator() {
   const [confirmClear, setConfirmClear] = useState(false);
 
   const clearPatch = useCallback(() => {
-    modules.forEach((m) => engineRef.current.removeModule(m.id));
+    engineRef.current.clear();
     setModules([]);
     setConnections([]);
     setConfirmClear(false);
     setPatchMsg("Cleared");
     setTimeout(() => setPatchMsg(null), 1500);
-  }, [modules]);
+  }, []);
 
   // Escape closes the clear-confirm dialog while it's open.
   useEffect(() => {
@@ -1058,7 +1058,7 @@ export default function BoredModularEmulator() {
       patch = migrateEnvelopes(migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))))))));
 
       // Clear existing
-      modules.forEach((m) => engineRef.current.removeModule(m.id));
+      engineRef.current.clear();
       initAudio();
 
       // Legacy Amplifier migration: the pre-split impl was a VCA with a GainMod
@@ -1180,7 +1180,7 @@ export default function BoredModularEmulator() {
       setModules(numberModules(rebuilt));
       setConnections(appliedConnections);
     },
-    [modules, initAudio]
+    [initAudio]
   );
 
   const buildPatch = useCallback(() => {
