@@ -90,6 +90,14 @@ describe("in the app", () => {
     expect(icons().map((i) => i.dataset.tool)).toEqual(TOOLBAR_GROUPS.find((g) => g.key === "lfo").sets.flat());
   });
 
+  test("modules are listed in the toolbar only; the side panel keeps the scope and buttons", () => {
+    const draggable = [...container.querySelectorAll("[draggable]")];
+    expect(draggable.filter((el) => !el.dataset.tool)).toHaveLength(0);
+    ["Save", "Load", "Export", "Import", "Clear", "Scope", "GATE (Space / Click)"].forEach((label) => {
+      expect([...container.querySelectorAll("div")].some((d) => !d.children.length && d.textContent.trim() === label)).toBe(true);
+    });
+  });
+
   test("clicking an icon adds its module", async () => {
     await fire(tab("Audio"), "click");
     await fire(icon("RingMod"), "click");

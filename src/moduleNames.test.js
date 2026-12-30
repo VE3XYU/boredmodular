@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import BoredModularEmulator from "./BoredModularEmulator";
-import { MODULE_DEFS } from "./moduleDefs";
+import { TOOLBAR_GROUPS } from "./moduleDefs";
 import { moduleName, numberFor, numberModules } from "./moduleNames";
 
 const named = (list) => list.map(moduleName);
@@ -84,7 +84,11 @@ describe("on the canvas", () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   };
   const button = (text) => [...container.querySelectorAll("div")].filter((d) => !d.children.length && d.textContent === text).pop();
-  const add = (type) => click(button(MODULE_DEFS[type].label));
+  const add = async (type) => {
+    const group = TOOLBAR_GROUPS.find((g) => g.sets.flat().includes(type));
+    await click(button(group.label));
+    await click(container.querySelector(`[data-tool="${type}"]`));
+  };
   const titles = () => [...container.querySelectorAll("[data-module]")].map((m) => m.querySelector("text").textContent);
 
   test("each module dropped shows its number, and a freed number is used again", async () => {

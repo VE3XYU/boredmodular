@@ -829,17 +829,6 @@ const MODULE_DEFS = {
   },
 };
 
-const CATEGORIES = [
-  { key: "oscillator", label: "Oscillators", modules: ["MasterOsc", "OscA", "OscB", "OscC", "SpectralOsc", "FormantOsc", "OscSlvA", "OscSlvB", "OscSlvC", "OscSlvD", "OscSlvE", "OscSineBank", "OscSlvFM", "Noise", "PercOsc", "DrumSynth"] },
-  { key: "filter", label: "Filters", modules: ["FilterA", "FilterB", "FilterC", "FilterD", "FilterE", "FilterF", "VocalFilter", "FilterBank", "EqMid", "EqShelving"] },
-  { key: "modulator", label: "Modulators", modules: ["ADSREnv", "LFOA", "LFOB", "LFO", "LFOSlvA", "LFOSlvB", "LFOSlvC", "LFOSlvD", "LFOSlvE", "ClkGen", "ClkRndGen", "RndStepGen", "RandomGen", "RndPulsGen", "PatternGen", "EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"] },
-  { key: "level", label: "Level", modules: ["Amplifier", "GainControl", "Mixer3", "Mixer8", "XFade", "Panner", "Fade1to2", "Fade2to1", "LevMult", "LevAdd", "OnOff", "Switch4to1", "Switch1to4"] },
-  { key: "effect", label: "Effects", modules: ["Delay", "ShortDelay", "Chorus", "Shaper", "Clip", "Overdrive", "WaveWrapper", "Quantizer", "Diode", "InvLevShift", "RingMod"] },
-  { key: "control", label: "Control", modules: ["Constant", "Smooth", "PortamentoA", "PortamentoB", "NoteScaler", "NoteQuant", "KeyQuant", "PartialGen", "ControlMixer", "NoteVelScal"] },
-  { key: "logic", label: "Logic", modules: ["PosEdgeDelay", "NegEdgeDelay", "Pulse", "LogicDelay", "LogicInv", "LogicProc", "CompareLev", "CompareAB", "ClkDiv", "ClkDivFix"] },
-  { key: "io", label: "I/O", modules: ["Keyboard", "Output"] },
-];
-
 // The toolbar's tabs: the manual's module groups in its order, each split into
 // sets with a line between them. Delay
 // is our own, so it comes last in the group it suits.
@@ -1036,14 +1025,13 @@ const bipolarPosition = (value, max) => value * 2 - max;
 // Sequencer module types: the only custom UIs that poll engine state
 // (_currentStep, pattern arrays) at render time, so the only modules whose
 // step display needs a live polling tick in the renderer. A new sequencer
-// module must be added here alongside its MODULE_DEFS/CATEGORIES entries,
+// module must be added here alongside its MODULE_DEFS/TOOLBAR_GROUPS entries,
 // or its step LED will freeze (memoized modules re-render only on prop
 // changes, so nothing errors — the display just stops advancing).
 const SEQ_TYPES = new Set(["EventSeq", "CtrlSeq", "NoteSeqA", "NoteSeqB"]);
 
 export {
   MODULE_DEFS,
-  CATEGORIES,
   TOOLBAR_GROUPS,
   SEQ_TYPES,
   SIGNAL_TYPE_COLORS,
