@@ -88,7 +88,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 - [x] The reader, a table for all 108 modules, and a message that says what differs
 - [ ] What Matthew's own patches need, in this order:
   - [x] The filters' Freq modulation knobs up to x2
-  - [ ] The mod wheel, and the morph groups it moves
+  - [x] The mod wheel, and the morph groups it moves, each with a knob in the top bar
   - [ ] Bypass on StereoChorus
   - [ ] An ordinary signal into a slave LFO's `Mst`
   - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard
@@ -97,7 +97,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 - [x] Get current notes (manual, page 67): saving a patch keeps the last note of each voice, so that a drone opens on them. No button: the original did it on its own when a patch was stored in the synth
 - [ ] The common area: a bar across the canvas, with modules under it that exist once and hear all voices through PolyAreaIn. Until then a patch that uses it plays one voice
 
-Not planned yet: morph groups moved by anything but the mod wheel, links to the front panel's knobs and to other MIDI controllers, key and velocity ranges, and saving `.pch` files.
+Not planned yet: putting knobs into morph groups here, the coloured sector that shows a range on its knob, morph groups moved by the keys (velocity or note), links to the front panel's knobs and to other MIDI controllers, key and velocity ranges, and saving `.pch` files.
 
 How many of 719 public patches meet each gap (counted on 2026-12-30):
 
@@ -107,7 +107,7 @@ How many of 719 public patches meet each gap (counted on 2026-12-30):
 | 300 | A signal at `AM` (OscSlvA, OscSlvE, OscC, OscSineBank) and `Amp` (PercOsc) adds to the level. The original most likely multiplies, since patches shape partials with envelopes there |
 | 210 | Noise is white or pink, with nothing between |
 | 30 | A common area under more than one voice |
-| 132 | Morph groups |
+| 132 | Morph groups: the reader takes them over, but the ones moved by the keys only follow their knob |
 | 88 | StereoChorus: Detune and Amount are only roughly the same |
 | 85 | Sequencers: `Link` and `Snc` outputs, more than 16 steps, Gate mode |
 | 55 | One cable in Output plays on both sides |

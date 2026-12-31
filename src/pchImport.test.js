@@ -240,7 +240,7 @@ test("everything left out is named", () => {
     {
       common: { modules: [[1, 4]] },
       header: HEADER.map((v, i) => ({ 0: 36, 5: 40, 7: 3 }[i] ?? v)),
-      more: section("MorphMapDump", ["10 2 0 0", "1 2 3 0 -73"]) + section("KnobMapDump", ["1 2 3 0"]) + section("CtrlMapDump", ["1 2 3 14"]),
+      more: section("MorphMapDump", ["10 2 0 0", "1 2 9 0 1"]) + section("KnobMapDump", ["1 2 3 0"]) + section("CtrlMapDump", ["1 2 3 14"]),
     },
   ));
   expect(patch.modules.map((m) => m.type)).toEqual(["FilterE", "Keyboard", "Output"]);
@@ -262,6 +262,59 @@ test("displays that count in other units get one line", () => {
 
 test("settings missing from the file are said to be missing", () => {
   expect(differences(one(97).report)).toMatch(/MasterOsc.*not in the file/);
+});
+
+// ─── Morph groups and the mod wheel ─────────────────────────────────────────
+
+const SPECTRAL = [60, 64, 40, 0, 64, 0, 0, 0, 1, 0];
+const morphed = (values, map, more = "") => readPch(pch({ modules: [[3, 107, 0, 0, SPECTRAL], [4, 51, 0, 9, values]] }, { more: section("MorphMapDump", map) + more }));
+const FILTER = [2, 1, 127, 60, 64, 0, 0, 1, 0, 0];
+const WHEEL_1 = section("CtrlMapDump", ["2 1 0 1"]);
+
+test("morph groups come along, with where they stand and what each knob goes to", () => {
+  const { patch, report } = morphed(FILTER, ["10 0 0 0", "1 3 6 0 127 1 4 3 1 -12"], WHEEL_1);
+  expect(patch.morphs).toEqual({
+    groups: [{ at: 10, wheel: true }, { at: 0 }, { at: 0 }, { at: 0 }],
+    moves: [
+      { group: 0, id: "mod_1", param: "fmDepth", from: 0, to: 1000 },
+      { group: 1, id: "mod_2", param: "frequency", from: 330, to: 165 },
+    ],
+    links: [],
+  });
+  expect(differences(report)).not.toMatch(/morph|controller/i);
+});
+
+test("a morph past the end of a knob stops there, and one of no length is nothing", () => {
+  expect(morphed(FILTER, ["0 0 0 0", "1 3 2 0 100"]).patch.morphs.moves[0].to).toBe(1);
+  const { patch, report } = morphed(FILTER, ["0 0 0 0", "1 3 2 0 0"]);
+  expect(patch.morphs).toBeUndefined();
+  expect(differences(report)).not.toMatch(/morph/i);
+});
+
+test("a morph that has no way to go is not reported as missing", () => {
+  const { patch, report } = morphed(FILTER.map((v, i) => (i === 2 ? 127 : v)), ["0 0 0 0", "1 4 2 0 30"]);
+  expect(patch.morphs).toBeUndefined();
+  expect(differences(report)).not.toMatch(/morph/i);
+});
+
+test("a knob linked straight to the mod wheel goes from end to end", () => {
+  const { patch, report } = readPch(pch({ modules: [[12, 39, 0, 0, [127]]] }, { more: section("CtrlMapDump", ["1 12 0 1"]) }));
+  expect(patch.morphs.links).toEqual([{ id: "mod_1", param: "time", from: 0.00032, to: 0.318 }]);
+  expect(patch.modules[0].params.time).toBeCloseTo(0.318);
+  expect(report.differences).toEqual([]);
+});
+
+test("what the morphs and the wheel cannot do here is said", () => {
+  expect(differences(morphed(FILTER, ["0 0 0 0", "1 4 9 0 1"]).report)).toMatch(/1 morph/);
+  expect(differences(morphed(FILTER, ["0 0 0 0", "1 99 0 0 5"]).report)).toMatch(/1 morph/);
+  const keys = morphed(FILTER, ["0 0 0 0", "1 3 6 1 127"], section("KeyboardAssignment", ["1 1 0 0"]));
+  expect(differences(keys.report)).toMatch(/Morph group 2.*keys/);
+  expect(differences(keys.report)).not.toMatch(/group 1/); // it moves nothing
+  expect(differences(morphed(FILTER, ["0 0 0 0"], section("CtrlMapDump", ["2 1 0 1 1 3 2 7"])).report)).toMatch(/other than the mod wheel/);
+});
+
+test("half an entry in the morph map is refused", () => {
+  expect(() => morphed(FILTER, ["0 0 0 0", "1 3 6"])).toThrow();
 });
 
 // ─── Files ──────────────────────────────────────────────────────────────────

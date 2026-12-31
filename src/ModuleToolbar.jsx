@@ -5,6 +5,8 @@
 import { memo, useState } from "react";
 import { MODULE_DEFS, TOOLBAR_GROUPS } from "./moduleDefs";
 import { PANELS } from "./modulePanels";
+import { MORPH_TOP } from "./morphs";
+import { SvgKnob, startValueDrag } from "./PanelControls";
 
 const FONT = "'Pixel Operator', 'DM Mono', monospace";
 const INK = "#111";
@@ -236,6 +238,40 @@ function Voices({ requested, current, onChange }) {
   );
 }
 
+// A knob for each morph group that moves something (v3.0, page 84). The box under
+// the original's names what is linked to it, which here can be the mod wheel.
+const MORPH_COLORS = ["#ff6b6b", "#5fd35f", "#6fa8ff", "#ffd24d"];
+function MorphKnobs({ morphs, onMove }) {
+  if (!morphs.length) return null;
+  return (
+    <div role="group" aria-label="Morph groups" style={{ display: "flex", flexShrink: 0, marginLeft: "auto", padding: "0 6px 0 12px", color: INK, fontSize: 15, lineHeight: "15px", whiteSpace: "nowrap" }}>
+      {morphs.map(({ group, at, wheel, moves }) => {
+        const name = `Morph ${group + 1}`;
+        const param = { min: 0, max: MORPH_TOP, value: at };
+        return (
+          <div
+            key={group}
+            data-morph={group}
+            title={`${name} moves ${moves} ${moves === 1 ? "control" : "controls"}. Drag the knob up or down${wheel ? ", or use the mod wheel of a MIDI keyboard" : ""}`}
+            style={{ display: "flex", alignItems: "center", marginLeft: 10 }}
+          >
+            <svg width={32} height={32} role="slider" aria-label={name} aria-valuemin={0} aria-valuemax={MORPH_TOP} aria-valuenow={Math.round(at)} style={{ display: "block", marginRight: 4 }}>
+              <SvgKnob
+                x={16} y={16} r={13} name={name} param={param} color={MORPH_COLORS[group]}
+                onMouseDown={(e) => startValueDrag(e, { ...param, onChange: (value) => onMove(group, value) })}
+              />
+            </svg>
+            <div>
+              <div>{name}</div>
+              <div style={{ minWidth: 30, padding: "0 4px", textAlign: "center", background: "#1f1fff", color: "#fff" }}>{`${wheel ? "Wheel " : ""}${Math.round(at)}`}</div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function MidiButton({ status, onClick }) {
   const on = status.state === "on";
   return (
@@ -268,7 +304,7 @@ function MidiButton({ status, onClick }) {
   );
 }
 
-const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices, onVoices }) {
+const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices, onVoices, morphs, onMorph }) {
   const [chosen, setChosen] = useState(TOOLBAR_GROUPS[0].key);
   const [hint, setHint] = useState(null); // { type, x } while the pointer is on an icon
   const group = TOOLBAR_GROUPS.find((g) => g.key === chosen);
@@ -306,7 +342,8 @@ const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices,
         <Voices {...voices} onChange={onVoices} />
         <MidiButton status={midi} onClick={onMidi} />
       </div>
-      <div role="tabpanel" aria-label={group.label} style={{ display: "flex", height: TOOLBAR_H - 26, padding: "3px 6px", boxSizing: "border-box", background: FACE }}>
+      <div style={{ display: "flex", alignItems: "center", height: TOOLBAR_H - 26, background: FACE }}>
+      <div role="tabpanel" aria-label={group.label} style={{ display: "flex", height: TOOLBAR_H - 26, padding: "3px 6px", boxSizing: "border-box" }}>
         {group.sets.map((set, i) => (
           <div key={set[0]} style={{ display: "flex", ...(i ? { marginLeft: 5, paddingLeft: 5, borderLeft: "1px solid #5c5c5c" } : {}) }}>
             {set.map((type) => (
@@ -339,6 +376,8 @@ const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices,
             ))}
           </div>
         ))}
+      </div>
+      <MorphKnobs morphs={morphs} onMove={onMorph} />
       </div>
       {hint && (
         <div

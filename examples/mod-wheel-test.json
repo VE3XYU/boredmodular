@@ -1,0 +1,28 @@
+{
+  "_comment": "Test patch for the mod wheel and the morph groups. It plays by itself, softly. Check: (1) the top bar has two knobs, Morph 1 (Wheel 0) and Morph 2 (0); (2) drag Morph 1 up, or push the mod wheel of a MIDI keyboard: the tone turns metallic, and the FM knob on SpectralOsc stays where it is; (3) drag Morph 2 up: the filter opens, and the wheel leaves it alone; (4) with the wheel, the LFO's Rate knob turns by itself, because it is linked straight to it; (5) Save, then Load: both morphs are where you left them.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 9,
+  "modules": [
+    { "id": "mod_1", "type": "SpectralOsc", "x": 20, "y": 20, "params": { "coarse": -12, "spectralShape": 0.6, "kbt": "on", "fmDepth": 0 } },
+    { "id": "mod_2", "type": "OscSlvC", "x": 20, "y": 230, "params": { "detune": 7 } },
+    { "id": "mod_3", "type": "FilterE", "x": 290, "y": 20, "params": { "frequency": 300, "resonance": 50, "slope": "24dB", "kbt": 0, "FreqMod1Atten": 0.2 } },
+    { "id": "mod_4", "type": "LFOA", "x": 290, "y": 230, "params": { "speed": 40, "range": "lo" } },
+    { "id": "mod_5", "type": "Output", "x": 560, "y": 20, "params": { "level": 0.4 } }
+  ],
+  "connections": [
+    { "fromId": "mod_1", "fromPort": "Slv", "toId": "mod_2", "toPort": "Mst" },
+    { "fromId": "mod_2", "fromPort": "Out", "toId": "mod_1", "toPort": "FMA" },
+    { "fromId": "mod_1", "fromPort": "Out", "toId": "mod_3", "toPort": "In" },
+    { "fromId": "mod_4", "fromPort": "Out", "toId": "mod_3", "toPort": "FreqMod1" },
+    { "fromId": "mod_3", "fromPort": "Out", "toId": "mod_5", "toPort": "InL" }
+  ],
+  "morphs": {
+    "groups": [{ "at": 0, "wheel": true }, { "at": 0 }, { "at": 0 }, { "at": 0 }],
+    "moves": [
+      { "group": 0, "id": "mod_1", "param": "fmDepth", "from": 0, "to": 1000 },
+      { "group": 1, "id": "mod_3", "param": "frequency", "from": 300, "to": 6000 }
+    ],
+    "links": [{ "id": "mod_4", "param": "speed", "from": 40, "to": 90 }]
+  }
+}

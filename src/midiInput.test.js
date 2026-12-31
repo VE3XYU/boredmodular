@@ -80,6 +80,20 @@ describe("messages", () => {
     expect(keys.bendValue).toBe(0);
   });
 
+  test("controller 1 is the mod wheel", () => {
+    send(device, 0xb2, 1, 127);
+    send(device, 0xb2, 1, 0);
+    expect(events).toEqual([{ type: "wheel", value: 1 }, { type: "wheel", value: 0 }]);
+  });
+
+  test("controller 121 puts the mod wheel down, if it was ever moved", () => {
+    send(device, 0xb0, 121, 0);
+    expect(events.filter((e) => e.type === "wheel")).toEqual([]);
+    send(device, 0xb0, 1, 90);
+    send(device, 0xb0, 121, 0);
+    expect(last(events.filter((e) => e.type === "wheel")).value).toBe(0);
+  });
+
   test("clocks go to the clock tracker, from any device", () => {
     const heard = [];
     clock.listen((e) => heard.push(e));
@@ -89,7 +103,7 @@ describe("messages", () => {
   });
 
   test("clocks, other controllers and aftertouch do nothing", () => {
-    [[0xf8], [0xfe], [0xb0, 1, 90], [0xd0, 50], [0xa0, 60, 50], [0xc0, 5]].forEach((m) => send(device, ...m));
+    [[0xf8], [0xfe], [0xb0, 2, 90], [0xd0, 50], [0xa0, 60, 50], [0xc0, 5]].forEach((m) => send(device, ...m));
     expect(events).toEqual([]);
   });
 });
