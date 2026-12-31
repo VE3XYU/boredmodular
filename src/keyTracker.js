@@ -8,6 +8,7 @@
 //   up    the key goes up, `release` is how fast
 //   off   the note ends: at the same time, or later when the pedal is lifted
 //   bend  the pitch wheel moves, -1 to 1
+//   wheel the mod wheel moves, 0 to 1
 
 const KEY_VELOCITY = 0.8; // of keys that cannot tell
 const RELEASE_VELOCITY = 64 / 127; // MIDI's stand-in for the same
@@ -16,6 +17,7 @@ function createKeyTracker() {
   const sounding = new Map(); // "source note" -> { source, note, down }
   const pedals = new Set(); // sources whose pedal is down
   const bends = new Map(); // source -> value, the last one moved at the end
+  const wheels = new Set(); // sources whose mod wheel has moved
   const listeners = new Set();
   const tell = (event) => listeners.forEach((fn) => fn(event));
   const keyOf = (source, note) => `${source} ${note}`;
@@ -54,6 +56,17 @@ function createKeyTracker() {
       bends.delete(source);
       bends.set(source, value);
       tell({ type: "bend", value: tracker.bendValue });
+    },
+    // It stays where it was left, also when its device goes.
+    wheel(source, value) {
+      wheels.add(source);
+      tell({ type: "wheel", value });
+    },
+    // Pedal, pitch wheel and mod wheel, as MIDI's controller 121 asks.
+    reset(source) {
+      tracker.pedal(source, false);
+      tracker.bend(source, 0);
+      if (wheels.has(source)) tracker.wheel(source, 0);
     },
     // Ends every note of the sources that start with `prefix`, whoever's pedal is
     // down, and lifts their own pedals.

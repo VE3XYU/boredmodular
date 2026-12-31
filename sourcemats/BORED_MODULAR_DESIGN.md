@@ -53,7 +53,7 @@ Modulation inputs come in two bandwidth classes:
 Bored Modular allows assigning multiple parameters to one of four "Morph Groups". This enables a single control source to sweep many parameters simultaneously between their current value and a "morphed" value.
 - **Morph Groups:** 4 per patch.
 - **Sources:** Mod Wheel, Velocity, Aftertouch, Keyboard Note.
-- **Implementation:** Each parameter stores an offset/target value for each morph group.
+- **Implementation:** Each parameter stores an offset/target value for each morph group. Here: `src/morphs.js`, for groups that come with a patch, moved by their knob or the mod wheel.
 
 ### 0.2 Variations
 Each patch can store up to 8 Variations. A variation captures the settings of all knobs, buttons, and selectors in the patch.

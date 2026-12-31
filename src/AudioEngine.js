@@ -1422,6 +1422,7 @@ class AudioEngine {
       this._updateBend();
       return;
     }
+    if (event.type === "wheel") return; // moves knobs, see PolyEngine
     const heard = event.type === "on" ? { ...event, note: this.heardNote(event) } : event;
     // A Keyboard passes on what KBT hears (playNote). A patch does not need one.
     if (plays && this.ctx && event.type === "on" && ![...this.modules.values()].some((mod) => mod.type === "Keyboard")) {

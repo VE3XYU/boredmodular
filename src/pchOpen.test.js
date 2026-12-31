@@ -169,3 +169,60 @@ test("a patch of ours still opens, without the message or the note", async () =>
   expect(slaveHz()).toBeCloseTo(noteFreq(64), 2);
   expect(boxes()).toEqual(["1", "1"]);
 });
+
+// ─── Morph groups and the mod wheel ─────────────────────────────────────────
+
+const MORPHED = `${FILE.replace("3 108 1 0", "3 107 1 0\n4 39 2 0").replace("2 12 4 64 64 0 0", "2 12 4 64 64 0 0\n3 107 10 64 64 101 1 28 0 0 0 1 0\n4 39 1 127")}[MorphMapDump]
+5 0 0 0
+1 3 6 0 127 1 3 2 1 -101
+[/MorphMapDump]
+[CtrlMapDump]
+2 1 0 1 1 4 0 1
+[/CtrlMapDump]
+`;
+const morphKnobs = () => [...container.querySelectorAll("[data-morph]")];
+const morphText = () => morphKnobs().map((el) => el.textContent);
+const depth = () => [...app().lead.modules.values()].find((m) => m.type === "SpectralOsc").params.fmDepth.value;
+const wheel = (at) => act(() => app().keys.wheel("midi", at));
+const saved = () => JSON.parse(localStorage.getItem("bored-patch-1"));
+const savedParam = (type, key) => saved().modules.find((m) => m.type === type).params[key].value;
+
+test("a patch's morph groups get a knob each in the top bar, and others none", async () => {
+  await open(FILE, "drone.pch");
+  expect(morphKnobs()).toHaveLength(0);
+  await open(MORPHED, "lead.pch");
+  expect(morphText()).toEqual(["Morph 1Wheel 5", "Morph 20"]);
+  expect(depth()).toBeCloseTo((1000 * 5) / 127);
+  wheel(1);
+  expect(morphText()[0]).toBe("Morph 1Wheel 127");
+  expect(depth()).toBeCloseTo(1000);
+  await click("Clear");
+  await act(async () => { [...container.querySelectorAll(`[aria-label="Clear the canvas?"] div`)].filter((d) => !d.children.length).pop().click(); });
+  expect(morphKnobs()).toHaveLength(0);
+});
+
+test("a morph is turned by dragging its knob", async () => {
+  await open(MORPHED, "lead.pch");
+  const mouse = (target, type, clientY) => act(() => { target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY })); });
+  mouse(morphKnobs()[0].querySelector("[data-knob]"), "mousedown", 200);
+  mouse(window, "mousemove", 0);
+  mouse(window, "mouseup", 0);
+  expect(morphText()[0]).toBe("Morph 1Wheel 127");
+  expect(depth()).toBeCloseTo(1000);
+});
+
+test("saving keeps the knob and the morph apart, and a knob the wheel turned where it is", async () => {
+  await open(MORPHED, "lead.pch");
+  wheel(1);
+  await click("Save");
+  expect(savedParam("SpectralOsc", "fmDepth")).toBe(0);
+  expect(savedParam("Smooth", "time")).toBeCloseTo(0.318);
+  wheel(0);
+  await click("Save");
+  expect(savedParam("Smooth", "time")).toBeCloseTo(0.00032);
+  wheel(0.5);
+  await click("Load");
+  expect(morphText()[0]).toBe("Morph 1Wheel 0");
+  wheel(1);
+  expect(depth()).toBeCloseTo(1000);
+});

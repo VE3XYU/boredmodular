@@ -12,10 +12,14 @@ import { PITCH_VERSION, SIGNAL_VERSION } from "./patchMigration";
 const MAX_VOICES = 32;
 const POLY = 1; // the area each voice has a copy of
 const COMMON = 0;
+const MORPHS = 2; // in the list of controllers: not a module but a morph group
+const TOP = 127;
 const ROW = 15; // pixels
 const MARGIN = 20;
 const AREA_GAP = 45;
 const FARTHEST = 500; // columns and rows; no real patch comes near
+const MORPH_GROUPS = 4;
+const MOD_WHEEL = 1; // the MIDI controller
 const PLAIN_HEADER = { keyLow: 0, keyHigh: 127, velocityLow: 0, velocityHigh: 127 };
 
 const isPch = (text) => /^\uFEFF?\s*\[(Header|ModuleDump)\]/i.test(text);
@@ -61,7 +65,7 @@ function valueLists(list, lead, name) {
 
 function parse(text) {
   const areas = { [POLY]: { modules: [], cables: [], params: new Map(), custom: new Map() }, [COMMON]: { modules: [], cables: [], params: new Map(), custom: new Map() } };
-  const file = { areas, header: null, notes: [], used: new Set() };
+  const file = { areas, header: null, notes: [], used: new Set(), morphs: [], morphsAt: [], links: [], morphKeys: [] };
   sections(text).forEach(({ name, body }) => {
     if (body.trim()) file.used.add(name);
     if (name === "Header") {
@@ -70,6 +74,13 @@ function parse(text) {
       file.header = { keyLow, keyHigh, velocityLow, velocityHigh, bend, portamento, voices, octave };
     }
     if (name === "CurrentNoteDump") file.notes = numbers(body, name);
+    if (name === "MorphMapDump") {
+      const list = numbers(body, name);
+      file.morphsAt = list.slice(0, MORPH_GROUPS);
+      file.morphs = entries(list.slice(MORPH_GROUPS), 5, name).map(([area, id, index, group, range]) => ({ area, id, index, group, range }));
+    }
+    if (name === "CtrlMapDump") file.links = entries(numbers(body, name), 4, name).map(([area, id, index, controller]) => ({ area, id, index, controller }));
+    if (name === "KeyboardAssignment") file.morphKeys = numbers(body, name);
     if (!["ModuleDump", "CableDump", "ParameterDump", "CustomDump"].includes(name)) return;
     const [area, ...list] = numbers(body, name);
     if (area === undefined) return;
@@ -144,6 +155,17 @@ function convertModule(id, entry, values, custom, notes, hasCable) {
   return { module, cut };
 }
 
+// What turning one control from `a` to `b` does to our params, as { param, from,
+// to }. None if it does nothing here.
+function turnControl(entry, values, custom, index, a, b) {
+  const at = (v) => {
+    const turned = values.map((old, i) => (i === index ? v : old));
+    return convertModule("", entry, turned, custom, createNotes(), () => false).module.params;
+  };
+  const [from, to] = [at(a), at(b)];
+  return Object.keys(to).filter((key) => from[key] !== to[key]).map((param) => ({ param, from: from[param], to: to[param] }));
+}
+
 function convertArea({ modules, cables, params, custom }, area, newId, notes, missing) {
   const entryOf = new Map();
   const idOf = new Map();
@@ -202,13 +224,45 @@ function convertArea({ modules, cables, params, custom }, area, newId, notes, mi
     const [x, y] = [column, row].map((n) => Math.max(0, Math.min(FARTHEST, n)));
     return { ...module, x: x * MODULE_WIDTH, y: y * ROW, area, ...(area === COMMON ? { common: true } : {}) };
   });
-  return { modules: converted, connections: connections.filter((c) => !cut.has(`${c.toId} ${c.toPort}`)), unfed, toMissing };
+  // The way for a morph or a controller to turn a control: `ends` gets where it is.
+  // Null if we have nothing that it would move.
+  const turn = (id, index, ends) => {
+    const values = params.get(id);
+    if (!entryOf.has(id) || values?.[index] === undefined) return null;
+    const [a, b] = ends(wholeKnob(values[index])).map(wholeKnob);
+    if (a === b) return []; // at the end of its travel already
+    const turns = turnControl(entryOf.get(id), values, custom.get(id), index, a, b);
+    return turns.length ? turns.map((t) => ({ id: idOf.get(id), ...t })) : null;
+  };
+  return { modules: converted, connections: connections.filter((c) => !cut.has(`${c.toId} ${c.toPort}`)), unfed, toMissing, turn };
+}
+
+// The morph groups, and what the mod wheel moves (morphs.js). `lost` counts the
+// ranges and links to the wheel that do nothing here.
+function convertMorphs({ morphs, morphsAt, links }, turnIn) {
+  let lost = 0;
+  const turn = ({ area, id, index }, ends) => {
+    const turns = turnIn[area]?.(id, index, ends);
+    if (!turns) lost += 1;
+    return turns || [];
+  };
+  const isGroup = ({ area }) => area === MORPHS;
+  const byWheel = links.filter(({ controller }) => controller === MOD_WHEEL);
+  const groups = Array.from({ length: MORPH_GROUPS }, (_, i) => ({
+    at: wholeKnob(morphsAt[i] ?? 0),
+    ...(byWheel.some((link) => isGroup(link) && link.index === i) ? { wheel: true } : {}),
+  }));
+  const moves = morphs.filter(({ group, range }) => range && groups[group])
+    .flatMap((morph) => turn(morph, (at) => [at, at + morph.range]).map((t) => ({ group: morph.group, ...t })));
+  const knobs = byWheel.filter((link) => !isGroup(link)).flatMap((link) => turn(link, () => [0, TOP]));
+  return { lost, morphs: moves.length || knobs.length ? { groups, moves, links: knobs } : null };
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function readPch(text) {
-  const { areas, header, notes: heldNotes, used } = parse(text);
+  const file = parse(text);
+  const { areas, header, notes: heldNotes, used } = file;
   let last = 0;
   const newId = () => `mod_${(last += 1)}`;
   const notes = createNotes();
@@ -221,6 +275,7 @@ function readPch(text) {
     const key = JSON.stringify(c);
     return !seen.has(key) && seen.add(key);
   });
+  const { morphs, lost } = convertMorphs(file, { [POLY]: parts[0].turn, [COMMON]: parts[1].turn });
   const total = (key) => parts.reduce((sum, p) => sum + p[key], 0);
 
   // With several voices the first note is one too many: it repeats another.
@@ -250,9 +305,13 @@ function readPch(text) {
   say(common, voices > 1
     ? `The common area is placed under the rest, and does not work with ${voices} voices yet. So the patch plays one voice: of a chord you hear one note`
     : "The common area is placed under the rest. With one voice it works the same");
-  say(used.has("MorphMapDump"), "Its morph groups are not here");
+  say(lost, `${count(lost, "morph or link to the mod wheel does", "morphs or links to the mod wheel do")} nothing, because what it moves is not here`);
+  file.morphKeys.forEach((how, group) => say(
+    how && morphs?.moves.some((m) => m.group === group),
+    `Morph group ${group + 1} is moved by the keys in the patch, and here only by its knob in the top bar`,
+  ));
   say(used.has("KnobMapDump"), "Its links to the front panel's knobs are not here");
-  say(used.has("CtrlMapDump"), "Its links to MIDI controllers are not here");
+  say(file.links.some(({ controller }) => controller !== MOD_WHEEL), "Its links to MIDI controllers other than the mod wheel are not here");
   differences.push(...notes.lines());
   say(notes.reading, "Some displays count in other units than in the patch, such as Hz for notes");
 
@@ -264,6 +323,7 @@ function readPch(text) {
       ...(voices > 1 ? { voices } : {}),
       ...(rest.length && rest.flat().every((n) => n >= 0 && n <= 127)
         ? { restNotes: rest.map(([note]) => note), restVelocities: rest.map(([, velocity]) => velocity) } : {}),
+      ...(morphs ? { morphs } : {}),
       modules,
       connections,
     },

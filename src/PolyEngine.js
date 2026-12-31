@@ -5,6 +5,7 @@
 // every module once, so what is done to one goes to its copy in each voice.
 
 import AudioEngine from "./AudioEngine";
+import { MORPH_TOP, linked, morphed, readMorphs } from "./morphs";
 import { E4_NOTE } from "./units";
 import { createVoiceAllocator } from "./voiceAllocator";
 
@@ -14,6 +15,7 @@ const MAX_VOICES = 32;
 const MODULE_COPIES = 200;
 
 const UNPLAYED = { note: E4_NOTE, velocity: 0 };
+const NO_MORPHS = readMorphs(null, new Map());
 const midi = (v) => Math.max(0, Math.min(127, Math.round(v)));
 
 class PolyEngine {
@@ -21,6 +23,10 @@ class PolyEngine {
     this.lead = new AudioEngine({ hearsKeys: false });
     this.voices = [this.lead];
     this.onVoices = null; // told { requested, current } when they change
+    this.onMorphs = null; // told the groups that move something, when they change
+    this.onTurn = null; // told (id, param, value) when the mod wheel turns a knob
+    this._morphs = NO_MORPHS;
+    this._knobs = new Map(); // "id param" -> where a morphed knob itself stands
     this._requested = 1;
     this._shown = 0; // the voice whose lights and steps the canvas shows
     this._rest = []; // { note, velocity } of each voice, in MIDI's numbers; see restOn
@@ -60,6 +66,10 @@ class PolyEngine {
   removeModule(id) {
     this._each((voice) => voice.removeModule(id));
     this._common.delete(id);
+    const others = (entry) => entry.id !== id;
+    this._morphs = { ...this._morphs, moves: this._morphs.moves.filter(others), links: this._morphs.links.filter(others) };
+    this._knobs = new Map([...this._knobs].filter(([knob]) => !knob.startsWith(`${id} `)));
+    this._tellMorphs();
     this._inTurn(() => this._fit());
   }
 
@@ -70,7 +80,13 @@ class PolyEngine {
   }
 
   disconnect(...cable) { this._each((voice) => voice.disconnect(...cable)); }
-  setParam(...param) { this._each((voice) => voice.setParam(...param)); }
+  setParam(id, key, value) {
+    this._each((voice) => voice.setParam(id, key, value));
+    const knob = `${id} ${key}`;
+    if (!this._knobs.has(knob)) return;
+    this._knobs.set(knob, this.lead.modules.get(id).params[key].value);
+    this._morph(id, key);
+  }
   setMute(id, muted) { this._each((voice) => voice.setMute(id, muted)); }
   triggerEnvelopes() { this._each((voice) => voice.triggerEnvelopes()); }
   releaseEnvelopes() { this._each((voice) => voice.releaseEnvelopes()); }
@@ -110,6 +126,67 @@ class PolyEngine {
     return { restNotes: rest.map((r) => r.note), restVelocities: rest.map((r) => r.velocity) };
   }
 
+  // ── Morph groups and the mod wheel (morphs.js) ───────────────────────────
+  // The engine's params hold where a knob ends up, and `_knobs` where it stands,
+  // which is also what the canvas shows and saves.
+
+  // Once the modules and their params are in.
+  setMorphs(saved) {
+    const { modules } = this.lead;
+    this._morphs = readMorphs(saved, modules);
+    const { moves } = this._morphs;
+    this._knobs = new Map(moves.map(({ id, param }) => [`${id} ${param}`, modules.get(id).params[param].value]));
+    this._morphAll();
+    this._tellMorphs();
+  }
+
+  moveMorph(group, at) {
+    this._putMorphs((_, i) => i === group, at);
+  }
+
+  savedMorphs() {
+    const { groups, moves, links } = this._morphs;
+    return moves.length || links.length ? { morphs: { groups, moves, links } } : {};
+  }
+
+  _putMorphs(which, at) {
+    const { groups } = this._morphs;
+    this._morphs = { ...this._morphs, groups: groups.map((g, i) => (which(g, i) ? { ...g, at } : g)) };
+    this._morphAll();
+    this._tellMorphs();
+  }
+
+  _moveWheel(value) {
+    this._morphs.links.forEach((link) => {
+      const { id, param } = link;
+      const turned = linked(link, this.lead.modules.get(id).params[param], value);
+      this.setParam(id, param, turned);
+      this.onTurn?.(id, param, turned);
+    });
+    if (this._morphs.moves.length) this._putMorphs((group) => group.wheel, value * MORPH_TOP);
+  }
+
+  _morphAll() {
+    new Map(this._morphs.moves.map((m) => [`${m.id} ${m.param}`, m])).forEach(({ id, param }) => this._morph(id, param));
+  }
+
+  _morph(id, key) {
+    const { moves, groups } = this._morphs;
+    const ours = moves.filter((m) => m.id === id && m.param === key);
+    const param = this.lead.modules.get(id).params[key];
+    const value = morphed(key, param, this._knobs.get(`${id} ${key}`), ours, groups);
+    this._each((voice) => {
+      if (voice.modules.get(id)?.params[key].value !== value) voice.setParam(id, key, value);
+    });
+  }
+
+  _tellMorphs() {
+    const { groups, moves } = this._morphs;
+    this.onMorphs?.(groups
+      .map((g, group) => ({ group, ...g, moves: moves.filter((m) => m.group === group).length }))
+      .filter((g) => g.moves));
+  }
+
   // Before another patch opens, which starts with one voice.
   clear() {
     this._requested = 1;
@@ -117,6 +194,9 @@ class PolyEngine {
     this.lead.clear();
     this._rest = [];
     this._common.clear();
+    this._morphs = NO_MORPHS;
+    this._knobs.clear();
+    this._tellMorphs();
     this._allocator.reset();
     this._tell();
   }
@@ -156,6 +236,7 @@ class PolyEngine {
     }
     this._allocator.reset();
     if (added) {
+      this._morphAll(); // one may have moved while they were built
       this.holdClocks();
       this.startClocks(); // on one beat
     }
@@ -185,6 +266,7 @@ class PolyEngine {
   // A key goes down in one voice. When it goes up all are told, since only the
   // one that still plays it does anything.
   _onKey(event) {
+    if (event.type === "wheel") return this._moveWheel(event.value);
     const key = `${event.source} ${event.note}`;
     if (event.type === "on") {
       const note = this.lead.heardNote(event);

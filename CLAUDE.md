@@ -37,6 +37,7 @@ src/
 ├── index.js                  # CRA entry, renders <BoredModularEmulator />
 ├── AudioEngine.js            # AudioEngine class — all _create*() methods, connect/disconnect, setParam
 ├── PolyEngine.js             # Several voices: a copy of the patch in an AudioEngine each. What the canvas talks to
+├── morphs.js                 # Morph groups: how far each knob moves with its group or with the mod wheel
 ├── voiceAllocator.js         # Which voice plays a key
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + TOOLBAR_GROUPS (toolbar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
@@ -85,6 +86,7 @@ src/
 A patch with several voices is copied whole for each, as in the original. `PolyEngine.voices` are `AudioEngine`s; the first is the lead, whose context, volume, buses, key tracker and microphone the others share.
 
 - **Change modules through `PolyEngine`, never on a module directly**, or only one voice changes: `setParam`, `connect`, `setMute`, `editPattern`. Its `modules` are those of the voice played last, for lights and steps, and only to read.
+- **Morph groups and the mod wheel** (`morphs.js`) live in `PolyEngine`. A morphed param holds where the knob ends up in the engine, while the canvas shows and saves where the knob stands. `setParam` takes the knob's own place. A `link` is a knob the wheel turns itself, and `onTurn` tells the canvas. Ranges are saved as two values of the param (`morphs` in a patch), so a migration that changes a param must change them too.
 - With one voice, keys work as they do in a single `AudioEngine`. With more, `voiceAllocator.js` picks the voice for each key. Modules with `hearKey` hear every key in every voice.
 - `setVoices(n)` is what is asked for; `_allowed()` is what fits (`MODULE_COPIES`). A patch with a PolyAreaIn, or with modules marked `common` by the `.pch` reader, stays at one until the common area exists.
 - A new voice is made by `copyLead()`, from params, mutes, sequences and cables. State a module keeps anywhere else needs adding there.
@@ -179,7 +181,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - Old patches: no `pitchVersion` means `migratePitch` moves note-driven oscillators to E4 on load; no `signalVersion` means `migrateSignals` sets each LFO's `amount` and input knobs for the current scale; below 3, `migrateTriggers` gives gates a cable to `Gate` or `Trig`; below 4, `migrateClocks` moves clock cables to the output that sounds the same, and cuts off steps a `Sync` never let play; below 5, `migrateLfos` turns an LFO's `rate` in Hz into `speed` and `range`; below 7, `migrateTracking` turns KBT off where it used to do nothing; below 9, `migrateFreqMod` puts an `InvLevShift` in the cable of a filter's Freq knob that was below 0.
 - `Gate` is a `ConstantSourceNode`, 0 or 1. A sequencer's gate stays up for 60 ms, EventSeq's for 20 ms.
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
-- **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`. The engine passes what the tracker reports to each Keyboard and to every module with a `hearKey` method, such as KeyboardPatch and NoteDetect (`onKey`). Those hear computer and piano keys at the pitch their Keyboard plays (`heardNote`). A key is a source and a note, so the same note from MIDI and the computer is two keys.
+- **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`, `wheel`. The engine passes what the tracker reports to each Keyboard and to every module with a `hearKey` method, such as KeyboardPatch and NoteDetect (`onKey`). Those hear computer and piano keys at the pitch their Keyboard plays (`heardNote`). A key is a source and a note, so the same note from MIDI and the computer is two keys.
 - MIDI notes are `exact`: `octave` does not move them. `off` comes after `up` while the pedal is down.
 - The pitch wheel is a source of its own, added to `Note` and to KBT (`_updateBend`), so it never disturbs the note.
 
@@ -251,6 +253,6 @@ When adding a module that needs sync between params, extend this method.
 
 ## Known limitations (for future work)
 
-- **MIDI input** covers notes, velocities, the sustain pedal, pitch bend and the clock. A MIDI clock goes out when its message reaches the page, so a busy page can make it uneven. No channel choice or controllers on knobs. Safari has no MIDI.
+- **MIDI input** covers notes, velocities, the sustain pedal, pitch bend, the mod wheel and the clock. A MIDI clock goes out when its message reaches the page, so a busy page can make it uneven. No channel choice, and no controllers on knobs but the mod wheel, where a `.pch` file links it. Safari has no MIDI.
 - **Zoom is not saved** — 25% to 300% in steps of 5% (`canvasView.js`), back at 100% on every visit.
 - **Connection type checking is minimal** — any output can connect to any input that isn't already filled. Audio-into-modulation usually works but may sound surprising.

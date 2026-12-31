@@ -5,6 +5,7 @@
 // question is open), "on" with the names of the devices, "blocked", "failed", or
 // "unsupported" when the browser has no MIDI.
 
+const WHEEL = 1;
 const PEDAL = 64;
 const RESET = 121; // all controllers
 const ALL_OFF = new Set([120, 123]);
@@ -21,10 +22,9 @@ function receive({ keys, clock }, deviceId, data) {
     case 0x80: keys.up(source, a, b / 127); break;
     case 0xb0:
       if (a === PEDAL) keys.pedal(source, b >= 64);
-      else if (a === RESET) {
-        keys.pedal(source, false);
-        keys.bend(source, 0);
-      } else if (ALL_OFF.has(a)) keys.releaseAll(source);
+      else if (a === WHEEL) keys.wheel(source, b / 127);
+      else if (a === RESET) keys.reset(source);
+      else if (ALL_OFF.has(a)) keys.releaseAll(source);
       break;
     case 0xe0: {
       // 0 to 16383 with the middle at 8192, so there is one step less above it.

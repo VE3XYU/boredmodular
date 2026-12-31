@@ -917,6 +917,10 @@ export default function BoredModularEmulator() {
     return () => { engine.onVoices = null; };
   }, []);
 
+  // The morph groups that move something, each with a knob in the top bar.
+  const [morphs, setMorphs] = useState([]);
+  const moveMorph = useCallback((group, at) => engineRef.current.moveMorph(group, at), []);
+
   const initAudio = useCallback(() => {
     if (!audioStarted) {
       engineRef.current.init();
@@ -1012,8 +1016,7 @@ export default function BoredModularEmulator() {
     []
   );
 
-  const handleParamChange = useCallback((moduleId, paramName, value) => {
-    engineRef.current.setParam(moduleId, paramName, value);
+  const showParam = useCallback((moduleId, paramName, value) => {
     setModules((prev) =>
       prev.map((m) => {
         if (m.id !== moduleId) return m;
@@ -1027,6 +1030,18 @@ export default function BoredModularEmulator() {
       })
     );
   }, []);
+
+  const handleParamChange = useCallback((moduleId, paramName, value) => {
+    engineRef.current.setParam(moduleId, paramName, value);
+    showParam(moduleId, paramName, value);
+  }, [showParam]);
+
+  useEffect(() => {
+    const engine = engineRef.current;
+    engine.onMorphs = setMorphs;
+    engine.onTurn = showParam; // the mod wheel
+    return () => { engine.onMorphs = engine.onTurn = null; };
+  }, [showParam]);
 
   const handleMuteToggle = useCallback((moduleId) => {
     setModules((prev) =>
@@ -1206,6 +1221,7 @@ export default function BoredModularEmulator() {
         const velocities = Array.isArray(patch.restVelocities) && patch.restVelocities.every(inMidi) ? patch.restVelocities : [];
         engineRef.current.restOn(restNotes, velocities);
       }
+      engineRef.current.setMorphs(patch.morphs);
       await engineRef.current.setVoices(Number.isInteger(patch.voices) ? patch.voices : 1);
       engineRef.current.startClocks();
       setModules(numberModules(arrange ? arrange(rebuilt) : rebuilt));
@@ -1222,6 +1238,7 @@ export default function BoredModularEmulator() {
       signalVersion: SIGNAL_VERSION,
       ...(voices.requested > 1 ? { voices: voices.requested } : {}),
       ...engine?.savedNotes(),
+      ...engine?.savedMorphs(),
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;
@@ -1807,7 +1824,7 @@ export default function BoredModularEmulator() {
 
       <SafariAdvisoryBanner />
 
-      <ModuleToolbar onAdd={addModule} midi={midi} onMidi={toggleMidi} voices={voices} onVoices={changeVoices} />
+      <ModuleToolbar onAdd={addModule} midi={midi} onMidi={toggleMidi} voices={voices} onVoices={changeVoices} morphs={morphs} onMorph={moveMorph} />
 
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
       {/* Side panel */}
