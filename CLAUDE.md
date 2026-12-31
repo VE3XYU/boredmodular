@@ -89,7 +89,7 @@ A patch with several voices is copied whole for each, as in the original. `PolyE
 - `setVoices(n)` is what is asked for; `_allowed()` is what fits (`MODULE_COPIES`). A patch with a PolyAreaIn, or with modules marked `common` by the `.pch` reader, stays at one until the common area exists.
 - A new voice is made by `copyLead()`, from params, mutes, sequences and cables. State a module keeps anywhere else needs adding there.
 - **Mono** on an LFO wires the lead's into every voice (`_updateMono`). Without it the other voices' LFOs start at a random point.
-- Patches save `voices` and `restNotes`, one note for each voice.
+- Patches save `voices`, and the last note of each voice in `restNotes` and `restVelocities` (`savedNotes()`).
 
 ### React state (declarative)
 
@@ -183,7 +183,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - MIDI notes are `exact`: `octave` does not move them. `off` comes after `up` while the pedal is down.
 - The pitch wheel is a source of its own, added to `Note` and to KBT (`_updateBend`), so it never disturbs the note.
 
-**`restNote`** in a patch is the note it was saved on. `restOn` starts `Note` and KBT there without a gate, so a drone from a `.pch` file sounds as it did.
+**`restNotes`** in a patch are the notes it was saved on (older patches have one `restNote`). `restOn` starts `Note`, `Vel` and KBT there without a gate, so a drone from a `.pch` file sounds as it did.
 
 **Keyboard tracking (KBT)** on the master oscillators, `FilterD`, `FilterE`, `FilterF`, `LFOA` and `LFOB` needs no cable, as in the manual: `playNote` on a Keyboard calls `_trackKeyboard`, which sets one shared source (`_keyboardSignal`). Without a Keyboard module the keys set it directly. It feeds each module's pitch processor through a gain (`_trackingInput`) that the `kbt` knob sets; on `MasterOsc`, `OscC`, `SpectralOsc` and `FormantOsc` it is a button. The last note holds until that Keyboard is removed or the patch is cleared. Sequencers do not count as the keyboard. KBT starts on, so a `Note` cable into the same module counts the keys twice: turn one of them off.
 

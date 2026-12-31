@@ -88,7 +88,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 - [x] The reader, a table for all 108 modules, and a message that says what differs
 - [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
 - [x] Several voices at once: a copy of the patch for each, with the number in the top bar, and Mono on the LFOs
-- [ ] Get current notes (manual, page 67): a button that saves the notes sounding now, so that a drone opens on them
+- [x] Get current notes (manual, page 67): saving a patch keeps the last note of each voice, so that a drone opens on them. No button: the original did it on its own when a patch was stored in the synth
 - [ ] The common area: a bar across the canvas, with modules under it that exist once and hear all voices through PolyAreaIn. Until then a patch that uses it plays one voice
 
 Not planned yet: morph groups, links to the front panel's knobs and to MIDI controllers, the patch's own portamento, key and velocity ranges, and saving `.pch` files.

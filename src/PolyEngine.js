@@ -13,6 +13,9 @@ const MAX_VOICES = 32;
 // an Apple M2 this many take 45 to 60% of what one core can do in time.
 const MODULE_COPIES = 200;
 
+const UNPLAYED = { note: E4_NOTE, velocity: 0 };
+const midi = (v) => Math.max(0, Math.min(127, Math.round(v)));
+
 class PolyEngine {
   constructor() {
     this.lead = new AudioEngine({ hearsKeys: false });
@@ -20,7 +23,7 @@ class PolyEngine {
     this.onVoices = null; // told { requested, current } when they change
     this._requested = 1;
     this._shown = 0; // the voice whose lights and steps the canvas shows
-    this._rest = []; // see restOn
+    this._rest = []; // { note, velocity } of each voice, in MIDI's numbers; see restOn
     this._common = new Set(); // modules that belong in the common area
     this._allocator = createVoiceAllocator();
     this._work = Promise.resolve();
@@ -88,13 +91,23 @@ class PolyEngine {
 
   // The notes a patch was saved on, one for each voice. A voice without one rests
   // on E4, as in the original's files.
-  restOn(notes) {
-    this._rest = notes;
+  restOn(notes, velocities = []) {
+    this._rest = notes.map((note, i) => ({ note, velocity: velocities[i] ?? 0 }));
     this.voices.forEach((voice, i) => this._rested(voice, i));
   }
 
   _rested(voice, i) {
-    if (this._rest.length) voice.restOn(this._rest[i] ?? E4_NOTE);
+    if (!this._rest.length) return;
+    const { note, velocity } = this._rest[i] ?? UNPLAYED;
+    voice.restOn(note, velocity / 127);
+  }
+
+  // What to save for restOn: the last note of each voice, or the one it came with.
+  // The original did this when a patch was stored in the synth (page 67).
+  savedNotes() {
+    const rest = Array.from(this._rest.slice(0, this._requested), (r) => r ?? UNPLAYED);
+    if (!rest.length) return {};
+    return { restNotes: rest.map((r) => r.note), restVelocities: rest.map((r) => r.velocity) };
   }
 
   // Before another patch opens, which starts with one voice.
@@ -173,8 +186,10 @@ class PolyEngine {
   // one that still plays it does anything.
   _onKey(event) {
     const key = `${event.source} ${event.note}`;
-    if (event.type === "on" && this.voices.length > 1) {
-      this._shown = this._allocator.take(key, this.lead.heardNote(event), this.voices.length);
+    if (event.type === "on") {
+      const note = this.lead.heardNote(event);
+      if (this.voices.length > 1) this._shown = this._allocator.take(key, note, this.voices.length);
+      this._rest[this._shown] = { note: midi(note), velocity: midi(event.velocity * 127) };
     }
     if (event.type === "off") this._allocator.release(key);
     this.voices.forEach((voice, i) => voice.onKey(event, event.type !== "on" || i === this._shown));

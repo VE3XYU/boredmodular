@@ -274,7 +274,7 @@ test("the kind of file is told by what is in it", () => {
 
 test("the patch is marked as current, starts on the first saved note, and takes the bend range", () => {
   const { patch } = readPch(pch({ modules: [[1, 1]] }, { notes: [48, 41, 64, 52, 52, 64], header: HEADER.map((v, i) => (i === 4 ? 12 : v)) }));
-  expect(patch).toMatchObject({ pitchVersion: PITCH_VERSION, signalVersion: SIGNAL_VERSION, layoutVersion: 2, restNotes: [48] });
+  expect(patch).toMatchObject({ pitchVersion: PITCH_VERSION, signalVersion: SIGNAL_VERSION, layoutVersion: 2, restNotes: [48], restVelocities: [41] });
   expect(patch.voices).toBeUndefined();
   expect(patch.modules[0].params.bend).toBe(12);
 });
@@ -284,7 +284,7 @@ test("a patch with several voices keeps their number and a note for each", () =>
   const voices = (n) => HEADER.map((v, i) => (i === 7 ? n : v));
   const saved = (...notes) => notes.flatMap((n) => [n, 64, 64]);
   const { patch, report } = readPch(pch({ modules: [[1, 97, 0, 0, [64, 64, 1, 0, 0]]] }, { notes: saved(48, 52, 55, 48), header: voices(3) }));
-  expect(patch).toMatchObject({ voices: 3, restNotes: [52, 55, 48] });
+  expect(patch).toMatchObject({ voices: 3, restNotes: [52, 55, 48], restVelocities: [64, 64, 64] });
   expect(report.differences).toEqual([]);
   expect(readPch(pch({ modules: [[1, 97]] }, { notes: saved(60, 60, 52, 64, 64), header: voices(2) })).patch.restNotes).toEqual([60, 52]);
 });

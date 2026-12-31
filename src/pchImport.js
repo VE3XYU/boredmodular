@@ -225,8 +225,9 @@ function readPch(text) {
 
   // With several voices the first note is one too many: it repeats another.
   const voices = Math.max(1, Math.min(MAX_VOICES, header?.voices || 1));
-  const saved = heldNotes.filter((_, i) => i % 3 === 0); // the others are velocities
-  const restNotes = (voices > 1 && saved.length > 1 ? saved.slice(1) : saved).slice(0, voices);
+  // Each is a note, its velocity and its release velocity.
+  const saved = heldNotes.flatMap((note, i) => (i % 3 === 0 ? [[note, heldNotes[i + 1] ?? 0]] : []));
+  const rest = (voices > 1 && saved.length > 1 ? saved.slice(1) : saved).slice(0, voices);
   const common = areas[COMMON].modules.length;
 
   const differences = [];
@@ -261,7 +262,8 @@ function readPch(text) {
       pitchVersion: PITCH_VERSION,
       signalVersion: SIGNAL_VERSION,
       ...(voices > 1 ? { voices } : {}),
-      ...(restNotes.length && restNotes.every((n) => n >= 0 && n <= 127) ? { restNotes } : {}),
+      ...(rest.length && rest.flat().every((n) => n >= 0 && n <= 127)
+        ? { restNotes: rest.map(([note]) => note), restVelocities: rest.map(([, velocity]) => velocity) } : {}),
       modules,
       connections,
     },

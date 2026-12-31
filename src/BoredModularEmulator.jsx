@@ -1043,7 +1043,6 @@ export default function BoredModularEmulator() {
   const [patchMsg, setPatchMsg] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [report, setReport] = useState(null); // on the .pch file that is open
-  const restNotesRef = useRef(null); // see PolyEngine.restOn
 
   const clearPatch = useCallback(() => {
     engineRef.current.clear();
@@ -1051,7 +1050,6 @@ export default function BoredModularEmulator() {
     setConnections([]);
     setConfirmClear(false);
     setReport(null);
-    restNotesRef.current = null;
     setPatchMsg("Cleared");
     setTimeout(() => setPatchMsg(null), 1500);
   }, []);
@@ -1085,7 +1083,6 @@ export default function BoredModularEmulator() {
       // Clear existing
       engineRef.current.clear();
       setReport(null);
-      restNotesRef.current = null;
       initAudio();
 
       // Legacy Amplifier migration: the pre-split impl was a VCA with a GainMod
@@ -1204,9 +1201,10 @@ export default function BoredModularEmulator() {
       }
       // Patches saved before there were voices have one restNote.
       const restNotes = Array.isArray(patch.restNotes) ? patch.restNotes : [patch.restNote];
-      if (restNotes.length && restNotes.every((n) => Number.isInteger(n) && n >= 0 && n <= 127)) {
-        restNotesRef.current = restNotes;
-        engineRef.current.restOn(restNotes);
+      const inMidi = (n) => Number.isInteger(n) && n >= 0 && n <= 127;
+      if (restNotes.length && restNotes.every(inMidi)) {
+        const velocities = Array.isArray(patch.restVelocities) && patch.restVelocities.every(inMidi) ? patch.restVelocities : [];
+        engineRef.current.restOn(restNotes, velocities);
       }
       await engineRef.current.setVoices(Number.isInteger(patch.voices) ? patch.voices : 1);
       engineRef.current.startClocks();
@@ -1223,7 +1221,7 @@ export default function BoredModularEmulator() {
       pitchVersion: PITCH_VERSION,
       signalVersion: SIGNAL_VERSION,
       ...(voices.requested > 1 ? { voices: voices.requested } : {}),
-      ...(restNotesRef.current === null ? {} : { restNotes: restNotesRef.current }),
+      ...engine?.savedNotes(),
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;
