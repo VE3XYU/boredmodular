@@ -69,8 +69,9 @@ export function migratePitch(patch) {
 
 // 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks),
 // 5 is LFO rates (migrateLfos), 6 is where envelopes start (migrateEnvelopes),
-// 7 is keyboard tracking (migrateTracking).
-export const SIGNAL_VERSION = 8;
+// 7 is keyboard tracking (migrateTracking), 8 is resonance (migrateResonance),
+// 9 is the knobs beside the filters' Freq inputs (migrateFreqMod).
+export const SIGNAL_VERSION = 9;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -455,4 +456,37 @@ export function migrateResonance(patch) {
       return { ...m, params };
     }),
   };
+}
+
+// ─── Freq modulation knobs from 0 to 2 ──────────────────────────────────────
+// They used to go from -1 to 1. Below 0 they turned the signal upside down,
+// which an InvLevShift in the cable now does.
+
+const FREQ_INPUTS = { FilterC: ["FreqMod"], FilterD: ["FreqMod"], FilterE: ["FreqMod1", "FreqMod2"], FilterF: ["FreqMod1", "FreqMod2"] };
+const BELOW = 300; // more than the tallest module
+
+export function migrateFreqMod(patch) {
+  if (patch.signalVersion >= 9) return patch;
+  let connections = patch.connections || [];
+  let last = Math.max(0, ...patch.modules.map((m) => parseInt(String(m.id).split("_")[1], 10) || 0));
+  const bottom = Math.max(0, ...patch.modules.map((m) => m.y || 0)) + BELOW;
+  const inverters = [];
+  const modules = patch.modules.map((m) => {
+    const ports = Object.prototype.hasOwnProperty.call(FREQ_INPUTS, m.type) ? FREQ_INPUTS[m.type] : [];
+    const turned = ports.filter((port) => readParam(m, `${port}Atten`, 1) < 0);
+    if (!turned.length) return m;
+    turned.forEach((port) => {
+      const isInto = (c) => c.toId === m.id && c.toPort === port;
+      if (!connections.some(isInto)) return;
+      const id = `mod_${(last += 1)}`;
+      const at = { x: m.x || 0, y: bottom + 60 * inverters.length };
+      inverters.push({ id, type: "InvLevShift", ...at, params: { inv: "on", range: "bipolar" }, ...(m.common ? { common: true } : {}) });
+      connections = [
+        ...connections.map((c) => (isInto(c) ? { ...c, toId: id, toPort: "In" } : c)),
+        { fromId: id, fromPort: "Out", toId: m.id, toPort: port },
+      ];
+    });
+    return { ...m, params: { ...m.params, ...Object.fromEntries(turned.map((port) => [`${port}Atten`, -readParam(m, `${port}Atten`, 1)])) } };
+  });
+  return { ...patch, modules: [...modules, ...inverters], connections };
 }

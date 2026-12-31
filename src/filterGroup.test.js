@@ -203,8 +203,8 @@ test("a cable in FilterD's modulation input moves all three outputs, by the knob
   engine.connect("ctl", "Out", "m", "FreqMod");
   const expectCutoffs = (hz) => mod._filters.forEach((f) => expect(f.frequency.level()).toBeCloseTo(hz, 2));
   expectCutoffs(2000);
-  engine.setParam("m", "FreqModAtten", -0.5);
-  expectCutoffs(1000 / Math.SQRT2);
+  engine.setParam("m", "FreqModAtten", 0.5);
+  expectCutoffs(1000 * Math.SQRT2);
 });
 
 describe("keyboard tracking", () => {
@@ -450,8 +450,8 @@ test("FilterF: slope, resonance, both modulation inputs, KBT and B", async () =>
   engine.modules.get("ctl").outputs.Out.offset.value = 12 / 64;
   engine.connect("ctl", "Out", "m", "FreqMod1");
   engine.connect("ctl", "Out", "m", "FreqMod2");
-  engine.setParam("m", "FreqMod2Atten", -0.5);
-  expect(at("frequency")).toBeCloseTo(1000 * Math.SQRT2, 2);
+  engine.setParam("m", "FreqMod2Atten", 0.5);
+  expect(at("frequency")).toBeCloseTo(2000 * Math.SQRT2, 2);
   engine.disconnect("ctl", "Out", "m", "FreqMod1");
   engine.disconnect("ctl", "Out", "m", "FreqMod2");
   await engine.createModule("k", "Keyboard");

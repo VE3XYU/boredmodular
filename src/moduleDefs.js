@@ -1117,7 +1117,7 @@ function getPortColor(portName, kind, moduleType) {
 // a knob whose curve is one of:
 //   - "I"   Linear      (0=off, 64=half, 127=full).  Used for PW, general-purpose
 //   - "II"  Exponential (finer control at low end).  Used for pitch, FM
-//   - "III" Bipolar     (0=off, 64=unaffected, 127=2×). Used for filter freq
+//   - "III" Amplified   (0=off, 64=unaffected, 127=2×). Used for filter freq
 // Ports absent from a module's entry have no attenuator: either fixed 1:1 (AM
 // modulation, Amp inputs), or logic (Trig/Gate/Clk/Rst).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1174,10 +1174,8 @@ function getModInputAttenuatorType(moduleType, portName) {
 // returns the value to write to the bound AudioParam.
 //   - Type I  (linear):      passthrough
 //   - Type II (exponential): square the normalized 0..1 position
-//   - Type III (bipolar):    passthrough — bipolarity comes from a min<0,
-//                             max>0 param range; the linear response across
-//                             [-max..+max] gives off at 0, full polarity at
-//                             ±max, and intermediate scaling in between
+//   - Type III (amplified):  passthrough — the param goes from 0 to 2, so the
+//                             signal itself is at 12 o'clock
 function applyAttenuatorCurve(value, min, max, curve) {
   if (!curve || curve === "I" || curve === "III") return value;
   if (max === min) return value;

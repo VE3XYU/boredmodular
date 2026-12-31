@@ -330,11 +330,10 @@ class AudioEngine {
       mod.inputs[portName] = attenGain;
       mod._nodes.push(attenGain);
       const paramName = portName + "Atten";
-      const isBipolar = curve === "III";
       mod.params[paramName] = {
         value: start,
-        min: isBipolar ? -1 : 0,
-        max: 1,
+        min: 0,
+        max: curve === "III" ? 2 : 1, // up to twice the signal
         audioParam: attenGain.gain,
         label: portName + " Atn",
         curve,

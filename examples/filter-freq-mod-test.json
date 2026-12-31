@@ -1,0 +1,106 @@
+{
+  "_comment": "Test patch for the Freq modulation knobs of the filters. It plays by itself: a clock starts an envelope, which opens FilterD. Check: (1) the Freq modulation knob is all the way up and reads 2.00, and each note opens bright; (2) turn it to 12 o'clock (1.00), the most it could do before: much darker; (3) turn it to 0: the envelope no longer moves the filter, and it gets very quiet.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 9,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "ClkGen",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "bpm": 60
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "SpectralOsc",
+      "x": 20,
+      "y": 140,
+      "params": {
+        "coarse": -24,
+        "spectralShape": 0.8,
+        "kbt": "off"
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "FilterD",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "frequency": 20,
+        "resonance": 60,
+        "FreqModAtten": 2,
+        "kbt": 0
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "ADEnv",
+      "x": 290,
+      "y": 140,
+      "params": {
+        "attack": 0.005,
+        "decay": 0.6
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "Output",
+      "x": 290,
+      "y": 260,
+      "params": {
+        "level": 0.6
+      }
+    },
+    {
+      "id": "mod_6",
+      "type": "Constant",
+      "x": 20,
+      "y": 300,
+      "params": {
+        "offset": 40
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Clk4",
+      "toId": "mod_4",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_6",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "Amp"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Env",
+      "toId": "mod_3",
+      "toPort": "FreqMod"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "LP",
+      "toId": "mod_4",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "InL"
+    }
+  ]
+}

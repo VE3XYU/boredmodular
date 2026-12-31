@@ -17,7 +17,7 @@ This is the only planning document; `SIGNALS.md` describes how signals work. If 
 
 ## Next
 
-**Opening `.pch` files:** the common area and saving the notes that sound now, then the gaps that patches use most (see below).
+**Opening `.pch` files:** what Matthew's own patches need, then the gaps that patches use most (see below). The common area comes later.
 
 **Put off:** Vocoder, the last module.
 
@@ -86,12 +86,18 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 
 - [x] Keyboard tracking, which patches use instead of a note cable
 - [x] The reader, a table for all 108 modules, and a message that says what differs
+- [ ] What Matthew's own patches need, in this order:
+  - [x] The filters' Freq modulation knobs up to x2
+  - [ ] The mod wheel, and the morph groups it moves
+  - [ ] Bypass on StereoChorus
+  - [ ] An ordinary signal into a slave LFO's `Mst`
+  - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard
 - [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
 - [x] Several voices at once: a copy of the patch for each, with the number in the top bar, and Mono on the LFOs
 - [x] Get current notes (manual, page 67): saving a patch keeps the last note of each voice, so that a drone opens on them. No button: the original did it on its own when a patch was stored in the synth
 - [ ] The common area: a bar across the canvas, with modules under it that exist once and hear all voices through PolyAreaIn. Until then a patch that uses it plays one voice
 
-Not planned yet: morph groups, links to the front panel's knobs and to MIDI controllers, the patch's own portamento, key and velocity ranges, and saving `.pch` files.
+Not planned yet: morph groups moved by anything but the mod wheel, links to the front panel's knobs and to other MIDI controllers, key and velocity ranges, and saving `.pch` files.
 
 How many of 719 public patches meet each gap (counted on 2026-12-30):
 
@@ -100,7 +106,6 @@ How many of 719 public patches meet each gap (counted on 2026-12-30):
 | 304 | Pan has one stereo output where the original has L and R. Exact when it goes straight into both sides of Output |
 | 300 | A signal at `AM` (OscSlvA, OscSlvE, OscC, OscSineBank) and `Amp` (PercOsc) adds to the level. The original most likely multiplies, since patches shape partials with envelopes there |
 | 210 | Noise is white or pink, with nothing between |
-| 177 | The Freq modulation knobs of FilterD, FilterE and FilterF stop at x1. The manual has them go to x2 (type III, page 33) |
 | 30 | A common area under more than one voice |
 | 132 | Morph groups |
 | 88 | StereoChorus: Detune and Amount are only roughly the same |
