@@ -1,5 +1,5 @@
 import AudioEngine from "./AudioEngine";
-import { getPortSignalType } from "./moduleDefs";
+import { attenuatorPosition, getPortSignalType } from "./moduleDefs";
 import { formatParam, knobPosition, roundParam, shownValue, stepKnob, storedValue } from "./modulePanels";
 import { BLOCK, RATE, fakeContext, loadProcessor } from "./testAudio";
 import { noteSignal } from "./units";
@@ -154,8 +154,9 @@ describe("in the engine", () => {
     engine.connect("a", "Out", "m", "In1");
     engine.connect("b", "Out", "m", "In2");
     expect(units(mod)).toBe(96);
+    engine.setParam("m", "level1", attenuatorPosition(0.25)); // type II until Lin is on
+    expect(units(mod)).toBeCloseTo(16 + 32);
     engine.setParam("m", "level1", 0.5);
-    expect(units(mod)).toBe(16 + 32);
     engine.setParam("m", "lin", "on");
     expect(units(mod)).toBe(32 + 32);
     engine.setParam("m", "inv2", "on");

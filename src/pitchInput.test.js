@@ -1,4 +1,5 @@
 import AudioEngine from "./AudioEngine";
+import { attenuatorPosition } from "./moduleDefs";
 import { PITCH_VERSION, migratePitch } from "./patchMigration";
 import { clockInto, fakeContext } from "./testAudio";
 import { E4_FREQ as E4, noteFreq as hz } from "./units";
@@ -67,7 +68,7 @@ describe.each(PORTS)("a note into %s %s", (type, port) => {
   });
 
   test("is scaled by the input's knob", () => {
-    engine.setParam("osc", port + "Atten", 0.5); // type II: a quarter of the way
+    engine.setParam("osc", port + "Atten", attenuatorPosition(0.25));
     expect(freq()).toBeCloseTo(hz(64 - 23 / 4), 2);
     engine.setParam("osc", port + "Atten", 0);
     expect(freq()).toBeCloseTo(E4, 2);
@@ -115,7 +116,7 @@ test("a note through LevAdd transposes", async () => {
   expect(native(osc)).toBeCloseTo(hz(76), 2);
 });
 
-test.each([[1, 128], [0.5, 80]])("a full signal with the input's knob at %s moves the pitch to note %s", async (knob, note) => {
+test.each([[1, 128], [attenuatorPosition(0.25), 80]])("a full signal with the input's knob at %s moves the pitch to note %s", async (knob, note) => {
   const osc = await engine.createModule("osc", "OscB");
   addSignal("lfo", 1);
   engine.connect("lfo", "Out", "osc", "Pitch1");
@@ -129,7 +130,7 @@ test("FM depth does not grow with the note", async () => {
   addSignal("mod", 1);
   engine.connect("seq", "Note", "osc", "Pitch1");
   engine.connect("mod", "Out", "osc", "FmMod");
-  engine.setParam("osc", "fmDepth", 500); // type II: 250 Hz
+  engine.setParam("osc", "fmDepth", 1000 * attenuatorPosition(0.25)); // 250 Hz
   [64, 76].forEach((note) => {
     seq.tick();
     expect(native(osc)).toBeCloseTo(hz(note) + 250, 2);

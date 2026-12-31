@@ -1169,22 +1169,37 @@ function getModInputAttenuatorType(moduleType, portName) {
   return PORT_ATTENUATOR_TYPES[moduleType]?.[portName] || null;
 }
 
+// The type II line in the graph of the v3.0 manual, page 33: nearly flat at first,
+// and a tenth at 12 o'clock. The formula is ours, and follows the drawn line to
+// within about 8% from a setting of 10 up. attenuatorPosition goes back.
+const typeTwo = (at) => 0.095 * Math.pow(at, 1.7) + 0.905 * Math.pow(at, 4);
+function attenuatorPosition(gain) {
+  let [low, high] = [0, 1];
+  if (gain <= low) return low;
+  if (gain >= high) return high;
+  for (let i = 0; i < 50; i++) {
+    const middle = (low + high) / 2;
+    if (typeTwo(middle) < gain) low = middle;
+    else high = middle;
+  }
+  return high;
+}
+
 // Apply the spec attenuator curve to a knob position. The audio engine
 // stores knob values in their natural param range [min..max]; this helper
 // returns the value to write to the bound AudioParam.
 //   - Type I  (linear):      passthrough
-//   - Type II (exponential): square the normalized 0..1 position
+//   - Type II (exponential): typeTwo of the normalized 0..1 position
 //   - Type III (amplified):  passthrough — the param goes from 0 to 2, so the
 //                             signal itself is at 12 o'clock
 function applyAttenuatorCurve(value, min, max, curve) {
   if (!curve || curve === "I" || curve === "III") return value;
   if (max === min) return value;
   if (curve === "II") {
-    // Exponential: square the normalized knob position so 50% → 25% of max
     const span = max - min;
     const norm = (value - min) / span;
     const clamped = Math.max(0, Math.min(1, norm));
-    return min + clamped * clamped * span;
+    return min + typeTwo(clamped) * span;
   }
   return value;
 }
@@ -1213,6 +1228,7 @@ export {
   getPortColor,
   getModInputAttenuatorType,
   applyAttenuatorCurve,
+  attenuatorPosition,
   bipolarPosition,
   unipolarValue,
 };

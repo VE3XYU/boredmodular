@@ -1,5 +1,6 @@
 import { resonanceAt, resonanceDb } from "./filterCurves";
 import { masterRate, positionOf } from "./lfoRates";
+import { attenuatorPosition } from "./moduleDefs";
 import { E4_FREQ } from "./units";
 
 // Patches saved without a pitchVersion come from when a note replaced an
@@ -70,8 +71,9 @@ export function migratePitch(patch) {
 // 2 is the scale, 3 is triggers (see migrateTriggers), 4 is clocks (migrateClocks),
 // 5 is LFO rates (migrateLfos), 6 is where envelopes start (migrateEnvelopes),
 // 7 is keyboard tracking (migrateTracking), 8 is resonance (migrateResonance),
-// 9 is the knobs beside the filters' Freq inputs (migrateFreqMod).
-export const SIGNAL_VERSION = 9;
+// 9 is the knobs beside the filters' Freq inputs (migrateFreqMod), 10 is the
+// curve of the knobs beside pitch and FM inputs (migrateTypeTwo).
+export const SIGNAL_VERSION = 10;
 
 const LFO_TYPES = new Set(["LFO", "LFOA", "RandomGen"]);
 const OLD_AMOUNT = 100;
@@ -489,4 +491,54 @@ export function migrateFreqMod(patch) {
     return { ...m, params: { ...m.params, ...Object.fromEntries(turned.map((port) => [`${port}Atten`, -readParam(m, `${port}Atten`, 1)])) } };
   });
   return { ...patch, modules: [...modules, ...inverters], connections };
+}
+
+// ─── The curve of pitch and FM knobs ────────────────────────────────────────
+// Type II knobs let through the square of their position. The manual's graph is
+// far lower, so in older patches they move to where the same amount gets through.
+
+const TYPE_TWO = {
+  MasterOsc: ["Pitch1Atten", "Pitch2Atten"],
+  OscA: ["Pitch1Atten", "Pitch2Atten", "fmDepth"],
+  OscB: ["Pitch1Atten", "Pitch2Atten", "fmDepth"],
+  OscC: ["PitchModAtten", "fmDepth"],
+  SpectralOsc: ["Pitch1Atten", "Pitch2Atten", "fmDepth"],
+  FormantOsc: ["Pitch1Atten", "Pitch2Atten"],
+  OscSlvA: ["fmDepth"], OscSlvC: ["fmDepth"], OscSlvD: ["fmDepth"], OscSlvE: ["fmDepth"], OscSlvFM: ["fmDepth"],
+  PercOsc: ["PitchModAtten"], DrumSynth: ["PitchModAtten"],
+  VocalFilter: ["FreqModAtten"],
+  LFO: ["RateModAtten"], LFOA: ["RateModAtten"], LFOB: ["RateModAtten"],
+  ControlMixer: ["level1", "level2"], // unless Lin is on
+};
+
+export function migrateTypeTwo(patch) {
+  if (patch.signalVersion >= 10) return patch;
+  const knobsOf = (m) => {
+    if (!m || !Object.prototype.hasOwnProperty.call(TYPE_TWO, m.type)) return [];
+    return m.type === "ControlMixer" && saved(m.params?.lin) === "on" ? [] : TYPE_TWO[m.type];
+  };
+  const moved = (key, value) => {
+    const top = key === "fmDepth" ? 1000 : 1;
+    return top * attenuatorPosition(Math.pow(Math.max(0, value) / top, 2));
+  };
+  const modules = patch.modules.map((m) => {
+    const keys = knobsOf(m).filter((key) => readParam(m, key, null) !== null);
+    if (!keys.length) return m;
+    const params = { ...m.params };
+    keys.forEach((key) => {
+      const value = moved(key, readParam(m, key));
+      params[key] = typeof params[key] === "object" ? { ...params[key], value } : value;
+    });
+    return { ...m, params };
+  });
+  if (!patch.morphs) return { ...patch, modules };
+
+  // A morph's range is two values of its knob, and so is that of one on the wheel.
+  const byId = new Map(patch.modules.map((m) => [m.id, m]));
+  const ranges = (list) => (Array.isArray(list) ? list.map((range) => {
+    const fits = range && knobsOf(byId.get(range.id)).includes(range.param) && [range.from, range.to].every(Number.isFinite);
+    return fits ? { ...range, from: moved(range.param, range.from), to: moved(range.param, range.to) } : range;
+  }) : list);
+  const { moves, links } = patch.morphs;
+  return { ...patch, modules, morphs: { ...patch.morphs, moves: ranges(moves), links: ranges(links) } };
 }
