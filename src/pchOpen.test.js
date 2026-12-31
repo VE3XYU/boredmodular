@@ -172,8 +172,8 @@ test("a patch of ours still opens, without the message or the note", async () =>
 
 // ─── Morph groups and the mod wheel ─────────────────────────────────────────
 
-const MORPHED = `${FILE.replace("3 108 1 0", "3 107 1 0\n4 39 2 0").replace("2 12 4 64 64 0 0", "2 12 4 64 64 0 0\n3 107 10 64 64 101 1 28 0 0 0 1 0\n4 39 1 127")}[MorphMapDump]
-5 0 0 0
+const MORPHED = `${FILE.replace("3 108 1 0", "3 107 1 0\n4 39 2 0").replace("2 12 4 64 64 0 0", "2 12 4 64 64 0 0\n3 107 10 60 64 40 0 64 0 0 0 1 0\n4 39 1 127")}[MorphMapDump]
+10 0 0 0
 1 3 6 0 127 1 3 2 1 -101
 [/MorphMapDump]
 [CtrlMapDump]
@@ -191,8 +191,8 @@ test("a patch's morph groups get a knob each in the top bar, and others none", a
   await open(FILE, "drone.pch");
   expect(morphKnobs()).toHaveLength(0);
   await open(MORPHED, "lead.pch");
-  expect(morphText()).toEqual(["Morph 1Wheel 5", "Morph 20"]);
-  expect(depth()).toBeCloseTo((1000 * 5) / 127);
+  expect(morphText()).toEqual(["Morph 1Wheel 10", "Morph 20"]);
+  expect(depth()).toBeCloseTo((1000 * 10) / 127);
   wheel(1);
   expect(morphText()[0]).toBe("Morph 1Wheel 127");
   expect(depth()).toBeCloseTo(1000);

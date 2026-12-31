@@ -266,15 +266,15 @@ test("settings missing from the file are said to be missing", () => {
 
 // ─── Morph groups and the mod wheel ─────────────────────────────────────────
 
-const SPECTRAL = [64, 64, 101, 1, 28, 0, 0, 0, 1, 0];
+const SPECTRAL = [60, 64, 40, 0, 64, 0, 0, 0, 1, 0];
 const morphed = (values, map, more = "") => readPch(pch({ modules: [[3, 107, 0, 0, SPECTRAL], [4, 51, 0, 9, values]] }, { more: section("MorphMapDump", map) + more }));
 const FILTER = [2, 1, 127, 60, 64, 0, 0, 1, 0, 0];
 const WHEEL_1 = section("CtrlMapDump", ["2 1 0 1"]);
 
 test("morph groups come along, with where they stand and what each knob goes to", () => {
-  const { patch, report } = morphed(FILTER, ["5 0 0 0", "1 3 6 0 127 1 4 3 1 -12"], WHEEL_1);
+  const { patch, report } = morphed(FILTER, ["10 0 0 0", "1 3 6 0 127 1 4 3 1 -12"], WHEEL_1);
   expect(patch.morphs).toEqual({
-    groups: [{ at: 5, wheel: true }, { at: 0 }, { at: 0 }, { at: 0 }],
+    groups: [{ at: 10, wheel: true }, { at: 0 }, { at: 0 }, { at: 0 }],
     moves: [
       { group: 0, id: "mod_1", param: "fmDepth", from: 0, to: 1000 },
       { group: 1, id: "mod_2", param: "frequency", from: 330, to: 165 },
