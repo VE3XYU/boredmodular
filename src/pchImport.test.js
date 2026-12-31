@@ -245,7 +245,7 @@ test("everything left out is named", () => {
   ));
   expect(patch.modules.map((m) => m.type)).toEqual(["FilterE", "Keyboard", "Output"]);
   const said = differences(report);
-  [/Vocoder/, /unknown.*250/i, /FilterE.*Freq/, /FilterE.*[Bb]ypass/, /3 voices/, /[Mm]orph/, /common area/i, /[Pp]ortamento/, /key range/i, /knob/i, /controller/i]
+  [/Vocoder/, /unknown.*250/i, /FilterE.*[Bb]ypass/, /3 voices/, /[Mm]orph/, /common area/i, /[Pp]ortamento/, /key range/i, /knob/i, /controller/i]
     .forEach((line) => expect(said).toMatch(line));
   expect(report.modules).toBe(3);
 });

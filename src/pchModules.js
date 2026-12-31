@@ -71,7 +71,7 @@ const detune = to("detune", (v) => v - 64);
 const kbt = to("kbt", tracking);
 const fm = to("fmDepth", (v) => 1000 * part(v));
 // The knob beside a filter's Freq input goes up to twice the signal.
-const freqMod = (port) => near("the Freq modulation knob stops at x1 here, and the patch has it higher", to(`${port}Atten`, (v) => Math.min(1, v / 64)), (v) => v > 64);
+const freqMod = (port) => to(`${port}Atten`, (v) => 1 + centred(v));
 const WAVES = ["sine", "triangle", "sawtooth", "square"];
 const LFO_WAVES = ["sine", "triangle", "sawtooth", "sawDown", "square"];
 const speed = to("speed", (v) => v);
