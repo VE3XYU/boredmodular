@@ -1,0 +1,19 @@
+{
+  "_comment": "Test patch for the level of SpectralOsc. It plays by itself, softly: one long note. Check: (1) on Switch4to1, click 1 (OscA, a sine) and 2 (SpectralOsc): the second is brighter, but not louder, and nothing distorts; (2) on 2, turn Spectral shape from 0 to full: the sound gets brighter, not louder; (3) the same with Odd; (4) turn the small knob beside the shape input up: the LFO makes the sound brighter and duller, and it never gets louder than with the shape at 0.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 10,
+  "modules": [
+    { "id": "mod_1", "type": "LFOA", "x": 20, "y": 20, "params": { "speed": 64, "range": "lo", "kbt": 0 } },
+    { "id": "mod_2", "type": "OscA", "x": 20, "y": 140, "params": { "waveform": "sine", "level": 1, "kbt": 0 } },
+    { "id": "mod_3", "type": "SpectralOsc", "x": 20, "y": 290, "params": { "spectralShape": 0.8, "partialsMode": "all", "level": 1, "kbt": "off", "ShapeModAtten": 0 } },
+    { "id": "mod_4", "type": "Switch4to1", "x": 310, "y": 140, "params": { "select": "2" } },
+    { "id": "mod_5", "type": "Output", "x": 310, "y": 290, "params": { "level": 0.5 } }
+  ],
+  "connections": [
+    { "fromId": "mod_1", "fromPort": "Out", "toId": "mod_3", "toPort": "ShapeMod" },
+    { "fromId": "mod_2", "fromPort": "Out", "toId": "mod_4", "toPort": "In1" },
+    { "fromId": "mod_3", "fromPort": "Out", "toId": "mod_4", "toPort": "In2" },
+    { "fromId": "mod_4", "fromPort": "Out", "toId": "mod_5", "toPort": "InL" }
+  ]
+}

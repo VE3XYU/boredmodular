@@ -74,6 +74,17 @@ class FakeConstant extends withParams({ offset: 1 }) {
 class FakeOscillator extends withParams({ frequency: 440, detune: 0 }) {
   level() { return 0; }
 }
+// Reads its curve as a browser does: between points, and held at both ends.
+class FakeShaper extends FakeNode {
+  curve = null;
+  level() {
+    if (!this.curve) return this.input();
+    const last = this.curve.length - 1;
+    const at = Math.max(0, Math.min(last, ((this.input() + 1) / 2) * last));
+    const low = Math.floor(at);
+    return this.curve[low] + (at - low) * (this.curve[Math.min(last, low + 1)] - this.curve[low]);
+  }
+}
 class FakeBiquad extends withParams({ frequency: 350, detune: 0, Q: 1, gain: 0 }) {}
 class FakeDelay extends withParams({ delayTime: 0 }) {}
 class FakePanner extends withParams({ pan: 0 }) {}
@@ -121,7 +132,7 @@ export function fakeContext() {
     createBiquadFilter: () => new FakeBiquad(),
     createDelay: () => new FakeDelay(),
     createStereoPanner: () => new FakePanner(),
-    createWaveShaper: () => new FakeNode(),
+    createWaveShaper: () => new FakeShaper(),
     createChannelSplitter: () => new FakeNode(),
     createChannelMerger: () => new FakeNode(),
     createBufferSource: () => new FakeBufferSource(),
