@@ -2748,16 +2748,20 @@ class AudioEngine {
     input.connect(dry); dry.connect(left); dry.connect(right);
     input.connect(delay1); delay1.connect(wet); wet.connect(left);
     input.connect(delay2); delay2.connect(wet2); wet2.connect(right);
+    const sides = [left, right].map((side) => this._bypass(input, side)); // one B for both
+    const [L, R] = sides.map((side) => side.output);
     return {
-      id, type: "Chorus", node: input, outputNode: left,
-      outputs: { L: left, R: right },
+      id, type: "Chorus", node: input, outputNode: L,
+      outputs: { L, R },
       inputs: { In: input },
-      _nodes: [input, left, right, dry, wet, wet2, delay1, delay2, lfo1, lfo2, lfoGain1, lfoGain2],
+      _nodes: [input, left, right, dry, wet, wet2, delay1, delay2, lfo1, lfo2, lfoGain1, lfoGain2, ...sides.flatMap((side) => [side.output, side.wet, side.dry])],
+      _bypass: sides,
       _lfo2: lfo2, _lfoGain2: lfoGain2, _wet2: wet2,
       params: {
         rate: { value: 0.8, min: 0.1, max: 5, audioParam: lfo1.frequency, label: "Rate" },
         depth: { value: 0.003, min: 0, max: 0.01, audioParam: lfoGain1.gain, label: "Depth" },
         mix: { value: 0.5, min: 0, max: 1, audioParam: wet.gain, label: "Mix" },
+        bypass: sides[0].param,
       },
     };
   }
@@ -3539,8 +3543,10 @@ class AudioEngine {
       mod._filter.type = value === "hi" ? "highshelf" : "lowshelf";
     }
     if (mod._bypass && paramName === "bypass") {
-      mod._bypass.wet.gain.setValueAtTime(value === "on" ? 0 : 1, this.ctx.currentTime);
-      mod._bypass.dry.gain.setValueAtTime(value === "on" ? 1 : 0, this.ctx.currentTime);
+      [mod._bypass].flat().forEach(({ wet, dry }) => {
+        wet.gain.setValueAtTime(value === "on" ? 0 : 1, this.ctx.currentTime);
+        dry.gain.setValueAtTime(value === "on" ? 1 : 0, this.ctx.currentTime);
+      });
     }
     // XFade: update both gains inversely
     if (mod.type === "XFade" && paramName === "fade") {

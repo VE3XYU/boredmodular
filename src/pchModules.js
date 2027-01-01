@@ -279,7 +279,7 @@ export const PCH_MODULES = {
   53: define("SampleHold", ["Trig", "In"], ["Out"]),
   82: define("Diode", ["In"], ["Out"], [pick("mode", ["bypass", "half", "full"])]),
   94: define("Chorus", ["In"], ["L", "R"], [
-    near("its Detune and Amount are only roughly the same here", to("depth", (v) => 0.01 * part(v))), to("mix"), gap("no Bypass, and it is on in the patch"),
+    near("its Detune and Amount are only roughly the same here", to("depth", (v) => 0.01 * part(v))), to("mix"), button("bypass"),
   ], { fixed: { rate: 0.8 } }),
   102: define("Phaser", ["In", "FreqMod", "SpreadMod"], ["Out"], [
     speed, button("lfo"), to("FreqModAtten"), to("frequency", between(100, 16000)), to("SpreadModAtten"), to("feedback", centred),

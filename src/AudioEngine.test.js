@@ -458,6 +458,19 @@ test("StereoChorus has one voice on the left and another on the right, both with
   expect([out("m", "L"), out("m", "R")]).toEqual([0.7, 0.7]);
 });
 
+test("StereoChorus's B sends the input to both sides as it came in, whatever its knobs say", async () => {
+  await engine.createModule("m", "Chorus");
+  engine.connect("src", "D", "m", "In");
+  const [left, right] = [out("m", "L"), out("m", "R")];
+  engine.setParam("m", "bypass", "on");
+  expect([out("m", "L"), out("m", "R")]).toEqual([1, 1]);
+  engine.setParam("m", "mix", 0.9);
+  expect([out("m", "L"), out("m", "R")]).toEqual([1, 1]);
+  engine.setParam("m", "mix", 0.5);
+  engine.setParam("m", "bypass", "off");
+  expect([out("m", "L"), out("m", "R")]).toEqual([left, right]);
+});
+
 describe("Output", () => {
   // Left and right level at the speakers, with the level knob fully up.
   const heard = () => [0, 1].map((channel) => engine.masterGain.level(channel));

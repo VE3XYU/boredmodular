@@ -1006,12 +1006,13 @@ const PANELS = {
   },
   Chorus: {
     title: "StereoChorus",
+    ...BELOW_TITLE,
     h: 45,
     ports: { In: [206, 21], L: [OUT_X, 10], R: [OUT_X, 34] },
     knobs: { depth: [112, 26, SMALL], mix: [153, 26, SMALL] },
-    mute: [M_BESIDE_OUT, 21],
+    buttons: [{ key: "bypass", toggle: ["off", "on"], text: "B", x: 222, y: 15, w: 14, h: 13 }],
     labels: [["Depth", 112, 13], ["Mix", 153, 13], ["L", 232, 13], ["R", 232, 38]],
-    lines: ["M213 21H223M235 21H243M243 16V28"],
+    lines: ["M213 21H222M236 21H243M243 16V28"],
   },
   Shaper: {
     title: "Shaper",
