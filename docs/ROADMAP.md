@@ -37,6 +37,7 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **RndPulsGen:** the pace. Ours goes from about one pulse in 4 seconds to 60 a second. It sends 0 and 1, because the picture has a yellow jack, although the text says bipolar.
 - **Colored random** (ClkRndGen, RndStepGen): how close neighbours stay. Ours move by at most 32 units.
 - **ClkGen into a slave LFO:** the manual says 1 BPM is 1 Hz at 1:1, and we follow it. It gives fast LFOs: 120 BPM is 120 Hz, and 3 Hz at the lowest ratio. It may be a slip for one cycle a beat.
+- **An ordinary signal at a slave LFO's `Mst`:** it counts in Hz, 0 stands still and below 0 runs backwards, as R. Hordijk's softsync workshop describes. How many Hz a unit is, we worked out: he says `Slv` sends 0 to 128 units, and the highest pitch is G9, so a unit is 98 Hz, or 3.06 Hz on a slave LFO at 1:1. A pitch follower in J. Clark's book (figure 8.16) points to about 77 instead of 98. The random generators ignore the sign.
 - **KeyQuant with no note selected:** ours passes the signal on, scaled by Range but not quantized.
 - **Time inputs on Mod-Env and AHD-Env:** how far they reach. Ours take a time through its whole range, 0.5 ms to 45 s, for a full signal with the knob fully up.
 - **Invert on ADSR-Env and Mod-Env:** ours flips the sound as well as `Env`, because the picture shows one line feeding both. So an inverted envelope is loud at rest.
@@ -92,7 +93,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
   - [x] Pitch and FM knobs follow the curve in the manual's graph, so a vibrato is as deep as it was set
   - [x] SpectralOsc peaks at full level, like the other oscillators, wherever its shape stands
   - [ ] Bypass on StereoChorus
-  - [ ] An ordinary signal into a slave LFO's `Mst`
+  - [x] An ordinary signal into a slave LFO's `Mst`
   - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard
 - [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
 - [x] Several voices at once: a copy of the patch for each, with the number in the top bar, and Mono on the LFOs
@@ -113,7 +114,7 @@ How many of 719 public patches meet each gap (counted on 2026-12-30):
 | 88 | StereoChorus: Detune and Amount are only roughly the same |
 | 85 | Sequencers: `Link` and `Snc` outputs, more than 16 steps, Gate mode |
 | 55 | One cable in Output plays on both sides |
-| 38 | Grey `Slv` outputs patched into ordinary jacks, and ordinary signals into `Mst` |
+| 38 | Grey `Slv` outputs patched into ordinary jacks, and ordinary signals into the `Mst` of a slave oscillator (slave LFOs take them) |
 | 33 | ShortDelay always mixes in the dry sound; its fixed output |
 | 18 | Vocoder |
 | 15 | X-Fade has no knob for its modulation |

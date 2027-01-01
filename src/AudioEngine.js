@@ -3,7 +3,7 @@
 
 import { applyAttenuatorCurve, PORT_ATTENUATOR_TYPES, unipolarValue } from "./moduleDefs";
 import { BANK_FREQS, BANK_Q, VOWELS, bandwidthToQ, ladderFeedback, vowelValue, gcGain, resonanceDb } from "./filterCurves";
-import { masterRate, pulseRate, slaveRatio } from "./lfoRates";
+import { SIGNAL_TOP, masterRate, pulseRate, slaveRatio } from "./lfoRates";
 import { E4_FREQ, noteSignal } from "./units";
 import { createKeyTracker } from "./keyTracker";
 import { createMidiClock } from "./midiClock";
@@ -1116,6 +1116,7 @@ class AudioEngine {
 
   _retune(mod) {
     mod._pitch.base.setValueAtTime(mod._baseFreq(mod.params), this.ctx.currentTime);
+    if (mod._byHz) mod._byHz.ratio.gain.setValueAtTime(slaveRatio(mod.params.speed.value) * SIGNAL_TOP, this.ctx.currentTime);
   }
 
   // A modulation input for knobs without a pitch: a full signal moves them
@@ -1805,8 +1806,8 @@ class AudioEngine {
   }
 
   // The rate of an LFO comes from a pitch processor, as an oscillator's does.
-  _tuneLfo(mod, pitch, baseFreq) {
-    pitch.hz.connect(mod.node.parameters.get("frequency"));
+  _tuneLfo(mod, pitch, baseFreq, hz = pitch.hz) {
+    hz.connect(mod.node.parameters.get("frequency"));
     mod._nodes.push(...pitch.nodes);
     Object.assign(mod, this._tuning(pitch, baseFreq));
     this._retune(mod);
@@ -1871,15 +1872,29 @@ class AudioEngine {
     const pitch = this._pitch(1, SLAVE_LIMIT);
     mod.inputs.Mst = pitch.node;
     mod._mastered = false;
+    // A grey cable brings a pitch. Any other signal is a rate in Hz, held to 128
+    // units, and the pitch then has to keep out of it.
+    const grey = this._gain(1);
+    pitch.hz.connect(grey);
+    const input = this._gain(0.5);
+    const held = this._waveShaper(new Float32Array([-1, 1]));
+    const ratio = this._gain(SIGNAL_TOP);
+    input.connect(held);
+    held.connect(ratio);
+    ratio.connect(mod.node.parameters.get("frequency"));
+    mod._nodes.push(grey, input, held, ratio);
+    mod._byHz = { input, grey, ratio };
     return this._tuneLfo(mod, pitch, ({ speed }) => (
       mod._mastered ? (slaveRatio(speed.value) * E4_FREQ) / 32 : masterRate(speed.value, "lo")
-    ));
+    ), grey);
   }
 
   // No signal at Mst would mean E4, so a slave LFO has to know there is no cable.
   _updateMastered(mod) {
     if (mod._mastered === undefined) return;
-    mod._mastered = this.connections.some((c) => c.toId === mod.id && c.toPort === "Mst");
+    const cables = this.connections.filter((c) => c.toId === mod.id && c.toPort === "Mst");
+    mod._mastered = cables.length > 0;
+    mod._byHz.grey.gain.setValueAtTime(cables.some((c) => c.fromPort !== "Slv") ? 0 : 1, this.ctx.currentTime);
     this._retune(mod);
   }
 
@@ -3273,11 +3288,10 @@ class AudioEngine {
     // job is rejecting unknown ports.
     const outputNode = Object.prototype.hasOwnProperty.call(fromMod.outputs, fromPort)
       ? fromMod.outputs[fromPort] : undefined;
-    const inputNode = Object.prototype.hasOwnProperty.call(toMod.inputs, toPort)
-      ? toMod.inputs[toPort] : undefined;
+    const inputNode = this._jackFor(toMod, toPort, fromPort);
 
     // Grey cables carry a pitch that only another module's Mst input can read.
-    if ((fromPort === "Slv") !== (toPort === "Mst")) return false;
+    if (fromPort === "Slv" && toPort !== "Mst") return false;
 
     if (!outputNode || !inputNode) return false;
 
@@ -3310,8 +3324,7 @@ class AudioEngine {
     // port names from a patch file can't resolve through the prototype chain.
     const outputNode = Object.prototype.hasOwnProperty.call(fromMod.outputs, fromPort)
       ? fromMod.outputs[fromPort] : undefined;
-    const inputNode = Object.prototype.hasOwnProperty.call(toMod.inputs, toPort)
-      ? toMod.inputs[toPort] : undefined;
+    const inputNode = this._jackFor(toMod, toPort, fromPort);
     if (!outputNode || !inputNode) return;
 
     // The per-port mute gain owns the downstream edges, so disconnect against it
@@ -3342,6 +3355,13 @@ class AudioEngine {
     this._updateMastered(toMod);
   }
 
+  // The node behind an input. At Mst a slave LFO has one for a grey cable and one
+  // for any other, and a slave oscillator only takes the grey one.
+  _jackFor(mod, port, fromPort) {
+    if (port === "Mst" && fromPort !== "Slv") return mod._byHz?.input;
+    return Object.prototype.hasOwnProperty.call(mod.inputs, port) ? mod.inputs[port] : undefined;
+  }
+
   // Whether what a cable carries can come back to it along the other cables. A
   // Slv output only depends on its module's pitch inputs, any other on them all.
   // A loop that already has a delay in it does not count.
@@ -3366,7 +3386,7 @@ class AudioEngine {
   _endsOf({ fromId, fromPort, toId, toPort }) {
     const from = this.modules.get(fromId);
     if (toId === CVA) return [from._outputMuteGain, this._bus("cva")];
-    return [from._muteGains?.[fromPort] || from.outputs[fromPort], this.modules.get(toId).inputs[toPort]];
+    return [from._muteGains?.[fromPort] || from.outputs[fromPort], this._jackFor(this.modules.get(toId), toPort, fromPort)];
   }
 
   _join(cable) {
