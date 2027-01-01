@@ -87,7 +87,7 @@ describe("the envelope processor", () => {
     const out = env(between(0, 4000), { set: { attackCurve: 2, decayCurve: 2, releaseCurve: 2 } });
     expect(out[500]).toBeLessThan(0.1);
     expect(out[1000]).toBeCloseTo(1, 1);
-    expect(out[1500]).toBeCloseTo(Math.SQRT1_2, 1);
+    expect(out[1500]).toBeCloseTo(0.5 + 0.5 / (1 + Math.exp(3.3 / 2)), 2);
     expect(out[3999]).toBeCloseTo(0.5, 2);
     expect(out[5010]).toBe(0);
   });

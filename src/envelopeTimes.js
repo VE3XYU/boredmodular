@@ -41,9 +41,12 @@ function stepTime(time, dir) {
 // The level part of the way (t, 0 to 1) through a stage, as in
 // envelope-processor.js. Used to draw it.
 const FLOOR = 0.001;
+const FALL = 3.3;
+const fall = (t) => (Math.exp(-FALL * t) - Math.exp(-FALL)) / (1 - Math.exp(-FALL));
 function shapeAt(curve, from, to, t) {
   if (t >= 1) return to;
   if (curve === "exp") {
+    if (to < from) return to + (from - to) * fall(t);
     const start = Math.max(from, FLOOR);
     return start * Math.pow(Math.max(to, FLOOR) / start, t);
   }

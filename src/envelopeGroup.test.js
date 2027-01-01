@@ -33,6 +33,9 @@ const TIMES = { attack: T, hold: T, decay: T, release: T, sustain: 0.5 };
 const env = (kind, gate, { retrig, amp, mods = [], set, blocks } = {}) =>
   run("envelope-processor.js", { kind, inputs: [gate, retrig, amp, ...mods], blocks, set: { ...TIMES, ...set, amped: amp ? 1 : 0 } });
 
+// An exponential fall is at this share of its way down after half its time.
+const HALFWAY = 1 / (1 + Math.exp(3.3 / 2));
+
 describe("ADSR-Env", () => {
   test("Log rises fast and then slowly, Exp the other way round", () => {
     const at = (attackCurve) => env("ADSREnv", () => 1, { set: { attackCurve } });
@@ -73,8 +76,20 @@ describe("AD-Env", () => {
     expect(out[99]).toBe(0);
     expect(out[600]).toBeCloseTo(0.5, 2);
     expect(Math.max(...out)).toBeCloseTo(1, 2);
-    expect(out[1600]).toBeCloseTo(Math.sqrt(0.001), 2); // exponential
+    expect(out[1600]).toBeCloseTo(HALFWAY, 2); // exponential
     expect(out[2200]).toBe(0);
+  });
+
+  // The manual's graphs (pages 131 and 133): a fall is still to be heard well into
+  // its time, so that a knob at 6 seconds does not sound like one at 3.
+  test("a fall can be heard for most of its time, and ends at silence", () => {
+    const out = env("ADEnv", between(0, 1), { set: { gated: 0 } });
+    expect(out[1250]).toBeGreaterThan(0.4);
+    expect(out[1750]).toBeGreaterThan(0.04);
+    expect(out[1990]).toBeLessThan(0.002);
+    const steps = out.slice(1001, 2100).map((v, i, a) => (i ? a[i - 1] - v : 0));
+    steps.forEach((step) => expect(step).toBeGreaterThanOrEqual(0));
+    expect(Math.max(...steps)).toBeLessThan(0.005);
   });
 
   test("Gate starts to fall when the gate drops, over the whole decay time", () => {
@@ -94,7 +109,7 @@ describe("AHD-Env", () => {
     const out = env("AHDEnv", between(0, 1));
     expect(out[500]).toBeCloseTo(0.5, 2);
     [1100, 1500, 1900].forEach((i) => expect(out[i]).toBe(1));
-    expect(out[2500]).toBeCloseTo(Math.sqrt(0.001), 2);
+    expect(out[2500]).toBeCloseTo(HALFWAY, 2);
     expect(out[3200]).toBe(0);
   });
 
@@ -178,7 +193,7 @@ describe("Multi-Env", () => {
     const [lin, exp] = [UNI_LIN, UNI_EXP].map((segments) => multi(() => 1, { segments }));
     expect(lin[250]).toBeCloseTo(0.5, 2);
     expect(exp[250]).toBeLessThan(0.1);
-    [lin, exp].forEach((out) => expect(out[750]).toBeCloseTo(0.5, 2)); // halfway from 1 to 1/4 by ratio
+    [lin, exp].forEach((out) => expect(out[750]).toBeCloseTo(0.25 + 0.75 * HALFWAY, 2)); // from 1 to 1/4
   });
 
   test("Bipolar reads the same knobs from -64 to 64, in straight lines", () => {
