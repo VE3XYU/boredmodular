@@ -39,6 +39,7 @@ src/
 ├── PolyEngine.js             # Several voices: a copy of the patch in an AudioEngine each. What the canvas talks to
 ├── morphs.js                 # Morph groups: how far each knob moves with its group or with the mod wheel
 ├── voiceAllocator.js         # Which voice plays a key
+├── portamento.js             # The patch's own portamento: its times, and reading it from a file
 ├── moduleDefs.js             # MODULE_DEFS (UI metadata) + TOOLBAR_GROUPS (toolbar order)
 ├── modulePanels.js           # PANELS: where every control sits, measured from the manual's pictures
 ├── moduleNames.js            # The number after each module's name: OscA1, OscA2
@@ -183,6 +184,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - Computer keys: `ASDFGHJK` = white keys C–C, `WETYU` = black keys (see `KEY_NOTE_MAP`). Spacebar still triggers the global gate.
 - **Every key goes through `engine.keys`** (`keyTracker.js`), never straight to a module: `down`, `up`, `pedal`, `bend`, `wheel`. The engine passes what the tracker reports to each Keyboard and to every module with a `hearKey` method, such as KeyboardPatch and NoteDetect (`onKey`). Those hear computer and piano keys at the pitch their Keyboard plays (`heardNote`). A key is a source and a note, so the same note from MIDI and the computer is two keys.
 - MIDI notes are `exact`: `octave` does not move them. `off` comes after `up` while the pedal is down.
+- **The patch's own portamento** (Porta in the top bar) is on `PolyEngine.portamento`, and works while one voice is asked for. `_toNote` slides `Note` and KBT. `legato` on a key says that another was still down. `bendRange` is how far the pitch wheel moves KBT without a Keyboard. Both are saved by `savedPlaying()`.
 - The pitch wheel is a source of its own, added to `Note` and to KBT (`_updateBend`), so it never disturbs the note.
 
 **`restNotes`** in a patch are the notes it was saved on (older patches have one `restNote`). `restOn` starts `Note`, `Vel` and KBT there without a gate, so a drone from a `.pch` file sounds as it did.

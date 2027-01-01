@@ -921,6 +921,17 @@ export default function BoredModularEmulator() {
   const [morphs, setMorphs] = useState([]);
   const moveMorph = useCallback((group, at) => engineRef.current.moveMorph(group, at), []);
 
+  const [portamento, setPortamento] = useState(() => engineRef.current.portamento);
+  useEffect(() => {
+    const engine = engineRef.current;
+    engine.onPortamento = setPortamento;
+    return () => { engine.onPortamento = null; };
+  }, []);
+  const changePortamento = useCallback((change) => {
+    const engine = engineRef.current;
+    engine.setPortamento({ ...engine.portamento, ...change });
+  }, []);
+
   const initAudio = useCallback(() => {
     if (!audioStarted) {
       engineRef.current.init();
@@ -1222,6 +1233,8 @@ export default function BoredModularEmulator() {
         engineRef.current.restOn(restNotes, velocities);
       }
       engineRef.current.setMorphs(patch.morphs);
+      engineRef.current.setPortamento(patch.portamento);
+      engineRef.current.setBendRange(patch.bendRange);
       await engineRef.current.setVoices(Number.isInteger(patch.voices) ? patch.voices : 1);
       engineRef.current.startClocks();
       setModules(numberModules(arrange ? arrange(rebuilt) : rebuilt));
@@ -1239,6 +1252,7 @@ export default function BoredModularEmulator() {
       ...(voices.requested > 1 ? { voices: voices.requested } : {}),
       ...engine?.savedNotes(),
       ...engine?.savedMorphs(),
+      ...engine?.savedPlaying(),
       modules: modules.map((m) => {
         const audioMod = engine ? engine.modules.get(m.id) : null;
         const internalState = engine ? engine.extractInternalState(audioMod) : null;
@@ -1824,7 +1838,7 @@ export default function BoredModularEmulator() {
 
       <SafariAdvisoryBanner />
 
-      <ModuleToolbar onAdd={addModule} midi={midi} onMidi={toggleMidi} voices={voices} onVoices={changeVoices} morphs={morphs} onMorph={moveMorph} />
+      <ModuleToolbar onAdd={addModule} midi={midi} onMidi={toggleMidi} voices={voices} onVoices={changeVoices} portamento={portamento} onPortamento={changePortamento} morphs={morphs} onMorph={moveMorph} />
 
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
       {/* Side panel */}
