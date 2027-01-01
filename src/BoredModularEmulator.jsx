@@ -4,7 +4,7 @@ import PolyEngine from "./PolyEngine";
 import { createMidiInput } from "./midiInput";
 import ImportReport from "./ImportReport";
 import { isPch, placeModules, readPch } from "./pchImport";
-import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateEnvelopes, migrateFilter, migrateFreqMod, migrateLfos, migratePitch, migrateResonance, migrateSignals, migrateStereo, migrateTracking, migrateTriggers } from "./patchMigration";
+import { PITCH_VERSION, SIGNAL_VERSION, migrateClocks, migrateEnvelopes, migrateFilter, migrateFreqMod, migrateLfos, migratePitch, migrateResonance, migrateSignals, migrateStereo, migrateTracking, migrateTriggers, migrateTypeTwo } from "./patchMigration";
 import featuredDemo from "./demos/polyphonic-drift.json";
 import vowelDemo from "./demos/vowel-glide.json";
 import { MAX_ZOOM, MIN_ZOOM, keepInView, scaleOf, stepZoom, toCanvas, zoomAt } from "./canvasView";
@@ -1093,7 +1093,7 @@ export default function BoredModularEmulator() {
         return;
       }
 
-      patch = migrateFreqMod(migrateResonance(migrateTracking(migrateEnvelopes(migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch)))))))))));
+      patch = migrateTypeTwo(migrateFreqMod(migrateResonance(migrateTracking(migrateEnvelopes(migrateLfos(migrateClocks(migrateTriggers(migrateSignals(migrateFilter(migrateStereo(migratePitch(patch))))))))))));
 
       // Clear existing
       engineRef.current.clear();

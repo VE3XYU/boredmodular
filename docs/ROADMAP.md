@@ -89,6 +89,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
 - [ ] What Matthew's own patches need, in this order:
   - [x] The filters' Freq modulation knobs up to x2
   - [x] The mod wheel, and the morph groups it moves, each with a knob in the top bar
+  - [x] Pitch and FM knobs follow the curve in the manual's graph, so a vibrato is as deep as it was set
   - [ ] Bypass on StereoChorus
   - [ ] An ordinary signal into a slave LFO's `Mst`
   - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard

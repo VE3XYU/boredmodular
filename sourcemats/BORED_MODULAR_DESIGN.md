@@ -34,7 +34,7 @@ Modulation inputs come in two bandwidth classes:
 
 ### Modulation Input Attenuator Types
 - **Type I (Linear):** Range 0-127. 0 = off, 64 = half, 127 = full. Used for pulse-width and general-purpose modulation.
-- **Type II (Exponential):** Range 0-127. Provides finer control at low modulation amounts (64 = less than half). Used for pitch and FM modulation.
+- **Type II (Exponential):** Range 0-127. Provides finer control at low modulation amounts (the manual's graph, page 33: 32 lets through about 0.01, 64 about 0.1, 100 about 0.4). Used for pitch and FM modulation.
 - **Type III (Amplified linear):** Range 0-127. 0 = off, 64 = unaffected, 127 = 2× amplification. Used for filter frequency modulation.
 
 #### Maximum modulation

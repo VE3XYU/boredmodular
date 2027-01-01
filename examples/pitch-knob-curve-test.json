@@ -1,0 +1,54 @@
+{
+  "_comment": "Test patch for the knobs beside pitch and FM inputs. It plays by itself, softly: one long note with an LFO on its pitch. Check: (1) the first Pitch knob on SpectralOsc is at 0.25, and the vibrato is gentle, less than a semitone each way; (2) turn it to 12 o'clock (0.50): about 6 semitones each way; (3) turn it all the way up: a siren over the whole range; (4) turn it to 0: a steady note.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 10,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "LFOA",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "speed": 90,
+        "range": "lo",
+        "kbt": 0
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "SpectralOsc",
+      "x": 20,
+      "y": 140,
+      "params": {
+        "coarse": -12,
+        "spectralShape": 0.4,
+        "kbt": "off",
+        "Pitch1Atten": 0.25
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "Output",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "level": 0.3
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Out",
+      "toId": "mod_2",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "InL"
+    }
+  ]
+}

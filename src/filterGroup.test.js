@@ -1,4 +1,5 @@
 import AudioEngine from "./AudioEngine";
+import { attenuatorPosition } from "./moduleDefs";
 import { BANK_FREQS, VOWELS, bandwidthToQ, eqGainDb, ladderDb, ladderFeedback } from "./filterCurves";
 import { migrateFilter } from "./patchMigration";
 import { knobPosition, knobValue } from "./modulePanels";
@@ -505,8 +506,8 @@ test("Freq shifts every peak by the same ratio; a cable does too, until it is pu
   engine.modules.get("ctl").outputs.Out.offset.value = 12 / 64;
   engine.connect("ctl", "Out", "m", "FreqMod");
   closeTo(VOWELS[1].formants.map((f) => f * 2));
-  engine.setParam("m", "FreqModAtten", 0.5);
-  closeTo(VOWELS[1].formants.map((f) => f * Math.pow(2, 3 / 12))); // Type II
+  engine.setParam("m", "FreqModAtten", attenuatorPosition(0.25));
+  closeTo(VOWELS[1].formants.map((f) => f * Math.pow(2, 3 / 12)));
   engine.disconnect("ctl", "Out", "m", "FreqMod");
   closeTo(VOWELS[1].formants);
 });
