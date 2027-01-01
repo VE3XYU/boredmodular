@@ -5,7 +5,7 @@
 // every module once, so what is done to one goes to its copy in each voice.
 
 import AudioEngine from "./AudioEngine";
-import { MORPH_TOP, linked, morphed, readMorphs } from "./morphs";
+import { MORPH_TOP, linked, morphEnd, morphed, readMorphs } from "./morphs";
 import { E4_NOTE } from "./units";
 import { createVoiceAllocator } from "./voiceAllocator";
 
@@ -23,10 +23,12 @@ class PolyEngine {
     this.lead = new AudioEngine({ hearsKeys: false });
     this.voices = [this.lead];
     this.onVoices = null; // told { requested, current } when they change
-    this.onMorphs = null; // told the groups that move something, when they change
+    this.onMorphs = null; // told the four groups, when they change
+    this.onMorphed = null; // told what to draw on the morphed controls; see _tellMarks
     this.onTurn = null; // told (id, param, value) when the mod wheel turns a knob
     this._morphs = NO_MORPHS;
     this._knobs = new Map(); // "id param" -> where a morphed knob itself stands
+    this._marks = new Map();
     this._requested = 1;
     this._shown = 0; // the voice whose lights and steps the canvas shows
     this._rest = []; // { note, velocity } of each voice, in MIDI's numbers; see restOn
@@ -86,6 +88,7 @@ class PolyEngine {
     if (!this._knobs.has(knob)) return;
     this._knobs.set(knob, this.lead.modules.get(id).params[key].value);
     this._morph(id, key);
+    this._tellMarks();
   }
   setMute(id, muted) { this._each((voice) => voice.setMute(id, muted)); }
   triggerEnvelopes() { this._each((voice) => voice.triggerEnvelopes()); }
@@ -180,11 +183,32 @@ class PolyEngine {
     });
   }
 
-  _tellMorphs() {
+  // For the top bar: where each group stands, and how many controls it moves.
+  get morphGroups() {
     const { groups, moves } = this._morphs;
-    this.onMorphs?.(groups
-      .map((g, group) => ({ group, ...g, moves: moves.filter((m) => m.group === group).length }))
-      .filter((g) => g.moves));
+    return groups.map((g, group) => ({ group, ...g, moves: moves.filter((m) => m.group === group).length }));
+  }
+
+  _tellMorphs() {
+    this.onMorphs?.(this.morphGroups);
+    this._tellMarks();
+  }
+
+  // Of each morphed control, by module and param: the value it has now, and where
+  // each of its morphs can take it. A module keeps its object while nothing in it
+  // changes, because the canvas draws it again when it gets another.
+  _tellMarks() {
+    const marks = new Map();
+    this._morphs.moves.forEach((move) => {
+      const { id, param: key, group } = move;
+      const param = this.lead.modules.get(id).params[key];
+      if (!marks.has(id)) marks.set(id, {});
+      const mark = (marks.get(id)[key] ??= { value: param.value, ends: [] });
+      mark.ends.push({ group, to: morphEnd(key, param, this._knobs.get(`${id} ${key}`), move) });
+    });
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    this._marks = new Map([...marks].map(([id, now]) => [id, same(this._marks.get(id), now) ? this._marks.get(id) : now]));
+    this.onMorphed?.(this._marks);
   }
 
   // Before another patch opens, which starts with one voice.

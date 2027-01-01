@@ -6,7 +6,7 @@ import { memo, useState } from "react";
 import { MODULE_DEFS, TOOLBAR_GROUPS } from "./moduleDefs";
 import { PANELS } from "./modulePanels";
 import { MORPH_TOP } from "./morphs";
-import { SvgKnob, startValueDrag } from "./PanelControls";
+import { MORPH_COLORS, SvgKnob, startValueDrag } from "./PanelControls";
 
 const FONT = "'Pixel Operator', 'DM Mono', monospace";
 const INK = "#111";
@@ -238,11 +238,9 @@ function Voices({ requested, current, onChange }) {
   );
 }
 
-// A knob for each morph group that moves something (v3.0, page 84). The box under
-// the original's names what is linked to it, which here can be the mod wheel.
-const MORPH_COLORS = ["#ff6b6b", "#5fd35f", "#6fa8ff", "#ffd24d"];
+// A knob for each of the four morph groups (v3.0, page 84). The box under the
+// original's names what is linked to it, which here can be the mod wheel.
 function MorphKnobs({ morphs, onMove }) {
-  if (!morphs.length) return null;
   return (
     <div role="group" aria-label="Morph groups" style={{ display: "flex", flexShrink: 0, marginLeft: "auto", padding: "0 6px 0 12px", color: INK, fontSize: 15, lineHeight: "15px", whiteSpace: "nowrap" }}>
       {morphs.map(({ group, at, wheel, moves }) => {
@@ -252,12 +250,12 @@ function MorphKnobs({ morphs, onMove }) {
           <div
             key={group}
             data-morph={group}
-            title={`${name} moves ${moves} ${moves === 1 ? "control" : "controls"}. Drag the knob up or down${wheel ? ", or use the mod wheel of a MIDI keyboard" : ""}`}
+            title={`${name} moves ${moves || "no"} ${moves === 1 ? "control" : "controls"} in this patch. Drag the knob up or down${wheel ? ", or use the mod wheel of a MIDI keyboard" : ""}`}
             style={{ display: "flex", alignItems: "center", marginLeft: 10 }}
           >
             <svg width={32} height={32} role="slider" aria-label={name} aria-valuemin={0} aria-valuemax={MORPH_TOP} aria-valuenow={Math.round(at)} style={{ display: "block", marginRight: 4 }}>
               <SvgKnob
-                x={16} y={16} r={13} name={name} param={param} color={MORPH_COLORS[group]}
+                x={16} y={16} r={13} name={name} param={param} face={MORPH_COLORS[group]}
                 onMouseDown={(e) => startValueDrag(e, { ...param, onChange: (value) => onMove(group, value) })}
               />
             </svg>

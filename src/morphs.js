@@ -63,10 +63,13 @@ function morphed(key, param, value, moves, groups) {
   return turn ? valueAt(key, param, placeOf(key, param, value) + turn) : value;
 }
 
+// Where a move takes a knob that stands at `value`, with its group all the way up.
+const morphEnd = (key, param, value, move) => morphed(key, param, value, [{ ...move, group: 0 }], [{ at: TOP }]);
+
 // Where the wheel puts a knob that is linked to it. `at` is 0 to 1.
 function linked({ param: key, from, to }, param, at) {
   const start = placeOf(key, param, from);
   return valueAt(key, param, start + at * (placeOf(key, param, to) - start));
 }
 
-export { TOP as MORPH_TOP, linked, morphed, readMorphs };
+export { TOP as MORPH_TOP, linked, morphEnd, morphed, readMorphs };

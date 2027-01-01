@@ -1,0 +1,250 @@
+{
+  "_comment": "Test patch for what the morph groups show. It plays by itself, softly. Check: (1) the top bar has four coloured knobs, Morph 1 to 4; (2) drag Morph 1 up, or push the mod wheel of a MIDI keyboard: on the red FM knob of SpectralOsc a dark pointer moves through the bright red slice, and the white one stays; (3) drag Morph 2 up: the same on the filter's Freq knob in green, while the picture of the filter stays as it is set; (4) turn that Freq knob itself: the slice goes along with it; (5) drag Morph 3 up: the blue Res knob turns down, and halfway the filter's 24 button lights up in blue instead of 12; (6) drag Morph 4 up: the yellow sliders of FilterBank show it on a thin bar; (7) Save, then Load: everything is as you left it.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 10,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "SpectralOsc",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "coarse": -12,
+        "spectralShape": 0.6,
+        "kbt": "on",
+        "fmDepth": 0
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "OscSlvC",
+      "x": 20,
+      "y": 230,
+      "params": {
+        "detune": 7
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "FilterE",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "frequency": 300,
+        "resonance": 70,
+        "slope": "12dB",
+        "kbt": 0
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "FilterBank",
+      "x": 290,
+      "y": 200,
+      "params": {
+        "band1": 0.5,
+        "band2": 0.5,
+        "band3": 0.5,
+        "band4": 0.5,
+        "band5": 0.5,
+        "band6": 0.5,
+        "band7": 0.5,
+        "band8": 0.5,
+        "band9": 0.5,
+        "band10": 0.5,
+        "band11": 0.5,
+        "band12": 0.5,
+        "band13": 0.5,
+        "band14": 0.5
+      }
+    },
+    {
+      "id": "mod_5",
+      "type": "Output",
+      "x": 560,
+      "y": 20,
+      "params": {
+        "level": 0.4
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Slv",
+      "toId": "mod_2",
+      "toPort": "Mst"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_1",
+      "toPort": "FMA"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_4",
+      "fromPort": "Out",
+      "toId": "mod_5",
+      "toPort": "InL"
+    }
+  ],
+  "morphs": {
+    "groups": [
+      {
+        "at": 0,
+        "wheel": true
+      },
+      {
+        "at": 0
+      },
+      {
+        "at": 0
+      },
+      {
+        "at": 0
+      }
+    ],
+    "moves": [
+      {
+        "group": 0,
+        "id": "mod_1",
+        "param": "fmDepth",
+        "from": 0,
+        "to": 1000
+      },
+      {
+        "group": 1,
+        "id": "mod_3",
+        "param": "frequency",
+        "from": 300,
+        "to": 6000
+      },
+      {
+        "group": 2,
+        "id": "mod_3",
+        "param": "resonance",
+        "from": 70,
+        "to": 10
+      },
+      {
+        "group": 2,
+        "id": "mod_3",
+        "param": "slope",
+        "from": "12dB",
+        "to": "24dB"
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band1",
+        "from": 0.5,
+        "to": 1
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band2",
+        "from": 0.5,
+        "to": 1
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band3",
+        "from": 0.5,
+        "to": 1
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band4",
+        "from": 0.5,
+        "to": 1
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band5",
+        "from": 0.5,
+        "to": 1
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band6",
+        "from": 0.5,
+        "to": 1
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band7",
+        "from": 0.5,
+        "to": 1
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band8",
+        "from": 0.5,
+        "to": 0
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band9",
+        "from": 0.5,
+        "to": 0
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band10",
+        "from": 0.5,
+        "to": 0
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band11",
+        "from": 0.5,
+        "to": 0
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band12",
+        "from": 0.5,
+        "to": 0
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band13",
+        "from": 0.5,
+        "to": 0
+      },
+      {
+        "group": 3,
+        "id": "mod_4",
+        "param": "band14",
+        "from": 0.5,
+        "to": 0
+      }
+    ],
+    "links": []
+  }
+}

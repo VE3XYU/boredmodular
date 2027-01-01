@@ -187,18 +187,31 @@ const wheel = (at) => act(() => app().keys.wheel("midi", at));
 const saved = () => JSON.parse(localStorage.getItem("bored-patch-1"));
 const savedParam = (type, key) => saved().modules.find((m) => m.type === type).params[key].value;
 
-test("a patch's morph groups get a knob each in the top bar, and others none", async () => {
-  await open(FILE, "drone.pch");
-  expect(morphKnobs()).toHaveLength(0);
+test("the top bar always has the four morph groups, and the patch moves them", async () => {
+  expect(morphText()).toEqual(["Morph 10", "Morph 20", "Morph 30", "Morph 40"]);
   await open(MORPHED, "lead.pch");
-  expect(morphText()).toEqual(["Morph 1Wheel 10", "Morph 20"]);
+  expect(morphText()).toEqual(["Morph 1Wheel 10", "Morph 20", "Morph 30", "Morph 40"]);
   expect(depth()).toBeCloseTo((1000 * 10) / 127);
   wheel(1);
   expect(morphText()[0]).toBe("Morph 1Wheel 127");
   expect(depth()).toBeCloseTo(1000);
   await click("Clear");
   await act(async () => { [...container.querySelectorAll(`[aria-label="Clear the canvas?"] div`)].filter((d) => !d.children.length).pop().click(); });
-  expect(morphKnobs()).toHaveLength(0);
+  expect(morphText()).toEqual(["Morph 10", "Morph 20", "Morph 30", "Morph 40"]);
+});
+
+test("a morphed knob shows its range, and moves with the wheel while its own setting stays", async () => {
+  await open(MORPHED, "lead.pch");
+  const osc = () => [...container.querySelectorAll("[data-module]")].find((m) => m.textContent.startsWith("SpectralOsc"));
+  const knob = () => osc().querySelector('[data-knob="fmDepth"]');
+  const pointer = () => Number(knob().querySelector("[data-morph-now]").getAttribute("data-morph-now"));
+  const setting = knob().querySelector("[data-setting]").getAttribute("transform");
+  expect(knob().querySelectorAll("[data-morph-range]")).toHaveLength(1);
+  expect(pointer()).toBeCloseTo(10 / 127);
+  wheel(1);
+  expect(pointer()).toBe(1);
+  expect(knob().querySelector("[data-setting]").getAttribute("transform")).toBe(setting);
+  expect(osc().querySelectorAll("[data-morph-now]")).toHaveLength(2); // one for each of its two morphs
 });
 
 test("a morph is turned by dragging its knob", async () => {

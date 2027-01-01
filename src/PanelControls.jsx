@@ -54,22 +54,55 @@ function startValueDrag(e, { min, max, value, taper, travel = 140, onChange, onE
   trackDrag(move, onEnd);
 }
 
+// ── Morph marks ─────────────────────────────────────────────────────────────
+// What a control shows of the morph groups that move it (v3.0 manual, page 41):
+// the group's colour, its range, and where the morph has the control now. `mark` is
+// { value, ends: [{ group, to }] } from PolyEngine, in values of the param.
+const MORPH_COLORS = ["#ff6b6b", "#5fd35f", "#6fa8ff", "#ffd24d"];
+const colorOf = (mark) => MORPH_COLORS[mark.ends[0].group];
+function placesOf(param, { value, ends }) {
+  const place = (v) => knobPosition({ ...param, value: v });
+  const from = place(param.value);
+  const ranges = ends.map(({ group, to }) => ({ color: MORPH_COLORS[group], from, to: place(to) }));
+  return { now: place(value), ranges: ranges.filter(({ to }) => to !== from) };
+}
+
+// The same along a line: up a slider, or along the bottom of a display. `at` gives
+// the rectangle between two places.
+function MorphBand({ param, mark, at }) {
+  const { now, ranges } = placesOf(param, mark);
+  return (
+    <g pointerEvents="none">
+      {ranges.map(({ color, from, to }) => (
+        <rect key={color} data-morph-range={`${from} ${to}`} {...at(Math.min(from, to), Math.max(from, to))} fill={color} />
+      ))}
+      <rect data-morph-now={now} {...at(now, now)} fill="#fff" stroke={INK} strokeWidth={0.5} />
+    </g>
+  );
+}
+
 // 0° points up; sweep -135° (7 o'clock) clockwise through 0° to +135° (5 o'clock).
 const MIN_ANGLE = -135;
 const MAX_ANGLE = 135;
+const angleAt = (place) => MIN_ANGLE + place * (MAX_ANGLE - MIN_ANGLE);
 
-function SvgKnob({ x, y, r, name, param, color, ...handlers }) {
-  const angle = MIN_ANGLE + knobPosition(param) * (MAX_ANGLE - MIN_ANGLE);
+// `face` colours the whole knob, as the original does with the morph groups and
+// with the knobs they move.
+function SvgKnob({ x, y, r, name, param, mark, face = mark && colorOf(mark), color = face, ...handlers }) {
+  const angle = angleAt(knobPosition(param));
   const at = (deg, radius) => {
     const rad = (deg * Math.PI) / 180;
     return [x + Math.sin(rad) * radius, y - Math.cos(rad) * radius];
   };
+  const arc = (from, to, radius) => {
+    const [x0, y0] = at(from, radius);
+    const [x1, y1] = at(to, radius);
+    return `${x0} ${y0}A${radius} ${radius} 0 ${Math.abs(to - from) > 180 ? 1 : 0} ${to > from ? 1 : 0} ${x1} ${y1}`;
+  };
   const arcR = r - 0.5;
-  const [tx0, ty0] = at(MIN_ANGLE, arcR);
-  const [tx1, ty1] = at(MAX_ANGLE, arcR);
-  const [fx, fy] = at(angle, arcR);
-  const [ix, iy] = at(angle, 2);
-  const [ox, oy] = at(angle, r - 3.5);
+  const faceR = r - 2;
+  const pointer = (deg) => ({ x1: x, y1: y - 2, x2: x, y2: y - r + 3.5, transform: `rotate(${deg} ${x} ${y})`, strokeWidth: 1.75, strokeLinecap: "round" });
+  const morph = mark && placesOf(param, mark);
 
   return (
     <g
@@ -78,29 +111,34 @@ function SvgKnob({ x, y, r, name, param, color, ...handlers }) {
       style={{ cursor: "ns-resize" }}
     >
       <circle cx={x} cy={y} r={r + 2} fill="transparent" />
-      <circle cx={x} cy={y} r={r - 2} fill="#2a2a2e" stroke="#161618" strokeWidth={1} />
-      <path d={`M${tx0} ${ty0}A${arcR} ${arcR} 0 1 1 ${tx1} ${ty1}`} stroke="#333" strokeWidth={1.5} fill="none" />
-      <path
-        d={`M${tx0} ${ty0}A${arcR} ${arcR} 0 ${angle - MIN_ANGLE > 180 ? 1 : 0} 1 ${fx} ${fy}`}
-        stroke={color}
-        strokeWidth={1.5}
-        fill="none"
-      />
-      <line x1={ix} y1={iy} x2={ox} y2={oy} stroke="#eee" strokeWidth={1.75} strokeLinecap="round" />
+      <circle cx={x} cy={y} r={faceR} fill="#2a2a2e" stroke="#161618" strokeWidth={1} />
+      {face && <circle cx={x} cy={y} r={faceR} fill={face} fillOpacity={0.45} />}
+      {morph?.ranges.map((range) => (
+        <path key={range.color} data-morph-range={`${range.from} ${range.to}`} d={`M${x} ${y}L${arc(angleAt(range.from), angleAt(range.to), faceR)}Z`} fill={range.color} />
+      ))}
+      <path d={`M${arc(MIN_ANGLE, MAX_ANGLE, arcR)}`} stroke="#333" strokeWidth={1.5} fill="none" />
+      <path d={`M${arc(MIN_ANGLE, angle, arcR)}`} stroke={mark ? face : color} strokeWidth={1.5} fill="none" />
+      {morph && <line data-morph-now={morph.now} {...pointer(angleAt(morph.now))} stroke={INK} />}
+      <line data-setting {...pointer(angle)} stroke="#eee" />
     </g>
   );
 }
 
 const THUMB_H = 5;
 
-function PanelSlider({ x, y, w, h, name, param, color, ...handlers }) {
-  const top = y + (h - THUMB_H) * (1 - knobPosition(param));
+function PanelSlider({ x, y, w, h, name, param, mark, color, ...handlers }) {
+  const topAt = (place) => y + (h - THUMB_H) * (1 - place);
+  const top = topAt(knobPosition(param));
+  const fill = mark ? colorOf(mark) : color;
   return (
     <g data-slider={name} {...handlers} style={{ cursor: "ns-resize" }}>
-      <rect x={x} y={y} width={w} height={h} fill="#1a1a1e" stroke="#333" strokeWidth={0.5} />
-      <rect x={x + 1} y={top + THUMB_H} width={w - 2} height={Math.max(0, y + h - top - THUMB_H - 0.5)} fill={color} opacity={0.35} />
+      <rect x={x} y={y} width={w} height={h} fill="#1a1a1e" stroke={mark ? fill : "#333"} strokeWidth={mark ? 1 : 0.5} />
+      <rect x={x + 1} y={top + THUMB_H} width={w - 2} height={Math.max(0, y + h - top - THUMB_H - 0.5)} fill={fill} opacity={0.35} />
       <rect x={x + 0.5} y={top} width={w - 1} height={THUMB_H} fill="#c4c4c4" stroke="#444" strokeWidth={0.5} />
       <path d={`M${x + 1.5} ${top + THUMB_H / 2}h${w - 3}`} stroke={INK} strokeWidth={1} />
+      {mark && (
+        <MorphBand param={param} mark={mark} at={(low, high) => ({ x: x + w / 2 - 1.5, width: 3, y: topAt(high) + THUMB_H / 2 - 1, height: topAt(low) - topAt(high) + 2 })} />
+      )}
     </g>
   );
 }
@@ -116,13 +154,17 @@ function ResetMark({ x, y, atPreset, onReset }) {
   );
 }
 
-function LcdDisplay({ x, y, w, h, text, onMouseDown, onDoubleClick }) {
+// With `param` and `mark`: the display of a control that has no knob.
+function LcdDisplay({ x, y, w, h, text, param, mark, onMouseDown, onDoubleClick }) {
   return (
     <g style={{ cursor: onMouseDown ? "ns-resize" : "default" }} onMouseDown={onMouseDown} onDoubleClick={onDoubleClick}>
-      <rect x={x} y={y} width={w} height={h} fill="#1a3a6a" stroke="#0a1f3a" strokeWidth={0.5} />
+      <rect x={x} y={y} width={w} height={h} fill="#1a3a6a" stroke={mark ? colorOf(mark) : "#0a1f3a"} strokeWidth={mark ? 1 : 0.5} />
       <text x={x + w / 2} y={y + h - 3} textAnchor="middle" fill="#a8e0f5" fontSize={12} fontFamily={FONT} pointerEvents="none">
         {text}
       </text>
+      {mark && (
+        <MorphBand param={param} mark={mark} at={(low, high) => ({ x: x + low * (w - 2), width: (high - low) * (w - 2) + 2, y: y + h - 2, height: 2 })} />
+      )}
     </g>
   );
 }
@@ -139,11 +181,24 @@ function ValueBubble({ knob, text }) {
   );
 }
 
-function PanelButton({ x, y, w, h, on, text, glyph, title, onColor = "#d3ecf6", onClick }) {
+// A selector's button also takes its `value` and `param`, for the marks of a morph: those
+// in its range have the group's colour, and the one it is on now is lit in it. A `toggle`,
+// which is on or off, is lit in it while the morph has it the other way.
+function buttonMarks({ value, toggle, param, mark }) {
+  if (!mark) return {};
+  const { options } = param;
+  const place = (v) => options.indexOf(v);
+  const reached = [param.value, ...mark.ends.map(({ to }) => to)].map(place);
+  const inRange = place(value) >= Math.min(...reached) && place(value) <= Math.max(...reached);
+  const moved = mark.value !== param.value && (toggle || mark.value === value);
+  return { frame: inRange ? colorOf(mark) : undefined, lit: moved ? colorOf(mark) : undefined };
+}
+function PanelButton({ x, y, w, h, on, text, glyph, title, onColor = "#d3ecf6", toggle, value, param, mark, onClick }) {
+  const { frame, lit } = buttonMarks({ value, toggle, param, mark });
   return (
     <g onMouseDown={stop} onClick={onClick} style={{ cursor: "pointer" }}>
       {title && <title>{title}</title>}
-      <rect x={x + 0.5} y={y + 0.5} width={w - 1} height={h - 1} fill={on ? onColor : "#7f8583"} stroke="#2a2a2a" strokeWidth={1} />
+      <rect x={x + 0.5} y={y + 0.5} width={w - 1} height={h - 1} fill={lit || (on ? onColor : "#7f8583")} stroke={frame || "#2a2a2a"} strokeWidth={frame ? 2 : 1} />
       <path
         d={`M${x + 1.5} ${y + h - 1.5}V${y + 1.5}H${x + w - 1.5}`}
         stroke={on ? "#000" : "#fff"}
@@ -188,17 +243,19 @@ function ArrowPair({ x, y, w, h, dir, onStep }) {
   );
 }
 
-function PanelSelect({ x, y, w, h, param, onChange }) {
+function PanelSelect({ x, y, w, h, param, mark, onChange }) {
   return (
     <foreignObject x={x} y={y} width={w} height={h}>
       <select
+        title={mark && `Morph ${mark.ends[0].group + 1} has it at ${mark.value}`}
         style={{
           display: "block",
           width: "100%",
           height: "100%",
           background: INK,
           color: "#ddd",
-          border: "none",
+          border: mark ? `1px solid ${colorOf(mark)}` : "none",
+          boxSizing: "border-box",
           borderRadius: 0,
           fontSize: LABEL_FONT,
           fontFamily: FONT,
@@ -647,6 +704,7 @@ const PanelFace = memo(function PanelFace({ layout, color, name }) {
 });
 
 export {
+  MORPH_COLORS,
   ArrowPair,
   EdgeArrow,
   FONT,
