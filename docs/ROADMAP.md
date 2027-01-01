@@ -91,7 +91,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
   - [x] The mod wheel, and the morph groups it moves, each with a knob in the top bar
   - [x] Pitch and FM knobs follow the curve in the manual's graph, so a vibrato is as deep as it was set
   - [x] SpectralOsc peaks at full level, like the other oscillators, wherever its shape stands
-  - [ ] Bypass on StereoChorus
+  - [x] Bypass on StereoChorus
   - [ ] An ordinary signal into a slave LFO's `Mst`
   - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard
 - [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
@@ -117,7 +117,7 @@ How many of 719 public patches meet each gap (counted on 2026-12-30):
 | 33 | ShortDelay always mixes in the dry sound; its fixed output |
 | 18 | Vocoder |
 | 15 | X-Fade has no knob for its modulation |
-| 11 | Bypass on StereoChorus and FilterE |
+| 11 | Bypass on FilterE (counted together with StereoChorus, which has its button now) |
 
 Rarer ones: FormantOsc has 5 vowels instead of 127 timbres and no timbre input, PatternGen has patterns of its own, PercOsc's decay times are our estimate, OscSineBank's partials reach 5 octaves, and OscB has no pulse width.
 
@@ -138,7 +138,7 @@ Checked against the code on 2026-12-29. A gap is work to do, not a decision to d
 - OscB: pulse-width input. FormantOsc: timbre input.
 - ShortDelay: fixed 2.65 ms output.
 - Panner: separate L and R outputs. Mixer8: -6 dB button and level light. OscSineBank: a mute per partial.
-- Bypass button on Chorus and FilterE. Presets on DrumSynth.
+- Bypass button on FilterE. Presets on DrumSynth.
 - Sequencers: `Snc`, `Link` (chains up to 128 steps), Loop, Clr; `Gclk`, Record and Stop/Go on the note sequencers; Rnd on CtrlSeq and NoteSeqB; Uni on CtrlSeq; Trigger/Gate mode on EventSeq; zoom on NoteSeqB.
 
 **Ranges and behaviour**

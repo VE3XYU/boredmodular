@@ -148,6 +148,12 @@ test("M mutes the module", () => {
 
 // ─── Cables ─────────────────────────────────────────────────────────────────
 
+test("StereoChorus opens with its B as it was set, and says nothing of it", () => {
+  const chorus = (b) => one(94, [30, 50, b]);
+  expect([0, 1].map((b) => chorus(b).params.bypass)).toEqual(["off", "on"]);
+  expect(differences(chorus(1).report)).not.toMatch(/Bypass/);
+});
+
 test("a chain of inputs is wired to the output it leads back to", () => {
   const modules = [[1, 97], [2, 12], [3, 13], [4, 12], [5, 19]];
   const { patch, report } = readPch(pch({
@@ -251,7 +257,7 @@ test("everything left out is named", () => {
 });
 
 test("the same difference on several modules is said once, with a count", () => {
-  const { report } = readPch(pch({ modules: [1, 2, 3].map((id) => [id, 94, 0, id, [64, 64, 1]]) }));
+  const { report } = readPch(pch({ modules: [1, 2, 3].map((id) => [id, 51, 0, id * 10, [0, 0, 0, 60, 0, 0, 0, 0, 0, 1], [0]]) }));
   expect(report.differences.filter((d) => /[Bb]ypass/.test(d))).toEqual([expect.stringMatching(/3 modules/)]);
 });
 
