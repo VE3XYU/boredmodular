@@ -10,7 +10,7 @@ import { createMidiClock } from "./midiClock";
 import { createAudioInput } from "./audioInput";
 import { ENVELOPE_TIMES } from "./envelopeTimes";
 import { EXPANDER_OFF, THRESHOLD_OFF } from "./dynamics";
-import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain } from "./shaping";
+import { QUANTIZER_OFF, driveBend, driveBlend, driveGain, fold, quantize, wrapGain, PARTIALS, rolloff, spectralPeak } from "./shaping";
 
 const PITCH_LIMIT = 1; // 64 semitones, all pitch inputs together (manual, page 36)
 const SLAVE_LIMIT = 16; // a slave goes wherever its master does
@@ -489,7 +489,6 @@ class AudioEngine {
 
   _createSpectralOsc(id) {
     const ctx = this.ctx;
-    const PARTIAL_COUNT = 8;
     const output = ctx.createGain();
     output.gain.value = 0.5;
 
@@ -499,13 +498,25 @@ class AudioEngine {
     const fmGain = ctx.createGain();
     fmGain.gain.value = 0;
 
-    // Upper-partials bus: partials 2..N feed here, gain set by spectralShape and modulated by ShapeMod
-    const partialBus = ctx.createGain();
-    partialBus.gain.value = 0.4;
-    partialBus.connect(output);
+    // Knob and ShapeMod together set how much of the upper partials gets in (the
+    // bus), and turn the sum down so that it always peaks at full level.
+    const shape = this._amount(0.4);
+    const sum = this._gain(0);
+    sum.connect(output);
+    const partialBus = this._gain(0);
+    partialBus.connect(sum);
+    const amount = this._amountTo(shape, (k) => k);
+    amount.connect(partialBus.gain);
+    const trims = ["all", "odd"].map((mode) => {
+      const trim = this._amountTo(shape, (k) => 1 / spectralPeak(k, mode));
+      const chosen = this._gain(0);
+      trim.connect(chosen);
+      chosen.connect(sum.gain);
+      return { mode, trim, chosen };
+    });
 
     const partials = [];
-    for (let i = 0; i < PARTIAL_COUNT; i++) {
+    for (let i = 0; i < PARTIALS; i++) {
       const osc = ctx.createOscillator();
       osc.type = "sine";
       osc.frequency.value = 0;
@@ -520,31 +531,29 @@ class AudioEngine {
       partialFmGain.connect(osc.frequency);
       const g = ctx.createGain();
       // Per-partial rolloff stays constant; shapeBus gates them collectively
-      const rolloff = i === 0 ? 1 : 1 / Math.sqrt(i + 1);
-      g.gain.value = rolloff;
+      g.gain.value = rolloff(i + 1);
       osc.connect(g);
-      // Fundamental routes direct to output; upper partials route through shape bus
-      g.connect(i === 0 ? output : partialBus);
+      // Fundamental routes direct to the sum; upper partials route through shape bus
+      g.connect(i === 0 ? sum : partialBus);
       osc.start();
-      partials.push({ osc, gain: g, partialFreqSrc, partialFmGain, rolloff });
+      partials.push({ osc, gain: g, partialFreqSrc, partialFmGain });
     }
 
     const mod = {
       id, type: "SpectralOsc", node: partials[0].osc, outputNode: output,
       outputs: { Out: output, Slv: pitch.slv },
-      inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FMA: fmGain, ShapeMod: partialBus.gain },
-      _nodes: [output, ...pitch.nodes, kbt, fmGain, partialBus,
+      inputs: { Pitch1: pitch.node, Pitch2: pitch.node, FMA: fmGain, ShapeMod: shape.offset },
+      _nodes: [output, ...pitch.nodes, kbt, fmGain, shape, sum, partialBus, amount, ...trims.flatMap((t) => [t.trim, t.chosen]),
         ...partials.flatMap(p => [p.osc, p.gain, p.partialFreqSrc, p.partialFmGain])],
       ...this._tuning(pitch),
       _kbt: kbt,
       _partials: partials,
-      _partialBus: partialBus,
       params: {
         frequency: { value: E4_FREQ, min: 20, max: 8000, label: "Freq" },
         coarse: { value: 0, min: -24, max: 24, label: "Coarse" },
         fine: { value: 0, min: -100, max: 100, label: "Fine" },
         kbt: { value: "on", options: ["off", "on"], label: "KBT" },
-        spectralShape: { value: 0.4, min: 0, max: 1, audioParam: partialBus.gain, label: "Shape" },
+        spectralShape: { value: 0.4, min: 0, max: 1, audioParam: shape.offset, label: "Shape" },
         partialsMode: { value: "all", options: ["all", "odd"], label: "Parts" },
         fmDepth: { value: 0, min: 0, max: 1000, audioParam: fmGain.gain, label: "FM Dep", curve: "II" },
         level: { value: 0.5, min: 0, max: 1, audioParam: output.gain, label: "Level" },
@@ -556,9 +565,10 @@ class AudioEngine {
       for (let i = 0; i < partials.length; i++) {
         const harmonicNum = i + 1;
         const isEven = harmonicNum % 2 === 0;
-        const target = (oddOnly && isEven) ? 0 : partials[i].rolloff;
+        const target = (oddOnly && isEven) ? 0 : rolloff(harmonicNum);
         partials[i].gain.gain.setValueAtTime(target, now);
       }
+      trims.forEach(({ mode, chosen }) => chosen.gain.setValueAtTime(mode === (oddOnly ? "odd" : "all") ? 1 : 0, now));
     };
     mod._recalcSpectralGains();
     return mod;

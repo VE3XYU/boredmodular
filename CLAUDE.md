@@ -234,6 +234,7 @@ Both run in the audio engine and only know what arrives at their inputs. No page
 - `Diode`: `mode` sets the mix of the signal and its absolute value (`DIODE_MIX`)
 - `InvLevShift`: `inv` and `range` set one gain and one bias
 - `KeyQuant`: the note buttons → one bit each in `keys`; `NoteScaler`: `span` → gain; `ControlMixer`: `lin`, `inv` and level → one gain per input
+- `SpectralOsc`: `partialsMode` picks the partials and the trim that goes with them, so the sum peaks at full level (`spectralPeak`)
 - `FormantOsc`: vowel → formant filter freqs, timbre → interpolation
 - Anything with `_baseFreq` (oscillators, slaves, drums, filters, LFOA): every change → `_retune`
 - `OscSineBank`: per-partial tune/fine → the gain that sets its ratio to the master

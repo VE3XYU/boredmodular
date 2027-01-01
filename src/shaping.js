@@ -49,4 +49,29 @@ function wrapLine(amount) {
   return xs.map((x) => [x, fold(x * gain)]);
 }
 
-export { QUANTIZER_OFF, clipLine, driveBend, driveBlend, driveGain, fold, overdriveLine, quantize, wrapGain, wrapLine };
+// ─── SpectralOsc ────────────────────────────────────────────────────────────
+
+const PARTIALS = 8;
+const PEAK_STEPS = 64; // the peak is worked out at this many shapes, and read between them
+const rolloff = (n) => 1 / Math.sqrt(n);
+
+// How high the wave reaches with every partial above the first at `shape`.
+function findPeak(shape, oddOnly) {
+  const points = 1024;
+  let peak = 1; // the first partial alone
+  for (let i = 0; i < points; i++) {
+    let sum = 0;
+    for (let n = 1; n <= PARTIALS; n += oddOnly ? 2 : 1) sum += (n === 1 ? 1 : shape) * rolloff(n) * Math.sin((2 * Math.PI * n * i) / points);
+    peak = Math.max(peak, Math.abs(sum));
+  }
+  return peak;
+}
+const peaks = {};
+function spectralPeak(shape, mode) {
+  peaks[mode] = peaks[mode] || Array.from({ length: PEAK_STEPS + 1 }, (_, i) => findPeak(i / PEAK_STEPS, mode === "odd"));
+  const at = shape * PEAK_STEPS;
+  const low = Math.min(PEAK_STEPS - 1, Math.floor(at));
+  return peaks[mode][low] + (at - low) * (peaks[mode][low + 1] - peaks[mode][low]);
+}
+
+export { QUANTIZER_OFF, clipLine, driveBend, driveBlend, driveGain, fold, overdriveLine, quantize, wrapGain, wrapLine, PARTIALS, rolloff, spectralPeak };
