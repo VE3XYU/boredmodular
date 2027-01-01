@@ -70,8 +70,8 @@ function parse(text) {
     if (body.trim()) file.used.add(name);
     if (name === "Header") {
       const line = body.split("\n").find((l) => /^\s*-?\d[\d\s-]*$/.test(l));
-      const [keyLow, keyHigh, velocityLow, velocityHigh, bend, portamento, , voices, , octave] = numbers(line || "", name);
-      file.header = { keyLow, keyHigh, velocityLow, velocityHigh, bend, portamento, voices, octave };
+      const [keyLow, keyHigh, velocityLow, velocityHigh, bend, portamento, auto, voices, , octave] = numbers(line || "", name);
+      file.header = { keyLow, keyHigh, velocityLow, velocityHigh, bend, portamento, auto, voices, octave };
     }
     if (name === "CurrentNoteDump") file.notes = numbers(body, name);
     if (name === "MorphMapDump") {
@@ -292,14 +292,12 @@ function readPch(text) {
   say(total("unfed"), `${count(total("unfed"), "cable")} left out, because no output feeds ${total("unfed") === 1 ? "it" : "them"}`);
   const keyboards = modules.filter((m) => m.type === "Keyboard");
   if (header) {
-    const { bend, portamento, octave } = header;
-    say(portamento > 0, "The patch's own portamento is not here");
+    const { bend, octave } = header;
     say(Object.entries(PLAIN_HEADER).some(([key, v]) => header[key] !== undefined && header[key] !== v), "The patch's key range and velocity range are not here: every key plays");
     keyboards.forEach((m) => {
       if (Number.isFinite(bend)) m.params.bend = Math.max(0, Math.min(24, bend));
       if (Number.isFinite(octave)) m.params.octave = Math.max(-2, Math.min(2, octave - 2));
     });
-    say(!keyboards.length && Number.isFinite(bend) && bend !== 2, `The pitch wheel's range is 2 semitones without a Keyboard, and the patch has ${bend}`);
     say(!keyboards.length && Number.isFinite(octave) && octave !== 2, "The patch's octave shift needs a Keyboard here");
   }
   say(common, voices > 1
@@ -324,6 +322,8 @@ function readPch(text) {
       ...(rest.length && rest.flat().every((n) => n >= 0 && n <= 127)
         ? { restNotes: rest.map(([note]) => note), restVelocities: rest.map(([, velocity]) => velocity) } : {}),
       ...(morphs ? { morphs } : {}),
+      ...(header?.portamento > 0 ? { portamento: { time: header.portamento, auto: header.auto === 1 } } : {}),
+      ...(!keyboards.length && Number.isFinite(header?.bend) && header.bend !== 2 ? { bendRange: header.bend } : {}),
       modules,
       connections,
     },

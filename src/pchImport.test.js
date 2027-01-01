@@ -239,13 +239,13 @@ test("everything left out is named", () => {
     { modules: [[1, VOCODER], [2, 51, 0, 9, [2, 1, 127, 60, 64, 0, 0, 1, 0, 1]], [3, 250], [4, 1]], cables: [cable(2, 2, 1, 0)] },
     {
       common: { modules: [[1, 4]] },
-      header: HEADER.map((v, i) => ({ 0: 36, 5: 40, 7: 3 }[i] ?? v)),
+      header: HEADER.map((v, i) => ({ 0: 36, 7: 3 }[i] ?? v)),
       more: section("MorphMapDump", ["10 2 0 0", "1 2 9 0 1"]) + section("KnobMapDump", ["1 2 3 0"]) + section("CtrlMapDump", ["1 2 3 14"]),
     },
   ));
   expect(patch.modules.map((m) => m.type)).toEqual(["FilterE", "Keyboard", "Output"]);
   const said = differences(report);
-  [/Vocoder/, /unknown.*250/i, /FilterE.*[Bb]ypass/, /3 voices/, /[Mm]orph/, /common area/i, /[Pp]ortamento/, /key range/i, /knob/i, /controller/i]
+  [/Vocoder/, /unknown.*250/i, /FilterE.*[Bb]ypass/, /3 voices/, /[Mm]orph/, /common area/i, /key range/i, /knob/i, /controller/i]
     .forEach((line) => expect(said).toMatch(line));
   expect(report.modules).toBe(3);
 });
@@ -330,6 +330,17 @@ test("the patch is marked as current, starts on the first saved note, and takes 
   expect(patch).toMatchObject({ pitchVersion: PITCH_VERSION, signalVersion: SIGNAL_VERSION, layoutVersion: 2, restNotes: [48], restVelocities: [41] });
   expect(patch.voices).toBeUndefined();
   expect(patch.modules[0].params.bend).toBe(12);
+});
+
+test("the patch's portamento comes along, and its bend range where no Keyboard has it", () => {
+  const header = (bend, time, auto) => HEADER.map((v, i) => ({ 4: bend, 5: time, 6: auto }[i] ?? v));
+  const OSC = [1, 97, 0, 0, [64, 64, 1, 0, 0]];
+  const read = (...set) => readPch(pch({ modules: [OSC] }, { header: header(...set) }));
+  expect(read(7, 33, 1).patch).toMatchObject({ portamento: { time: 33, auto: true }, bendRange: 7 });
+  expect(read(7, 33, 0).patch.portamento).toEqual({ time: 33, auto: false });
+  expect(read(7, 33, 1).report.differences).toEqual([]);
+  expect(read(2, 0, 0).patch).not.toHaveProperty("portamento");
+  expect(read(2, 0, 0).patch).not.toHaveProperty("bendRange");
 });
 
 // The first saved note is one too many: in the public patches it repeats another.

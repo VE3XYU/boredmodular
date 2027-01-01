@@ -47,7 +47,8 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **Compressor and Expander in stereo:** the louder side sets the gain of both. The manual says the meter shows the sum of the two.
 - **Phaser:** its LFO is a sine, and full Depth sweeps the whole range of Center Freq. Spread puts up to about 1.1 octaves between notches; at 12 o'clock it is as pictured. How sharp the notches are and how strong the feedback gets are ours too.
 - **Release velocity:** keys that do not measure it, such as the computer's, give 64 of 127, which is MIDI's stand-in.
-- **Bend:** starts at 2 semitones. The manual gives the range, 0 to 24, and pictures 1. In a patch without a Keyboard the pitch wheel moves KBT by 2 semitones too.
+- **Bend:** starts at 2 semitones. The manual gives the range, 0 to 24, and pictures 1. In a patch without a Keyboard the pitch wheel moves KBT by 2 semitones too, or by what its `.pch` file says; the original's Bend r. box in the toolbar is not here.
+- **Porta in the top bar:** the manual gives no times, so 1 to 127 cover those of the Portamento modules, by ratio. It slides KBT and the Keyboard's Note, not KeyboardPatch's.
 - **KeybSplit:** Lower and Upper start at C-1 and G9, so a new one passes every note. The picture has E4 for both. The limits always apply, so a note bent past one of them ends.
 - **KeyboardPatch:** letting go of the newest key while others are down leaves the note where it is. The pitch wheel does not move it.
 - **MIDIGlobal:** its settings are synth-wide in the original; ours are in the strip and saved with the patch. While a MIDI device is stopped but still sends its clock, `Clock` goes on and `Sync` waits. With several devices, the first to send a clock leads until another one starts.
@@ -93,7 +94,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
   - [x] SpectralOsc peaks at full level, like the other oscillators, wherever its shape stands
   - [ ] Bypass on StereoChorus
   - [ ] An ordinary signal into a slave LFO's `Mst`
-  - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard
+  - [x] The patch's own portamento, and the pitch wheel's range without a Keyboard
 - [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
 - [x] Several voices at once: a copy of the patch for each, with the number in the top bar, and Mono on the LFOs
 - [x] Get current notes (manual, page 67): saving a patch keeps the last note of each voice, so that a drone opens on them. No button: the original did it on its own when a patch was stored in the synth

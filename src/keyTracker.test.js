@@ -10,7 +10,7 @@ const heard = () => events.splice(0).map((e) => [e.type, e.source, e.note]);
 
 test("a key says how hard it was hit, and how fast it was let go", () => {
   keys.down("midi:a:0", 60, { velocity: 0.5, exact: true });
-  expect(events.splice(0)).toEqual([{ type: "on", source: "midi:a:0", note: 60, velocity: 0.5, exact: true, target: undefined }]);
+  expect(events.splice(0)).toEqual([{ type: "on", source: "midi:a:0", note: 60, velocity: 0.5, exact: true, target: undefined, legato: false }]);
   keys.up("midi:a:0", 60, 0.25);
   expect(events).toEqual([{ type: "up", source: "midi:a:0", note: 60, release: 0.25 }, { type: "off", source: "midi:a:0", note: 60 }]);
 });

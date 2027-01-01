@@ -87,6 +87,8 @@ class AudioEngine {
     this._keyboard = null; // a ConstantSource: the last note played, for KBT
     this._keyboardBend = null; // a ConstantSource: the pitch wheel, for KBT
     this._keyboardId = null; // the Keyboard it came from
+    this.bendRange = lead?.bendRange ?? BEND_SEMITONES; // of KBT without a Keyboard
+    this.glide = { seconds: 0, auto: false }; // from key to key (portamento.js)
     this._gates = new WeakMap(); // gate source -> { level, at }, its last change
     this.keys = lead ? lead.keys : createKeyTracker();
     if (hearsKeys) this.keys.listen((event) => this.onKey(event));
@@ -1407,9 +1409,22 @@ class AudioEngine {
     return this._keyboard;
   }
 
-  _trackKeyboard(id, signal) {
+  _trackKeyboard(id, signal, key) {
     this._keyboardId = id;
-    this._keyboardSignal().offset.setValueAtTime(signal, this.ctx.currentTime);
+    this._toNote(this._keyboardSignal().offset, signal, key);
+    this._updateBend();
+  }
+
+  // To the note of a key, at once or by the patch's portamento. It slows down
+  // towards the note like the Portamento modules, 99% there in the time set.
+  _toNote(offset, signal, key) {
+    const { seconds, auto } = this.glide;
+    if (key && seconds && (!auto || key.legato)) offset.setTargetAtTime(signal, this.ctx.currentTime, seconds / Math.log(100));
+    else offset.setValueAtTime(signal, this.ctx.currentTime);
+  }
+
+  setBendRange(semitones) {
+    this.bendRange = semitones;
     this._updateBend();
   }
 
@@ -1436,7 +1451,7 @@ class AudioEngine {
     const heard = event.type === "on" ? { ...event, note: this.heardNote(event) } : event;
     // A Keyboard passes on what KBT hears (playNote). A patch does not need one.
     if (plays && this.ctx && event.type === "on" && ![...this.modules.values()].some((mod) => mod.type === "Keyboard")) {
-      this._trackKeyboard(null, noteSignal(heard.note));
+      this._trackKeyboard(null, noteSignal(heard.note), event);
     }
     this.modules.forEach((mod) => {
       mod.hearKey?.(heard, `${event.source} ${event.note}`);
@@ -1478,12 +1493,12 @@ class AudioEngine {
   // The pitch wheel moves Note on every Keyboard, each by its own Bend, and KBT
   // by that of the Keyboard played last. Before any key it is the first one's
   // that is not muted, so that the wheel works over a sequencer. Without a
-  // Keyboard it is what a new one would have.
+  // Keyboard it is the patch's own range.
   _updateBend() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const keyboards = [...this.modules.values()].filter((mod) => mod.type === "Keyboard");
-    const reach = (mod) => (this.keys.bendValue * (mod ? mod.params.bend.value : BEND_SEMITONES)) / 64;
+    const reach = (mod) => (this.keys.bendValue * (mod ? mod.params.bend.value : this.bendRange)) / 64;
     keyboards.forEach((mod) => mod._bend.offset.setValueAtTime(reach(mod), now));
     if (!this._keyboardBend) return;
     const played = this.modules.get(this._keyboardId) || keyboards.find((mod) => !mod._muted);
@@ -3159,14 +3174,14 @@ class AudioEngine {
       // Mute silences the outputs where they are patched. KBT has no cable, so
       // it has to look for itself.
       // An `exact` note, from MIDI, is not moved by Oct.
-      playNote: (midiNote, { source = "keys", velocity = 0.8, exact = false } = {}) => {
+      playNote: (midiNote, { source = "keys", velocity = 0.8, exact = false, legato = false } = {}) => {
         const signal = noteSignal(midiNote + (exact ? 0 : kbd.params.octave.value * 12));
         const now = this.ctx.currentTime;
-        noteOut.offset.setValueAtTime(signal, now);
+        this._toNote(noteOut.offset, signal, { legato });
         velOut.offset.setValueAtTime(velocity, now);
         this._strikeGate(gateOut); // every key starts the envelopes
         kbd._current = { note: midiNote, source };
-        if (!kbd._muted) this._trackKeyboard(id, signal);
+        if (!kbd._muted) this._trackKeyboard(id, signal, { legato });
       },
       // The key goes up. The note may last longer, while the pedal is down.
       keyUp: (midiNote, { source, release }) => {

@@ -5,6 +5,7 @@
 // every module once, so what is done to one goes to its copy in each voice.
 
 import AudioEngine from "./AudioEngine";
+import { NO_PORTAMENTO, portamentoTime, readPortamento } from "./portamento";
 import { MORPH_TOP, linked, morphed, readMorphs } from "./morphs";
 import { E4_NOTE } from "./units";
 import { createVoiceAllocator } from "./voiceAllocator";
@@ -15,6 +16,7 @@ const MAX_VOICES = 32;
 const MODULE_COPIES = 200;
 
 const UNPLAYED = { note: E4_NOTE, velocity: 0 };
+const BEND_RANGE = { usual: 2, top: 24 }; // semitones
 const NO_MORPHS = readMorphs(null, new Map());
 const midi = (v) => Math.max(0, Math.min(127, Math.round(v)));
 
@@ -24,9 +26,11 @@ class PolyEngine {
     this.voices = [this.lead];
     this.onVoices = null; // told { requested, current } when they change
     this.onMorphs = null; // told the groups that move something, when they change
+    this.onPortamento = null; // told { time, auto } when it changes
     this.onTurn = null; // told (id, param, value) when the mod wheel turns a knob
     this._morphs = NO_MORPHS;
     this._knobs = new Map(); // "id param" -> where a morphed knob itself stands
+    this.portamento = NO_PORTAMENTO;
     this._requested = 1;
     this._shown = 0; // the voice whose lights and steps the canvas shows
     this._rest = []; // { note, velocity } of each voice, in MIDI's numbers; see restOn
@@ -126,6 +130,34 @@ class PolyEngine {
     return { restNotes: rest.map((r) => r.note), restVelocities: rest.map((r) => r.velocity) };
   }
 
+  // ── The patch's portamento and bend range ────────────────────────────────
+
+  setPortamento(saved) {
+    this.portamento = readPortamento(saved);
+    this._updateGlide();
+    this.onPortamento?.(this.portamento);
+  }
+
+  // Only a patch that asks for one voice slides (v3.0, page 58).
+  _updateGlide() {
+    const { time, auto } = this.portamento;
+    this.lead.glide = { seconds: this._requested === 1 ? portamentoTime(time) : 0, auto };
+  }
+
+  // For KBT in a patch without a Keyboard, which has a knob for it.
+  setBendRange(saved) {
+    const semitones = Number.isFinite(saved) ? Math.max(0, Math.min(BEND_RANGE.top, Math.round(saved))) : BEND_RANGE.usual;
+    this._each((voice) => voice.setBendRange(semitones));
+  }
+
+  savedPlaying() {
+    const { portamento, lead: { bendRange } } = this;
+    return {
+      ...(portamento.time || portamento.auto ? { portamento } : {}),
+      ...(bendRange !== BEND_RANGE.usual ? { bendRange } : {}),
+    };
+  }
+
   // ── Morph groups and the mod wheel (morphs.js) ───────────────────────────
   // The engine's params hold where a knob ends up, and `_knobs` where it stands,
   // which is also what the canvas shows and saves.
@@ -192,6 +224,8 @@ class PolyEngine {
     this._requested = 1;
     this._trim(1);
     this.lead.clear();
+    this.setPortamento(NO_PORTAMENTO);
+    this.setBendRange(BEND_RANGE.usual);
     this._rest = [];
     this._common.clear();
     this._morphs = NO_MORPHS;
@@ -206,6 +240,7 @@ class PolyEngine {
   // Asks for `count` voices. There can be fewer; see _allowed.
   setVoices(count) {
     this._requested = Math.max(1, Math.min(MAX_VOICES, Math.round(count) || 1));
+    this._updateGlide();
     this._tell();
     return this._inTurn(() => this._fit());
   }

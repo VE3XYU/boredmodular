@@ -226,3 +226,28 @@ test("saving keeps the knob and the morph apart, and a knob the wheel turned whe
   wheel(1);
   expect(depth()).toBeCloseTo(1000);
 });
+
+describe("portamento in the top bar", () => {
+  const porta = () => container.querySelector("[data-porta]").textContent;
+  const auto = () => container.querySelector('[aria-label="Auto portamento"]');
+  const sliding = FILE.replace("127 2 0 0 3", "127 2 33 1 1");
+
+  test("shows what the file has, and survives saving and loading", async () => {
+    expect([porta(), auto().getAttribute("aria-pressed")]).toEqual(["0", "false"]);
+    await open(sliding, "lead.pch");
+    expect([porta(), auto().getAttribute("aria-pressed")]).toEqual(["33", "true"]);
+    await arrow("Longer portamento");
+    await arrow("Auto portamento");
+    expect(app().portamento).toEqual({ time: 34, auto: false });
+    await click("Save");
+    await open(FILE, "drone.pch");
+    expect(porta()).toBe("0");
+    await click("Load");
+    expect([porta(), auto().getAttribute("aria-pressed")]).toEqual(["34", "false"]);
+  });
+
+  test("stops at 0", async () => {
+    await arrow("Shorter portamento");
+    expect(porta()).toBe("0");
+  });
+});

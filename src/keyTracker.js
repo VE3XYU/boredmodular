@@ -4,7 +4,8 @@
 //
 // Listeners hear:
 //   on    a key goes down. `exact` notes are not moved by a Keyboard's Oct, and
-//         `target` is the one Keyboard the key belongs to, if it is not for all
+//         `target` is the one Keyboard the key belongs to, if it is not for all.
+//         `legato` says that another key was still down
 //   up    the key goes up, `release` is how fast
 //   off   the note ends: at the same time, or later when the pedal is lifted
 //   bend  the pitch wheel moves, -1 to 1
@@ -38,8 +39,10 @@ function createKeyTracker() {
       return () => listeners.delete(fn);
     },
     down(source, note, { velocity = KEY_VELOCITY, exact = false, target } = {}) {
-      sounding.set(keyOf(source, note), { source, note, down: true });
-      tell({ type: "on", source, note, velocity, exact, target });
+      const own = keyOf(source, note);
+      const legato = [...sounding].some(([key, { down }]) => down && key !== own);
+      sounding.set(own, { source, note, down: true });
+      tell({ type: "on", source, note, velocity, exact, target, legato });
     },
     up(source, note, release = RELEASE_VELOCITY) {
       const key = sounding.get(keyOf(source, note));

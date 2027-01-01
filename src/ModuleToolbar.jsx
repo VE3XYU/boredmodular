@@ -7,6 +7,7 @@ import { MODULE_DEFS, TOOLBAR_GROUPS } from "./moduleDefs";
 import { PANELS } from "./modulePanels";
 import { MORPH_TOP } from "./morphs";
 import { SvgKnob, startValueDrag } from "./PanelControls";
+import { PORTA_TOP } from "./portamento";
 
 const FONT = "'Pixel Operator', 'DM Mono', monospace";
 const INK = "#111";
@@ -238,6 +239,51 @@ function Voices({ requested, current, onChange }) {
   );
 }
 
+// The patch's own portamento (v3.0, pages 58 and 84): the box, its arrows, and Auto.
+const raised = "inset 1px 1px 0 rgba(255,255,255,0.5), inset -1px -1px 0 rgba(0,0,0,0.35)";
+function Porta({ time, auto, poly, onChange }) {
+  const arrow = (label, d, step) => (
+    <div
+      role="button"
+      aria-label={label}
+      onClick={() => onChange({ time: time + step })}
+      style={{ width: 13, height: 9, background: "#a4a4a4", boxShadow: raised, cursor: "pointer" }}
+    >
+      <svg width={13} height={9} style={{ display: "block" }}><path d={d} fill={INK} /></svg>
+    </div>
+  );
+  return (
+    <div
+      role="group"
+      aria-label="Portamento"
+      title={poly ? "Portamento works with one voice only" : "How long a note takes to slide to the next. 0 is off. Auto slides only when you play legato"}
+      style={{ display: "flex", alignItems: "center", alignSelf: "center", marginLeft: 14, flexShrink: 0, color: INK, fontSize: 15, whiteSpace: "nowrap", opacity: poly ? 0.5 : 1 }}
+    >
+      <span style={{ marginRight: 5 }}>Porta</span>
+      <span
+        data-porta
+        onMouseDown={(e) => startValueDrag(e, { min: 0, max: PORTA_TOP, value: time, onChange: (value) => onChange({ time: value }) })}
+        style={{ width: 26, height: 17, lineHeight: "17px", textAlign: "center", background: "#1f1fff", color: "#fff", border: "1px solid #444", cursor: "ns-resize" }}
+      >
+        {time}
+      </span>
+      <div style={{ marginLeft: 1 }}>
+        {arrow("Longer portamento", "M3 6.5H10L6.5 2.5Z", 1)}
+        {arrow("Shorter portamento", "M3 2.5H10L6.5 6.5Z", -1)}
+      </div>
+      <div
+        role="button"
+        aria-label="Auto portamento"
+        aria-pressed={auto}
+        onClick={() => onChange({ auto: !auto })}
+        style={{ marginLeft: 4, padding: "0 6px", height: 19, lineHeight: "19px", background: auto ? "#dff1ff" : "#a4a4a4", boxShadow: raised, cursor: "pointer" }}
+      >
+        Auto
+      </div>
+    </div>
+  );
+}
+
 // A knob for each morph group that moves something (v3.0, page 84). The box under
 // the original's names what is linked to it, which here can be the mod wheel.
 const MORPH_COLORS = ["#ff6b6b", "#5fd35f", "#6fa8ff", "#ffd24d"];
@@ -304,7 +350,7 @@ function MidiButton({ status, onClick }) {
   );
 }
 
-const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices, onVoices, morphs, onMorph }) {
+const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices, onVoices, portamento, onPortamento, morphs, onMorph }) {
   const [chosen, setChosen] = useState(TOOLBAR_GROUPS[0].key);
   const [hint, setHint] = useState(null); // { type, x } while the pointer is on an icon
   const group = TOOLBAR_GROUPS.find((g) => g.key === chosen);
@@ -340,6 +386,7 @@ const ModuleToolbar = memo(function ModuleToolbar({ onAdd, midi, onMidi, voices,
           );
         })}
         <Voices {...voices} onChange={onVoices} />
+        <Porta {...portamento} poly={voices.requested > 1} onChange={onPortamento} />
         <MidiButton status={midi} onClick={onMidi} />
       </div>
       <div style={{ display: "flex", alignItems: "center", height: TOOLBAR_H - 26, background: FACE }}>

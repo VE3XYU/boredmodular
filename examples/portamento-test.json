@@ -1,0 +1,56 @@
+{
+  "_comment": "Test patch for the portamento in the top bar and the pitch wheel's range. It plays by itself, softly. The computer keys A to K play it. Check: (1) Porta reads 100 with Auto on; (2) play separate keys: each note is there at once; (3) hold one key and press another: the note slides up or down to it; (4) turn Auto off: every note slides; (5) set Porta to 0: none does; (6) ask for 2 voices: Porta turns grey and nothing slides; (7) with a MIDI keyboard, the pitch wheel reaches a whole octave; (8) Save, then Load: Porta is as you left it.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 10,
+  "portamento": {
+    "time": 100,
+    "auto": true
+  },
+  "bendRange": 12,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "OscB",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "waveform": "sawtooth"
+      }
+    },
+    {
+      "id": "mod_2",
+      "type": "FilterE",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "frequency": 1200,
+        "resonance": 30,
+        "kbt": 0
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "Output",
+      "x": 560,
+      "y": 20,
+      "params": {
+        "level": 0.3
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Out",
+      "toId": "mod_2",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "InL"
+    }
+  ]
+}

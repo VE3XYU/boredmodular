@@ -28,7 +28,8 @@ export function pitchOutput(signal, params, output) {
 class FakeParam {
   sources = [];
   constructor(value) { this.value = value; }
-  setValueAtTime(v) { this.value = v; }
+  setValueAtTime(v) { Object.assign(this, { value: v, glide: 0 }); }
+  setTargetAtTime(v, at, glide) { Object.assign(this, { value: v, glide }); } // there at once; `glide` is its time constant
   linearRampToValueAtTime(v) { this.value = v; }
   exponentialRampToValueAtTime(v) { this.value = v; }
   cancelScheduledValues() {}
