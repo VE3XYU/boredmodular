@@ -5,7 +5,8 @@
 const LINEAR = 0;
 const LOGARITHMIC = 1;
 const EXPONENTIAL = 2;
-const FLOOR = 0.001; // where an exponential curve starts or ends, -60 dB
+const FLOOR = 0.001; // where an exponential rise starts, -60 dB
+const FALL = 3.3; // how bent an exponential fall is, from the graphs in the manual (pages 131 and 133)
 const SMOOTHING = 0.005; // seconds, for a sustain knob turned during a note
 const SHORTEST = 0.0005;
 const LONGEST = 45;
@@ -17,11 +18,15 @@ const RISE_EXPONENTIAL = 1;
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 const shorter = (time, signal) => (signal ? clamp(time * Math.exp(-signal * TRAVEL), SHORTEST, LONGEST) : time);
 
-// The level part of the way (t, 0 to 1) through a stage. Exponential is even in
-// dB; logarithmic is the same curve turned round.
+// An exponential fall from 1 that is at 0 when its time is over.
+const fall = (t) => (Math.exp(-FALL * t) - Math.exp(-FALL)) / (1 - Math.exp(-FALL));
+
+// The level part of the way (t, 0 to 1) through a stage. An exponential rise is
+// even in dB; logarithmic is the same curve turned round.
 function shape(curve, from, to, t) {
   if (t >= 1) return to;
   if (curve === EXPONENTIAL) {
+    if (to < from) return to + (from - to) * fall(t);
     const start = Math.max(from, FLOOR);
     return start * Math.pow(Math.max(to, FLOOR) / start, t);
   }

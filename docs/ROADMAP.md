@@ -39,6 +39,7 @@ The manual does not give these, so the values are our choice until Matthew has l
 - **ClkGen into a slave LFO:** the manual says 1 BPM is 1 Hz at 1:1, and we follow it. It gives fast LFOs: 120 BPM is 120 Hz, and 3 Hz at the lowest ratio. It may be a slip for one cycle a beat.
 - **KeyQuant with no note selected:** ours passes the signal on, scaled by Range but not quantized.
 - **Time inputs on Mod-Env and AHD-Env:** how far they reach. Ours take a time through its whole range, 0.5 ms to 45 s, for a full signal with the knob fully up.
+- **Exponential falls of the envelopes:** how bent they are. Ours follow the graphs on pages 131 and 133, and reach silence when the set time is over. Matthew has listened to them. Until 2027 they fell evenly in dB, so a decay of 6 seconds was heard for about 3.
 - **Invert on ADSR-Env and Mod-Env:** ours flips the sound as well as `Env`, because the picture shows one line feeding both. So an inverted envelope is loud at rest.
 - **Multi-Env:** ours skips to the stage after the sustain level when the gate drops early, as the Wizoo guide (page 70) says of gated envelopes. With no sustain level it plays to the end.
 - **EnvFollower:** what its times measure. Ours is 99% there after the set time.
@@ -91,6 +92,7 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
   - [x] The mod wheel, and the morph groups it moves, each with a knob in the top bar
   - [x] Pitch and FM knobs follow the curve in the manual's graph, so a vibrato is as deep as it was set
   - [x] SpectralOsc peaks at full level, like the other oscillators, wherever its shape stands
+  - [x] The envelopes' decays can be heard for the time they show, in older patches too
   - [ ] Bypass on StereoChorus
   - [ ] An ordinary signal into a slave LFO's `Mst`
   - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard

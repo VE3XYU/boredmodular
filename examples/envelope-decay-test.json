@@ -1,0 +1,71 @@
+{
+  "_comment": "Test patch for the envelopes' decay. Nothing plays by itself: hold a key (A to K) or press the space bar. Check: (1) AD-Env shows a decay of about 6 seconds: one short press gives a tone that fades evenly and can be heard for most of 6 seconds; (2) turn Dcy down to about 1 second: it fades in a second; (3) the curve drawn on AD-Env falls steeply at first and then flattens out.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 10,
+  "modules": [
+    {
+      "id": "mod_1",
+      "type": "Keyboard",
+      "x": 20,
+      "y": 20,
+      "params": {}
+    },
+    {
+      "id": "mod_2",
+      "type": "OscA",
+      "x": 20,
+      "y": 260,
+      "params": {
+        "waveform": "sawtooth",
+        "kbt": 0
+      }
+    },
+    {
+      "id": "mod_3",
+      "type": "ADEnv",
+      "x": 290,
+      "y": 20,
+      "params": {
+        "attack": 0.0005,
+        "decay": 6.3,
+        "trigger": "trig"
+      }
+    },
+    {
+      "id": "mod_4",
+      "type": "Output",
+      "x": 560,
+      "y": 20,
+      "params": {
+        "level": 0.4
+      }
+    }
+  ],
+  "connections": [
+    {
+      "fromId": "mod_1",
+      "fromPort": "Note",
+      "toId": "mod_2",
+      "toPort": "Pitch1"
+    },
+    {
+      "fromId": "mod_1",
+      "fromPort": "Gate",
+      "toId": "mod_3",
+      "toPort": "Trig"
+    },
+    {
+      "fromId": "mod_2",
+      "fromPort": "Out",
+      "toId": "mod_3",
+      "toPort": "In"
+    },
+    {
+      "fromId": "mod_3",
+      "fromPort": "Out",
+      "toId": "mod_4",
+      "toPort": "InL"
+    }
+  ]
+}
