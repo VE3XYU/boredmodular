@@ -393,6 +393,7 @@ const ModuleNode = memo(function ModuleNode({
   connectedPorts,
   onParamChange,
   onMuteToggle,
+  morphs, // what to draw on the controls that a morph group moves, by param
   overlay, // <g> above the cables, for the hovered knob and its arrows
 }) {
   const [editingParam, setEditingParam] = useState(null);
@@ -567,13 +568,17 @@ const ModuleNode = memo(function ModuleNode({
             glyph={b.glyph}
             title={`${params[b.key]?.label || b.key}: ${b.toggle ? value : b.value}`}
             on={on}
+            toggle={!!b.toggle}
+            value={b.toggle ? b.toggle[1] : b.value}
+            param={params[b.key]}
+            mark={morphs?.[b.key]}
             onClick={() => setParam(b.key, b.toggle ? b.toggle[on ? 0 : 1] : b.value)}
           />
         );
       })}
       {panel.arrows.map(({ key, ...at }) => params[key] && <ArrowPair key={key} {...at} onStep={onArrow(key)} />)}
       {[...layout.selects].map(([key, at]) => (
-        <PanelSelect key={key} {...at} param={params[key]} onChange={(v) => setParam(key, v)} />
+        <PanelSelect key={key} {...at} param={params[key]} mark={morphs?.[key]} onChange={(v) => setParam(key, v)} />
       ))}
 
       {[...layout.lcds].map(([key, at]) => {
@@ -587,6 +592,8 @@ const ModuleNode = memo(function ModuleNode({
             key={key}
             {...at}
             text={readout(key)}
+            param={p}
+            mark={layout.knobs.has(key) || layout.sliders.has(key) ? undefined : morphs?.[key]}
             onMouseDown={(e) => {
               const unit = panel.units?.[key];
               let turned = false;
@@ -613,6 +620,7 @@ const ModuleNode = memo(function ModuleNode({
               {...at}
               name={key}
               param={p}
+              mark={morphs?.[key]}
               color={def.color}
               {...knobHover(key)}
               {...knobTurn(key)}
@@ -625,7 +633,7 @@ const ModuleNode = memo(function ModuleNode({
       })}
 
       {[...layout.sliders].map(([key, at]) => params[key] && (
-        <PanelSlider key={key} {...at} name={key} param={params[key]} color={def.color} {...knobHover(key)} {...knobTurn(key)} />
+        <PanelSlider key={key} {...at} name={key} param={params[key]} mark={morphs?.[key]} color={def.color} {...knobHover(key)} {...knobTurn(key)} />
       ))}
       {panel.presets.map(({ text, values, ...at }) => (
         <PanelButton key={text} {...at} text={text} title={`${text}: set every slider`}
@@ -917,8 +925,9 @@ export default function BoredModularEmulator() {
     return () => { engine.onVoices = null; };
   }, []);
 
-  // The morph groups that move something, each with a knob in the top bar.
-  const [morphs, setMorphs] = useState([]);
+  // The four morph groups in the top bar, and what they do to each module's controls.
+  const [morphs, setMorphs] = useState(() => engineRef.current.morphGroups);
+  const [morphMarks, setMorphMarks] = useState(() => new Map());
   const moveMorph = useCallback((group, at) => engineRef.current.moveMorph(group, at), []);
 
   const initAudio = useCallback(() => {
@@ -1039,8 +1048,9 @@ export default function BoredModularEmulator() {
   useEffect(() => {
     const engine = engineRef.current;
     engine.onMorphs = setMorphs;
+    engine.onMorphed = setMorphMarks;
     engine.onTurn = showParam; // the mod wheel
-    return () => { engine.onMorphs = engine.onTurn = null; };
+    return () => { engine.onMorphs = engine.onMorphed = engine.onTurn = null; };
   }, [showParam]);
 
   const handleMuteToggle = useCallback((moduleId) => {
@@ -1984,6 +1994,7 @@ export default function BoredModularEmulator() {
               onDragStart={handleDragStart}
               onParamChange={handleParamChange}
               onMuteToggle={handleMuteToggle}
+              morphs={morphMarks.get(m.id)}
               overlay={overlay}
             />
           ))}

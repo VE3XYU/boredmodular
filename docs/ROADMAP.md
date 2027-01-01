@@ -94,12 +94,16 @@ The design is in `SIGNALS.md`, approved on 2026-12-29. Built in three PRs:
   - [ ] Bypass on StereoChorus
   - [ ] An ordinary signal into a slave LFO's `Mst`
   - [ ] The patch's own portamento, and the pitch wheel's range without a Keyboard
+- [ ] Morph groups as in the original editor (manual, pages 40 to 42 and 84), in three PRs:
+  - [x] Show them: all four knobs in the top bar, and on each control they move the group's colour, its range, and where the morph has it now
+  - [ ] Assign them: right-click a control for its group, Ctrl-drag (Alt on a Mac) for its range, 25 controls a patch
+  - [ ] Move them: link a group to the mod wheel, another MIDI controller, velocity or note
 - [ ] The gaps patches use most, below. Each PR also updates `src/pchModules.js`
 - [x] Several voices at once: a copy of the patch for each, with the number in the top bar, and Mono on the LFOs
 - [x] Get current notes (manual, page 67): saving a patch keeps the last note of each voice, so that a drone opens on them. No button: the original did it on its own when a patch was stored in the synth
 - [ ] The common area: a bar across the canvas, with modules under it that exist once and hear all voices through PolyAreaIn. Until then a patch that uses it plays one voice
 
-Not planned yet: putting knobs into morph groups here, the coloured sector that shows a range on its knob, morph groups moved by the keys (velocity or note), links to the front panel's knobs and to other MIDI controllers, key and velocity ranges, and saving `.pch` files.
+Not planned yet: links from single knobs to the front panel's knobs and to other MIDI controllers, key and velocity ranges, and saving `.pch` files.
 
 How many of 719 public patches meet each gap (counted on 2026-12-30):
 
