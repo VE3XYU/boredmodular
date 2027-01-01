@@ -78,9 +78,10 @@ The manual gives no figure for the last row, so that is our call.
 - `Slv` carries the master's pitch on the note scale, after all its pitch modulation. So an LFO on the master moves its slaves too. FM does not travel to them.
 - A slave oscillator plays the pitch it receives. A slave LFO runs five octaves below it. An LFO's `Slv` sends its rate raised by five octaves, so a slave oscillator tracks it five octaves up (p. 118).
 - ClkGen's `Slv`: 1 BPM is 1 Hz on a slave LFO set to 1:1 (p. 125).
+- Any other signal at the `Mst` of a slave LFO is a rate in Hz, not a note: 3.06 Hz a unit at 1:1, held to 128 units. 0 stands still, and below 0 it runs backwards. Slave oscillators do not take one yet.
 - With no cable at `Mst`, a slave LFO runs at its own rate, 0.64 Hz at 1:1.
 - With no cable at `Mst`, a slave oscillator rests at E4, which is what no signal means on this scale, with its own tuning on top.
-- Grey cables only fit `Slv` to `Mst`. Today `Slv` also fits audio inputs, where OscA, OscB and OscC send their sound; old patches that use it move to `Out`.
+- `Slv` only fits `Mst`. Today `Slv` also fits audio inputs, where OscA, OscB and OscC send their sound; old patches that use it move to `Out`.
 
 ## How it is built
 

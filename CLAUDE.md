@@ -145,7 +145,7 @@ The manual has 109. `docs/ROADMAP.md` lists the ones still missing.
 
 - **`pitch-processor.js`** turns pitch signals into Hz. `_pitch(freq, limit)` makes one: patch pitch inputs into `.node`, drive an oscillator or filter from `.hz` (its own frequency is then 0), and use `.slv` as a `Slv` output. It holds pitch to ±64 semitones and filter frequency to ±128.
 - Spread `...this._tuning(pitch, baseFreq)` into the module. `setParam` ends by calling `_retune`, which sets the processor's base from `_baseFreq(params)`.
-- **Masters and slaves:** `Slv → Mst` is a real cable that carries the master's pitch, modulation included. A slave's own tuning counts from E4, so without a master it rests there. Grey cables fit nothing else, and ignore mute.
+- **Masters and slaves:** `Slv → Mst` is a real cable that carries the master's pitch, modulation included. A slave's own tuning counts from E4, so without a master it rests there. Grey cables fit nothing else, and ignore mute. A slave LFO's `Mst` also takes any other signal, as a rate in Hz (`_byHz`, `_jackFor`).
 - **FM** stays in Hz and is added after the processor, so its depth does not grow with the note.
 - **Inputs of other knobs:** `_travel(params, span)` makes a full signal move them through their whole travel. List such nodes in `_modTargets` to give the input a knob.
 - **Loops:** Web Audio silences a loop without a delay, so `connect()` puts 128 samples of delay on the cable that closes one (`_loops`), and `_openLoops` takes it out again.

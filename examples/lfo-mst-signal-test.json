@@ -1,0 +1,17 @@
+{
+  "_comment": "Test patch for an ordinary signal into the Mst jack of a slave LFO. It plays by itself, softly: LFOSlvA is a sawtooth on the pitch of OscA, and its rate comes from a Constant. Check: (1) the pitch rises and jumps back about 3 times a second; (2) turn Constant up to 3: about 9 times a second; (3) turn it to 0: the pitch stands still; (4) turn it below 0: the pitch falls and jumps up instead; (5) on LFOSlvA, turn Rate: the LFO gets faster or slower; (6) take the blue cable out of Mst: the LFO goes on slowly by itself.",
+  "layoutVersion": 2,
+  "pitchVersion": 2,
+  "signalVersion": 10,
+  "modules": [
+    { "id": "mod_1", "type": "Constant", "x": 20, "y": 20, "params": { "offset": 1 } },
+    { "id": "mod_2", "type": "LFOSlvA", "x": 20, "y": 80, "params": { "waveform": "sawtooth", "speed": 64 } },
+    { "id": "mod_3", "type": "OscA", "x": 20, "y": 170, "params": { "waveform": "triangle", "kbt": 0, "Pitch1Atten": 0.5 } },
+    { "id": "mod_4", "type": "Output", "x": 310, "y": 20, "params": { "level": 0.3 } }
+  ],
+  "connections": [
+    { "fromId": "mod_1", "fromPort": "Out", "toId": "mod_2", "toPort": "Mst" },
+    { "fromId": "mod_2", "fromPort": "Out", "toId": "mod_3", "toPort": "Pitch1" },
+    { "fromId": "mod_3", "fromPort": "Out", "toId": "mod_4", "toPort": "InL" }
+  ]
+}

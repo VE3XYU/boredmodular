@@ -4,6 +4,7 @@
 // It builds nothing, so a file that cannot be read leaves the open patch alone.
 // What each module, jack and control is here stands in pchModules.js.
 
+import { SLAVE_LFOS } from "./lfoRates";
 import { LAYOUT_VERSION, MODULE_WIDTH, getModuleHeight } from "./moduleLayout";
 import { titleOf } from "./moduleNames";
 import { PCH_MISSING, PCH_MODULES } from "./pchModules";
@@ -201,8 +202,10 @@ function convertArea({ modules, cables, params, custom }, area, newId, notes, mi
         if (jack.gap || jack.near) notes.add(entry.type, `${jack.gap || jack.near}${jack.gap ? ", so its cable is left out" : ""}`, idOf.get(end.id));
       });
       if (!out.port || !into.port) return [];
-      // Our grey cables fit nothing else (AudioEngine.connect).
-      if ((out.port === "Slv") !== (into.port === "Mst")) {
+      // Our grey cables fit nothing else, and only slave LFOs take another signal
+      // at Mst (AudioEngine.connect).
+      const signalAtMst = into.port === "Mst" && SLAVE_LFOS.includes(target.type);
+      if ((out.port === "Slv") !== (into.port === "Mst") && !signalAtMst) {
         if (out.port === "Slv") notes.add(source.type, "its grey Slv output only fits a grey jack here, so that cable is left out", idOf.get(from.id));
         else notes.add(target.type, "only a grey Slv output fits its Mst jack here, so that cable is left out", idOf.get(to.id));
         return [];

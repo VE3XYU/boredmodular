@@ -51,7 +51,7 @@ const KINDS = {
     return (rst, pw, _, step, { wave, phase, width }) => {
       if (reset(rst > 0)) t = 0;
       const out = WAVES[wave]((t + phase) % 1, Math.max(0.01, Math.min(0.99, width + pw)));
-      t = (t + step) % 1;
+      t = (((t + step) % 1) + 1) % 1; // a rate below 0 runs it backwards
       return out;
     };
   },
@@ -61,7 +61,7 @@ const KINDS = {
     let level = white();
     return (a, b, c, step) => {
       const out = level;
-      t += step;
+      t += Math.abs(step);
       if (t >= 1) {
         t %= 1;
         level = near(level);
@@ -76,7 +76,7 @@ const KINDS = {
     let to = white();
     return (a, b, c, step) => {
       const out = from + (to - from) * t;
-      t += step;
+      t += Math.abs(step);
       if (t >= 1) {
         t %= 1;
         from = to;
@@ -126,7 +126,7 @@ const param = (name, defaultValue, minValue, maxValue) => ({ name, defaultValue,
 class LfoProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [
-      { ...param('frequency', 0, 0, sampleRate / 2), automationRate: 'a-rate' },
+      { ...param('frequency', 0, -sampleRate / 2, sampleRate / 2), automationRate: 'a-rate' },
       param('wave', 0, 0, WAVES.length - 1),
       param('phase', 0, -180, 180), // degrees
       param('width', 0.5, 0.01, 0.99),

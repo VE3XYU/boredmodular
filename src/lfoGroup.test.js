@@ -3,7 +3,7 @@ import { masterRate, positionOf } from "./lfoRates";
 import { formatParam, roundParam, shownValue, stepKnob, storedValue } from "./modulePanels";
 import { migrateLfos } from "./patchMigration";
 import { BLOCK, RATE, fakeContext, loadProcessor } from "./testAudio";
-import { E4_FREQ } from "./units";
+import { E4_FREQ, noteFreq } from "./units";
 
 // The manual's LFO group (v3.0, pages 118 to 128). 1 is 64 units.
 
@@ -59,6 +59,22 @@ describe("the waves", () => {
     expect(high(0.25, 0.5)).toBeCloseTo(0.75, 2);
     expect(high(0.5, 2)).toBeCloseTo(0.99, 2);
     expect(high(0.5, -2)).toBeCloseTo(0.01, 2);
+  });
+});
+
+describe("a rate below 0", () => {
+  const backwards = { frequency: -RATE / PERIOD };
+  test("plays the wave backwards", () => {
+    const out = cycle("sawtooth", backwards);
+    expect(out[10]).toBeGreaterThan(out[20]);
+    quarters(cycle("sine", backwards), PERIOD).forEach((v, q) => expect(v).toBeCloseTo([0, -1, 0, 1][q], 1));
+    cycle("square", backwards).forEach((v) => expect(Math.abs(v)).toBe(1));
+  });
+
+  test.each(["RndStepGen", "RandomGen"])("%s has no backwards, and runs at the same pace", (kind) => {
+    const out = lfo(kind, { set: backwards, blocks: 80 });
+    expect(new Set(out).size).toBeGreaterThan(10);
+    out.forEach((v) => expect(Math.abs(v) <= 1).toBe(true));
   });
 });
 
@@ -214,6 +230,62 @@ describe("in the engine", () => {
     expect(rate(mod) / masterRate(100, "sub")).toBeCloseTo(2, 3);
     engine.disconnect("m", "Slv", "s", "Mst");
     expect(rate(mod)).toBeCloseTo(2 * REST, 3);
+  });
+
+  // An ordinary signal at Mst counts in Hz: 128 units are the highest pitch, G9.
+  const UNIT = noteFreq(127) / 128 / 32;
+  describe.each(SLAVES)("%s with an ordinary signal at Mst", (type) => {
+    let mod;
+    beforeEach(async () => {
+      mod = await add("s", type);
+      await add("k", "Constant", { offset: 0 });
+      expect(engine.connect("k", "Out", "s", "Mst")).toBe(true);
+    });
+
+    test.each([[0, 0], [1, 1], [2, 2], [10, 10], [-10, -10]])("%d units: %d times the lowest step", (units, times) => {
+      engine.setParam("k", "offset", units);
+      expect(rate(mod)).toBeCloseTo(times * UNIT, 2);
+    });
+
+    test("its knob is a ratio, whether it turns before or after", () => {
+      engine.setParam("k", "offset", 4);
+      engine.setParam("s", "speed", 76);
+      expect(rate(mod)).toBeCloseTo(8 * UNIT, 2);
+    });
+
+    test("what comes in is held to 128 units", async () => {
+      await add("a", "Amplifier", { level: 4 });
+      engine.disconnect("k", "Out", "s", "Mst");
+      engine.connect("k", "Out", "a", "In");
+      engine.connect("a", "Out", "s", "Mst");
+      engine.setParam("k", "offset", 64);
+      expect(rate(mod)).toBeCloseTo(128 * UNIT, 1);
+    });
+
+    test("without the cable it runs on its own again, and a grey cable works as ever", async () => {
+      engine.setParam("k", "offset", 10);
+      engine.disconnect("k", "Out", "s", "Mst");
+      expect(rate(mod)).toBeCloseTo(REST, 3);
+      await add("m", "LFOA", { range: "hi", speed: 100 });
+      engine.connect("m", "Slv", "s", "Mst");
+      expect(rate(mod)).toBeCloseTo(masterRate(100, "hi"), 3);
+    });
+
+    test("removing or muting what sends it", () => {
+      engine.setParam("k", "offset", 10);
+      engine.setMute("k", true);
+      expect(rate(mod)).toBeCloseTo(0, 6);
+      engine.removeModule("k");
+      expect(rate(mod)).toBeCloseTo(REST, 3);
+    });
+  });
+
+  test("a slave LFO that sets its own rate gets the delay every loop needs", async () => {
+    await add("s", "LFOSlvA");
+    expect(engine.connect("s", "Out", "s", "Mst")).toBe(true);
+    expect(engine.connections[0].delay).toBeTruthy();
+    engine.disconnect("s", "Out", "s", "Mst");
+    expect(rate(engine.modules.get("s"))).toBeCloseTo(REST, 3);
   });
 
   test("a slave LFO runs five octaves below an oscillator, and a slave oscillator five above an LFO", async () => {

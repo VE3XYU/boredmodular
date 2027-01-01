@@ -180,6 +180,17 @@ test("a cable our jacks would refuse is left out and named, never lost on the wa
   expect(differences(report)).toMatch(/OscSlvFM: .*Mst/);
 });
 
+test("an ordinary signal into a slave LFO's Mst comes along, and the engine takes it", async () => {
+  const { patch, report } = readPch(pch({ modules: [[1, 28], [2, 80], [3, 34]], cables: [cable(2, 0, 1, 0), cable(3, 0, 1, 0)] }));
+  expect(ends(patch).sort()).toEqual(["LFOSlvC.Out > LFOSlvA.Mst", "LFOSlvC.Out > RndStepGen.Mst"]);
+  expect(differences(report)).not.toMatch(/Mst/);
+  const engine = new AudioEngine();
+  engine.ctx = fakeContext();
+  engine.masterGain = engine.ctx.createGain();
+  for (const m of patch.modules) await engine.createModule(m.id, m.type);
+  patch.connections.forEach((c) => expect(engine.connect(c.fromId, c.fromPort, c.toId, c.toPort)).toBe(true));
+});
+
 test("a pan's two sides reach the two sides of an output, and only elsewhere is that a difference", () => {
   const modules = [[1, 47], [2, 4], [3, 19]];
   const straight = readPch(pch({ modules, cables: [cable(2, 0, 1, 0), cable(2, 1, 1, 1)] }));
